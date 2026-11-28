@@ -26,6 +26,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.Callable;
+import java.util.concurrent.CompletionService;
+import java.util.concurrent.ExecutorCompletionService;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -627,15 +629,8 @@ class KitchenProductAvailabilityApiTests {
 			assertTrue(refusalStored.await(10, TimeUnit.SECONDS));
 			return confirmationOf(call.getArgument(0));
 		}).when(menu).change(any());
-		ExecutorService pool = Executors.newFixedThreadPool(2);
-		Callable<Integer> attempt = () -> send(restaurant, actor, product, key, body()).andReturn().getResponse().getStatus();
-		Future<Integer> one = pool.submit(attempt);
-		Future<Integer> two = pool.submit(attempt);
-		awaitOutcome(restaurant, key, "REJECTED");
-		refusalStored.countDown();
-		List<Integer> statuses = new ArrayList<>(List.of(one.get(30, TimeUnit.SECONDS), two.get(30, TimeUnit.SECONDS)));
-		pool.shutdown();
-		Collections.sort(statuses);
+		List<Integer> statuses = refusalFirst(() -> send(restaurant, actor, product, key, body()).andReturn().getResponse()
+				.getStatus(), refusalStored);
 
 		assertEquals(List.of(200, 409), statuses);
 		assertEquals("CONFIRMED", row(restaurant, key).get("outcome"));
@@ -667,15 +662,8 @@ class KitchenProductAvailabilityApiTests {
 			assertTrue(refusalStored.await(10, TimeUnit.SECONDS));
 			return Result.unavailable("TIMEOUT");
 		}).when(menu).change(any());
-		ExecutorService pool = Executors.newFixedThreadPool(2);
-		Callable<Integer> attempt = () -> send(restaurant, actor, product, key, body()).andReturn().getResponse().getStatus();
-		Future<Integer> one = pool.submit(attempt);
-		Future<Integer> two = pool.submit(attempt);
-		awaitOutcome(restaurant, key, "REJECTED");
-		refusalStored.countDown();
-		List<Integer> statuses = new ArrayList<>(List.of(one.get(30, TimeUnit.SECONDS), two.get(30, TimeUnit.SECONDS)));
-		pool.shutdown();
-		Collections.sort(statuses);
+		List<Integer> statuses = refusalFirst(() -> send(restaurant, actor, product, key, body()).andReturn().getResponse()
+				.getStatus(), refusalStored);
 
 		assertEquals(List.of(409, 503), statuses);
 		assertEquals("UNCONFIRMED", row(restaurant, key).get("outcome"));
@@ -709,31 +697,34 @@ class KitchenProductAvailabilityApiTests {
 			assertTrue(refusalStored.await(10, TimeUnit.SECONDS));
 			return new Result(Kind.CALLER_REFUSED, null, "HTTP_401");
 		}).when(menu).change(any());
-		ExecutorService pool = Executors.newFixedThreadPool(2);
-		Callable<Integer> attempt = () -> send(restaurant, actor, product, key, body()).andReturn().getResponse().getStatus();
-		Future<Integer> one = pool.submit(attempt);
-		Future<Integer> two = pool.submit(attempt);
-		awaitOutcome(restaurant, key, "REJECTED");
-		refusalStored.countDown();
-		List<Integer> statuses = new ArrayList<>(List.of(one.get(30, TimeUnit.SECONDS), two.get(30, TimeUnit.SECONDS)));
-		pool.shutdown();
-		Collections.sort(statuses);
+		List<Integer> statuses = refusalFirst(() -> send(restaurant, actor, product, key, body()).andReturn().getResponse()
+				.getStatus(), refusalStored);
 
 		assertEquals(List.of(404, 404), statuses);
 		assertEquals("REJECTED", row(restaurant, key).get("outcome"));
 	}
 
-	private void awaitOutcome(UUID restaurant, UUID key, String outcome) throws InterruptedException {
-		for (int i = 0; i < 400; i++) {
-			List<String> stored = jdbc.queryForList(
-					"SELECT outcome FROM product_availability_commands WHERE restaurant_id = ? AND command_id = ?",
-					String.class, restaurant, key);
-			if (stored.contains(outcome)) {
-				return;
-			}
-			Thread.sleep(25);
+	/**
+	 * Runs two attempts of one command. The refused attempt answers only after its refusal is committed, so the first
+	 * answer to arrive marks that point; then the other attempt is let go. Returns both statuses in ascending order.
+	 */
+	private static List<Integer> refusalFirst(Callable<Integer> attempt, CountDownLatch refusalStored) throws Exception {
+		ExecutorService pool = Executors.newFixedThreadPool(2);
+		try {
+			CompletionService<Integer> done = new ExecutorCompletionService<>(pool);
+			done.submit(attempt);
+			done.submit(attempt);
+			Future<Integer> first = done.poll(30, TimeUnit.SECONDS);
+			assertNotNull(first, "the refused attempt should answer first");
+			refusalStored.countDown();
+			Future<Integer> second = done.poll(30, TimeUnit.SECONDS);
+			assertNotNull(second, "the other attempt should answer too");
+			List<Integer> statuses = new ArrayList<>(List.of(first.get(), second.get()));
+			Collections.sort(statuses);
+			return statuses;
+		} finally {
+			pool.shutdownNow();
 		}
-		throw new AssertionError("the command never became " + outcome);
 	}
 
 	@Test
