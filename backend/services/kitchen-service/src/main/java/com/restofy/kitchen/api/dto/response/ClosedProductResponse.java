@@ -18,10 +18,12 @@ public record ClosedProductResponse(
 		Instant changedAt,
 		UUID changedByUserId,
 		long version,
-		Boolean published) {
+		Boolean published,
+		Boolean active) {
 
 	public static ClosedProductResponse from(ClosedProduct product) {
 		return new ClosedProductResponse(product.productId(), product.productName(), product.status(), product.reasonCode(),
-				product.reasonText(), product.changedAt(), product.changedByUserId(), product.version(), product.published());
+				product.reasonText(), product.changedAt(), product.changedByUserId(), product.version(), product.published(),
+				product.active());
 	}
 }

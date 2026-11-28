@@ -1,6 +1,6 @@
 # Kitchen entegrasyon rehberi
 
-Kitchen'ı çağıracak veya Kitchen'dan veri bekleyecek ekipler için. **Güncelleme:** 27 Kasım 2026 (KITCHEN-INT-01). Etiketler: **UYGULANDI**, **UYGULANMADI**, **DOĞRULANMADI**.
+Kitchen'ı çağıracak veya Kitchen'dan veri bekleyecek ekipler için. **Güncelleme:** 29 Kasım 2026 (KITCHEN-INT-01 personel doğrulaması; KITCHEN-INT-04 Menu, [§11](#11-menu-entegrasyonu-kitchen-int-04)). Etiketler: **UYGULANDI**, **UYGULANMADI**, **DOĞRULANMADI**.
 
 Kimlik doğrulama konusunda [kitchen-01](../../backend/services/kitchen-service/docs/kitchen-01-contract.md) ve [kitchen-02](../../backend/services/kitchen-service/docs/kitchen-02-contract.md) sözleşme notlarındaki eski "kimlik doğrulayan bileşen yok" ifadelerinin yerine bu belge geçer. İş kuralları o notlardadır.
 
@@ -11,7 +11,7 @@ Kimlik doğrulama konusunda [kitchen-01](../../backend/services/kitchen-service/
 | Personel HTTP API'si `/api/v1/kitchen/**` | Personel tarayıcısı (Gateway üzerinden) | **UYGULANDI**; ortak ortamda HTTPS Auth adresi yok ([#63](https://github.com/software-lecture-labs/Restofy/issues/63)), **DOĞRULANMADI** |
 | Servisten servise HTTP ucu | Order, Menu veya başka servis | **UYGULANMADI**. `/api/v1/internal/**` dahil başka her yol reddedilir |
 | Giden olaylar (Order, Notification) | Kitchen → diğerleri | Outbox'a yazılır, **teslim edilmez** |
-| Menu komutları | Kitchen → Menu | Port var, gerçek adaptör **UYGULANMADI** |
+| Menu komutları ve kapalı ürün sorgusu | Kitchen → Menu | Kitchen modeli Menu'nun canonical v1 sözleşmesine uygun (**UYGULANDI**); Menu'da HTTP ucu olmadığı için gerçek adaptör **UYGULANMADI** (§11) |
 
 **Bir servis Kitchen personel API'sini kendi kimliğiyle çağıramaz.** Servis kimliği hiçbir personel yetkisi vermez; personel cookie'sini başka bir servisin saklayıp kullanması da desteklenen bir sözleşme değildir.
 
@@ -134,7 +134,7 @@ Yanıt `201`: `id, productId, productName, quantity, reasonCode, description, or
 | CSRF/Origin şartı eksik veya hatalı (Auth'a hiç sorulmaz; anonim istek de 403 alır) | `403`, gövdesiz |
 | Doğrulanmış kimliğin rolü yetmiyor | `403`, gövdesiz |
 | Teyit isteyen istekte Auth'tan güvenilir cevap yok (zaman aşımı, bağlantı, TLS, 401 ve 200 dışı her durum, yönlendirme, okunamayan veya token ile çelişen yanıt) | `503`, `code=AUTH_UNAVAILABLE`, `retryable=true`, `Retry-After: 2`. İstek **işlenmedi** |
-| Menu bağlı değil / sonucu bilinmiyor | `503`, `MENU_NOT_INTEGRATED` / `MENU_UNAVAILABLE`; asla başarı |
+| Menu bağlı değil / sonucu bilinmiyor | `503`, `MENU_NOT_INTEGRATED` / `MENU_UNAVAILABLE`; asla başarı. Diğer Menu sonuçları §11.4'te |
 | Beklenmeyen sunucu hatası (ör. veritabanı erişilemiyor) | `500`; iç ayrıntı dönmez. Oturumun bittiği anlamına **gelmez**. Yazma isteğinin sonucu varsayılmaz; aynı `Idempotency-Key` ile tekrar sorulur |
 
 ```json
@@ -177,7 +177,7 @@ Bunlar **önerilen** sözleşmelerdir. Taşıma, hedef adres ve servis kimliği 
 
 **Sonraki işler (bu taskın tamamlanma şartı değil):**
 - Order: iç alıcı, mesaj uyumu, gönderici adaptör ve Order kaynaklı iptal. Ayrı entegrasyon işidir.
-- Menu: HTTP sözleşmesi, ürün açma/kapama adaptörü ve model kararları. Ayrı entegrasyon işidir.
+- Menu: model uyarlaması yapıldı (§11). HTTP sözleşmesi, servis kimliği ve gerçek adaptör Menu'yu bekliyor: [kitchen-menu-requests-01](integration/kitchen-menu-requests-01.md).
 - Frontend: mutfak ekranı. Ortak etkinlik hook'u `dev`'de hazır ([PR #70](https://github.com/software-lecture-labs/Restofy/pull/70)); ekran henüz yok. Yazılınca hook'u kullanacak ve kendi veri isteklerinde yenilemeyi ele alacak (AUTH-04).
 
 ## 9. Yapılandırma
@@ -207,3 +207,87 @@ Auth personel token'larını tek bir RSA anahtarıyla imzalar; token'da `kid` yo
 - Rate limit bu görevde eklenmedi veya değiştirilmedi.
 - Access cookie token ömrü kadar, **en çok** 300 sn yaşar. `dev` frontend'inde süreli yenileme yoktur: personel ana sayfası açılırken oturum sorgusu reddedilirse bir kez `refresh` denenir; aynı sayfadaki ortak `StaffActivity` bileşeni (PR #70) yalnız etkileşimde veya sekmeye dönüşte istek gönderir ve kendi isteği reddedilirse `refresh` dener. Mutfak ekranı yoktur ve bileşen ona uygulanmamıştır ([AUTH-04](integration/kitchen-auth-requests-01.md)).
 - İzole ortamda (`dev` `00c0ff4` Auth, QR ve API Gateway kodu; geçici PostgreSQL; yalnız o çalıştırmada üretilen anahtarlar; Auth'un önünde **yalnız test için** HTTPS proxy) 40 kontrol geçti: giriş, MFA, okuma/yazma ayrımı, Auth'un idle bitişine yakın verdiği 20 sn'lik token, logout, Auth kesintisi, güvenilmeyen sertifika, HTTP adresle açılmama ve Gateway üzerinden okuma/yazma. Idle, rol değişikliği ve pasifleştirme geçici veritabanında SQL ile canlandırıldı. Ortak ortam, tarayıcı arayüzü, Auth'un yönetici iptal akışı ve gerçek TLS dağıtımı **DOĞRULANMADI**; test proxy'si ortak ortamın hazır olduğu anlamına gelmez.
+
+## 11. Menu entegrasyonu (KITCHEN-INT-04)
+
+> **Gerçek Kitchen → Menu bağlantısı yoktur.** Menu'da Kitchen'ın çağırabileceği bir HTTP ucu, Kitchen'ı tanıyan bir servis kimliği ve makine okunur hata kodu henüz yoktur. Kitchen bu yüzden her komutu ve kapalı ürün sorgusunu `503 MENU_NOT_INTEGRATED` ile cevaplar. Eksikler: [kitchen-menu-requests-01](integration/kitchen-menu-requests-01.md).
+
+Menu, ürün availability bilgisinin **tek yazarıdır** ([ADR-MENU-002](../decisions/ADR-MENU-002-kitchen-availability-komutlari.md)). Kitchen kopya tutmaz; yalnız kimin neyi istediğini ve Menu'nun ne yanıtladığını kaydeder.
+
+### 11.1 Port ve uç eşlemesi
+
+| Kitchen personel ucu | Port | Menu'daki karşılığı | Menu HTTP ucu |
+|---|---|---|---|
+| `PATCH /api/v1/kitchen/products/{productId}/availability` (KITCHEN) | `MenuAvailabilityPort.change` | `KitchenAvailabilityCommandService.handle` (`dev`) | **Yok** |
+| `GET /api/v1/kitchen/products/closed` (KITCHEN, ADMIN) | `MenuClosedProductsPort.list` | `KitchenClosedProductsService.list` (PR #50, birleşmemiş) | **Yok** |
+
+Komut alanları: `commandId`, `productId`, `targetStatus`, `reasonCode`, `reasonText` (canonical v1). Restoran ve personel istek alanı değildir; Menu bunları yalnız doğrulanmış servis kimliğinden alır. Menu'nun isteğe bağlı `expectedVersion` alanı **gönderilmez** (§11.6).
+
+### 11.2 Güvenlik ve restoran kapsamı
+
+- Personel uçları §2 ve §3'teki düzendedir: komut yalnız KITCHEN, CSRF ve Auth teyidi ister; kapalı liste KITCHEN ve ADMIN'e açıktır ve teyitsiz okumalardandır.
+- Restoran ve personel **yalnız** doğrulanmış kimlikten porta girer; gövde ve header'daki değerler yok sayılır. Başka restoranın ürünü ve olmayan ürün aynı `404 PRODUCT_NOT_FOUND`'dur.
+- Kapalı liste portu bugün yalnız restoranı geçirir. Adaptör bu okumada personel kimliği gönderecek olursa ucun teyitsiz kalıp kalamayacağı **önce** yeniden değerlendirilmelidir (`StaffReadEndpoints`).
+- Kitchen → Menu servis kimliği **uygulanmadı** (D-09). Kitchen'da Menu için anahtar, token veya yeni ENV yoktur.
+- Gelecekteki adaptörün şartları: Menu'nun onaylı imza biçimi; HTTPS ya da yalnız [ADR-ORTAK-001](../decisions/ADR-ORTAK-001-ic-agda-http.md) koşullarında iç ağ HTTP'si; yönlendirme izlememe; kendiliğinden yeniden deneme yapmama; token ve gövdeyi loglamama.
+
+### 11.3 İdempotency, sürüm ve yanıt anlamları
+
+- **Bir `Idempotency-Key` = bir iş komutu** ve Menu'nun `commandId` değeridir. Aynı işlemin tekrarı aynı anahtar, aynı gövde ve aynı personelle yapılır; yeni karar yeni anahtar ister. Kitchen anahtar üretmez ve kendiliğinden tekrar denemez.
+- Aynı anahtar farklı ürün, durum, neden veya personelle gelirse Kitchen `409 COMMAND_ID_CONFLICT` döner ve Menu'ya sormaz. Aynı anahtar başka restoranda bağımsızdır.
+- Sonucu bilinmeyen ve onaylanmış komutun tekrarı Menu'ya yeniden gönderilir; Menu kalıcı kaydından ilk makbuzu döndürür ve yeniden uygulamaz.
+- **Reddedilmiş komutun tekrarı Menu'ya gönderilmez**; Kitchen kaydındaki ret döner. Menu reddi kaydetmediği için yeniden gönderilen komut sonradan uygulanabilirdi.
+- Aynı komutun paralel denemelerinden biri onay alırsa kayıt onaylanmış olur (daha önce ret yazılmış olsa da). Onaylanmış kayıt hiçbir sonraki yanıtla redde dönmez.
+- `confirmed_at`, Kitchen'ın onayı **ilk kaydettiği** zamandır. Menu makbuzunda zaman yoktur (`V84`'teki sütun yorumu bundan öncedir).
+
+Başarı yanıtı yalnız Menu'nun eksiksiz makbuzudur (`200`):
+
+```json
+{ "productId": "22222222-2222-4222-8222-222222222222", "status": "OUT_OF_STOCK", "outcome": "APPLIED", "replayed": false, "version": 8 }
+```
+
+| Alan | Anlam |
+|---|---|
+| `outcome` | `APPLIED`: ürün değişti. `NO_CHANGE`: aynı durum ve aynı neden zaten vardı; komut yine kaydedildi |
+| `replayed` | `true`: bu komut daha önce kabul edilmişti, şimdi hiçbir şey uygulanmadı. `status` ve `version` **o ilk uygulamanın** sonucudur, **güncel durum olmayabilir**. Arayüz bunu canlı durum gibi göstermemeli, kapalı listeyi yeniden okumalı |
+| `version` | Availability sürümü (ürün sürümü değil) |
+
+Alanlardan biri eksikse, sürüm negatifse veya `status` istenen durumdan farklıysa yanıt başarı sayılmaz (`503`, `INCONSISTENT_RESPONSE`). Yanıtta zaman, personel ve yayın bilgisi yoktur; availability bir ürünü yayınlamaz veya arşivden çıkarmaz.
+
+### 11.4 Hata ve erişilemezlik davranışı
+
+`retryable`, **aynı anahtarla aynı isteğin** tekrarını anlatır.
+
+| Menu sonucu | Kitchen yanıtı | `retryable` | Komut kaydı |
+|---|---|---|---|
+| Ürün yok veya başka restoranın | `404 PRODUCT_NOT_FOUND` | `false` | `REJECTED` |
+| Availability kaydı yok | `409 AVAILABILITY_MISSING` | `false` | `REJECTED` |
+| Geçersiz komut (ör. nedensiz kapatma) | `400 INVALID_COMMAND` | `false` | `REJECTED` |
+| Komut kimliği başka içerikte | `409 COMMAND_ID_CONFLICT` | `false` | `REJECTED` |
+| Sürüm çakışması | `409 AVAILABILITY_CONFLICT` | `false`: ürünü kontrol edip yeni anahtarla yeni karar verin | `REJECTED` |
+| Menu Kitchen'ı çağıran olarak kabul etmedi | `503 MENU_CALLER_REFUSED` | `true` | `UNCONFIRMED` |
+| Zaman aşımı, bağlantı, 5xx, okunamayan veya çelişen yanıt | `503 MENU_UNAVAILABLE` + `Retry-After: 2`. Komut uygulanmış **olabilir** | `true` | `UNCONFIRMED` |
+| Daha önce onaylanan komuta sonradan ret | `409 COMMAND_ALREADY_CONFIRMED` | `false` | `CONFIRMED` kalır |
+| Adaptör yok | `503 MENU_NOT_INTEGRATED` (hiçbir şey gönderilmedi) | `false` | `UNCONFIRMED` |
+
+**Kapalı liste** hiçbir hatada boş liste dönmez: `503 MENU_UNAVAILABLE` veya `MENU_NOT_INTEGRATED`. Boş liste yalnız Menu "kapalı ürün yok" dediğinde görünür. İstenmeyen durum, tekrar eden ürün, yanlış sıra, negatif sürüm, toplamla çelişen sayfa (toplam doluyken boş sayfa dahil) iletilmez.
+
+Liste öğesi: `productId, productName, status, reasonCode, reasonText, changedAt, changedByUserId, version, published, active`. `published` ve `active` Menu'nun ham bayraklarıdır (`null`: Menu bildirmedi); arşivli veya yayınsız bir ürün de kapalı olabilir. Süzgeç ve sayfalama: `status` (verilmezse iki kapalı durum), `page` (0 tabanlı), `size` (1–100, varsayılan 20); sıra en yeni kapatma önce.
+
+### 11.5 Yapılandırma ve çalıştırma
+
+Yeni ayar, ENV, Compose değişikliği veya migration **yoktur**. Gerçek adaptör bean'i eklenmedikçe `MenuIntegrationConfiguration`'ın reddeden varsayılanı kullanılır. `MENU_SERVICE_URL` ve `REST_CLIENT_*` ortak ayarları Compose'da zaten vardır; Kitchen bugün Menu için bunları okumaz.
+
+### 11.6 Bilinen sınırlar ve açık kararlar
+
+- **Kapatma nedeni:** Kitchen nedeni isteğe bağlı tutar (KITCHEN-03 ürün kararı); Menu kapatmada kod ister. Nedensiz kapatma Menu kuralıyla reddedilir. Ürün kararı gerekir (talep belgesinde K-1).
+- **Sıra:** `expectedVersion` gönderilmediği için Menu'ya **geç ulaşan** eski bir komut yeni durumu ezebilir. Alanın saklanması Kitchen migration'ı ister; Kitchen aralığında boş numara yoktur (V90, birleşmemiş #80'de). K-2.
+- Sonucu bilinmeyen bir komut varken personelin **yeni** anahtarla yeni karar vermesi engellenmez; bu ayrı bir iş kuralı olurdu. Arayüz aynı işlemi tekrarlarken anahtarı korumalıdır.
+- Kitchen onaylanmış komutun makbuzunu saklamaz; aynı anahtarla tekrar sorulduğunda Menu'dan alınır.
+
+### 11.7 Doğrulama (29 Kasım 2026)
+
+- **Yerel testler:** gerçek PostgreSQL ve Menu portunun test karşılığı (`FakeMenuCatalogue`, Menu işleyicisinin bugünkü kurallarını izler). HTTP adaptörü olmadığı için **taşıma katmanı testi yoktur**.
+- **Gerçek Menu ile geçici deneme:** `dev` `9a7f560` Menu uygulaması ve #50 (`9191871`) ile Kitchen, ayrı süreçler ve ayrı PostgreSQL veritabanları olarak çalıştırıldı; 16 senaryo geçti. Üç durum, `NO_CHANGE`, replay, 8 eşzamanlı teslim, yanıt kaybı, arada başka personelin değişikliği, Menu'nun ürettiği sürüm çakışması, tenant, availability kaydı yokluğu, kapalı liste (Menu tablosuyla karşılaştırmalı), Menu kapalıyken davranış, iki uygulamanın yeniden başlatılması ve Kitchen'ın gerçek cookie/JWT/rol/CSRF zinciri sınandı.
+- **Yalnız test karşılığı olanlar (depoda yok):** iki servis arasındaki HTTP ucu ve istemci, Menu'daki çağıran kimliği, hata kodları (exception adı), Auth'un oturum teyidi, ürün seed verisi; sürüm çakışması denemede Menu'ya yanlış `expectedVersion` verilerek üretildi.
+- **DOĞRULANMADI:** gerçek HTTP sözleşmesi, servis kimliği, TLS veya iç ağ HTTP'si, gerçek Auth, ortak ortam ve mutfak ekranı.

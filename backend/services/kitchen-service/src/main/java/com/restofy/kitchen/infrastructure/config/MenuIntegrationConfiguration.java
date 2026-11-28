@@ -10,7 +10,7 @@ import org.springframework.context.annotation.Configuration;
 
 /**
  * Fail-closed default for the Menu boundary: while no adapter exists every call is reported as "Menu not integrated"
- * (an unknown outcome), never as a success. A real adapter, once the Menu contract and service identity are agreed,
+ * (nothing is sent), never as a success. A real adapter, once Menu offers an endpoint and a service identity is agreed,
  * is simply another {@link MenuAvailabilityPort} / {@link MenuClosedProductsPort} bean and replaces this one.
  */
 @Configuration(proxyBeanMethods = false)

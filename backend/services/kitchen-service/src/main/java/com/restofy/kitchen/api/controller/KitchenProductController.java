@@ -41,16 +41,16 @@ public class KitchenProductController {
 	/**
 	 * Asks the Menu service to change a product's sales availability (OUT_OF_STOCK, TEMPORARILY_CLOSED, or AVAILABLE
 	 * to reopen it). KITCHEN role only (ADMIN reads, never writes); the restaurant and the user come from the verified
-	 * principal, never from the body or headers. The required {@code Idempotency-Key} is the command id. 200 only
-	 * with the state Menu confirmed; if Menu cannot be reached or is not integrated the outcome is unknown and the
-	 * answer is 503 - never a success. Reopening changes availability only: it never publishes a product (see
-	 * {@code published} in the answer).
+	 * principal, never from the body or headers. The required {@code Idempotency-Key} is the command id: repeat it with
+	 * the same body to repeat the same command, use a new one for a new decision. 200 only with Menu's receipt for this
+	 * command; if Menu cannot be reached or is not integrated the answer is 503 - never a success. Reopening changes
+	 * availability only: it never publishes a product.
 	 */
 	@PatchMapping("/{productId}/availability")
 	public ProductAvailabilityResponse change(@AuthenticationPrincipal KitchenPrincipal principal,
 			@PathVariable UUID productId, @RequestHeader(IdempotencyKey.HEADER) List<String> commandIdHeader,
 			@Valid @RequestBody ChangeProductAvailabilityRequest request) {
-		return ProductAvailabilityResponse.from(availability.change(principal.restaurantId(), principal.userId(),
+		return ProductAvailabilityResponse.from(productId, availability.change(principal.restaurantId(), principal.userId(),
 				IdempotencyKey.parse(commandIdHeader), productId, request));
 	}
 

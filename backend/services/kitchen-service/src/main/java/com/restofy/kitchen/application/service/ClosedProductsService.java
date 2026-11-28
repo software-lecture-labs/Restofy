@@ -5,7 +5,6 @@ import com.restofy.kitchen.api.dto.response.PageResponse;
 import com.restofy.kitchen.application.contract.ClosedProduct;
 import com.restofy.kitchen.application.contract.ClosedProductsPage;
 import com.restofy.kitchen.application.contract.ClosedProductsQuery;
-import com.restofy.kitchen.application.port.MenuAvailabilityPort;
 import com.restofy.kitchen.application.port.MenuClosedProductsPort;
 import com.restofy.kitchen.domain.enums.ProductAvailabilityStatus;
 import org.slf4j.Logger;
@@ -38,11 +37,11 @@ public class ClosedProductsService {
 		ClosedProductsQuery query = new ClosedProductsQuery(restaurantId, Set.copyOf(statuses), page, size);
 		MenuClosedProductsPort.Result result = ask(query);
 		if (result.page() == null) {
-			throw new ProductAvailabilityException(MenuAvailabilityPort.Kind.UNAVAILABLE, ProductAvailabilityService.safe(result.errorCode()));
+			throw ProductAvailabilityException.closedListUnavailable(ProductAvailabilityService.safe(result.errorCode()));
 		}
 		if (!isConsistent(query, result.page())) {
 			log.warn("Menu closed-products answer inconsistent: restaurantId={}", restaurantId);
-			throw new ProductAvailabilityException(MenuAvailabilityPort.Kind.UNAVAILABLE, ProductAvailabilityService.INCONSISTENT_RESPONSE);
+			throw ProductAvailabilityException.closedListUnavailable(ProductAvailabilityService.INCONSISTENT_RESPONSE);
 		}
 		List<ClosedProductResponse> content = result.page().items().stream().map(ClosedProductResponse::from).toList();
 		long total = result.page().totalElements();
@@ -59,18 +58,25 @@ public class ClosedProductsService {
 		}
 	}
 
-	/** Never pass on what contradicts the question: wrong status, too many items, repeated product, wrong order or count. */
+	/**
+	 * Never pass on what contradicts the question: wrong status, too many items, repeated product, wrong order or count.
+	 * An empty page that Menu's own total says should have items is such a contradiction, not "nothing is closed".
+	 */
 	private static boolean isConsistent(ClosedProductsQuery query, ClosedProductsPage page) {
 		List<ClosedProduct> items = page.items();
-		if (items == null || items.size() > query.size() || page.totalElements() < 0
-				|| (!items.isEmpty() && page.totalElements() < (long) query.page() * query.size() + items.size())) {
+		if (items == null || items.size() > query.size() || page.totalElements() < 0) {
+			return false;
+		}
+		long before = (long) query.page() * query.size();
+		if (items.isEmpty() ? page.totalElements() > before : page.totalElements() < before + items.size()) {
 			return false;
 		}
 		Set<UUID> seen = new HashSet<>();
 		Instant previous = null;
 		for (ClosedProduct item : items) {
-			if (item == null || item.productId() == null || item.changedAt() == null || !query.statuses().contains(item.status())
-					|| !seen.add(item.productId()) || (previous != null && item.changedAt().isAfter(previous))) {
+			if (item == null || item.productId() == null || item.changedAt() == null || item.version() < 0
+					|| !query.statuses().contains(item.status()) || !seen.add(item.productId())
+					|| (previous != null && item.changedAt().isAfter(previous))) {
 				return false;
 			}
 			previous = item.changedAt();

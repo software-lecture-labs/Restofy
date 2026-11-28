@@ -4,6 +4,7 @@ import com.restofy.kitchen.KitchenServiceApplication;
 import com.restofy.kitchen.api.dto.request.ChangeProductAvailabilityRequest;
 import com.restofy.kitchen.api.dto.response.ClosedProductResponse;
 import com.restofy.kitchen.api.dto.response.PageResponse;
+import com.restofy.kitchen.application.contract.MenuAvailabilityReceipt;
 import com.restofy.kitchen.application.port.MenuAvailabilityPort;
 import com.restofy.kitchen.domain.enums.ProductAvailabilityStatus;
 import com.restofy.kitchen.support.FakeMenuCatalogue;
@@ -50,7 +51,7 @@ class KitchenMenuRestartSyncTests {
 	}
 
 	private static ChangeProductAvailabilityRequest request(ProductAvailabilityStatus status, String text) {
-		return new ChangeProductAvailabilityRequest(status, null, text);
+		return new ChangeProductAvailabilityRequest(status, "STOCK", text);
 	}
 
 	private int rows(UUID restaurant) {
@@ -95,8 +96,9 @@ class KitchenMenuRestartSyncTests {
 
 			// The same command repeated after the restart is recognised as a repeat and Menu changes nothing again.
 			long versionBefore = menu.versionOf(stock);
-			second.getBean(ProductAvailabilityService.class).change(restaurant, actor, stockKey, stock,
-					request(ProductAvailabilityStatus.OUT_OF_STOCK, "Bitti"));
+			MenuAvailabilityReceipt repeated = second.getBean(ProductAvailabilityService.class).change(restaurant, actor,
+					stockKey, stock, request(ProductAvailabilityStatus.OUT_OF_STOCK, "Bitti"));
+			assertTrue(repeated.replayed());
 			assertEquals(versionBefore, menu.versionOf(stock));
 			assertEquals(3, rows(restaurant));
 		}

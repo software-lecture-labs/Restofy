@@ -13,7 +13,8 @@ import java.util.UUID;
 /**
  * Parallel requests may carry the same command id (a client retry), so the record is changed with atomic, conditional
  * statements instead of read-modify-write: concurrent attempts never collide on a version, a counter never loses an
- * increment and a final outcome (CONFIRMED / REJECTED) can never be overwritten. Each statement returns the rows changed.
+ * increment, nothing overwrites CONFIRMED and only a confirmation overwrites REJECTED. Each statement returns the
+ * rows changed.
  */
 public interface ProductAvailabilityCommandRepository extends JpaRepository<ProductAvailabilityCommand, UUID> {
 
@@ -24,14 +25,17 @@ public interface ProductAvailabilityCommandRepository extends JpaRepository<Prod
 	@Query("update versioned ProductAvailabilityCommand c set c.attemptCount = c.attemptCount + 1, c.lastAttemptAt = :now where c.id = :id")
 	int recordAttempt(@Param("id") UUID id, @Param("now") Instant now);
 
-	/** Menu confirmed. Only an unsettled command can become CONFIRMED. */
+	/**
+	 * Menu's receipt: positive proof that it accepted this command, so it also replaces a rejection that a parallel
+	 * attempt recorded. The first confirmation time is kept.
+	 */
 	@Modifying(flushAutomatically = true, clearAutomatically = true)
 	@Query("""
 			update versioned ProductAvailabilityCommand c
-			set c.outcome = com.restofy.kitchen.domain.enums.CommandOutcome.CONFIRMED, c.confirmedAt = :menuChangedAt, c.outcomeCode = null
-			where c.id = :id and c.outcome = com.restofy.kitchen.domain.enums.CommandOutcome.UNCONFIRMED
+			set c.outcome = com.restofy.kitchen.domain.enums.CommandOutcome.CONFIRMED, c.confirmedAt = :recordedAt, c.outcomeCode = null
+			where c.id = :id and c.outcome <> com.restofy.kitchen.domain.enums.CommandOutcome.CONFIRMED
 			""")
-	int confirm(@Param("id") UUID id, @Param("menuChangedAt") Instant menuChangedAt);
+	int confirm(@Param("id") UUID id, @Param("recordedAt") Instant recordedAt);
 
 	/** Menu definitively rejected. Only an unsettled command can become REJECTED. */
 	@Modifying(flushAutomatically = true, clearAutomatically = true)

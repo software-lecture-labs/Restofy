@@ -1,7 +1,8 @@
 package com.restofy.kitchen.api.controller;
 
 import com.restofy.kitchen.application.contract.MenuAvailabilityCommand;
-import com.restofy.kitchen.application.contract.ProductAvailabilityState;
+import com.restofy.kitchen.application.contract.MenuAvailabilityReceipt;
+import com.restofy.kitchen.application.contract.MenuCommandOutcome;
 import com.restofy.kitchen.application.port.MenuAvailabilityPort;
 import com.restofy.kitchen.application.port.MenuAvailabilityPort.Kind;
 import com.restofy.kitchen.application.port.MenuAvailabilityPort.Result;
@@ -19,18 +20,19 @@ import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
-import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Function;
 import java.util.function.IntFunction;
 
@@ -38,12 +40,14 @@ import static com.restofy.kitchen.support.KitchenTestAuth.admin;
 import static com.restofy.kitchen.support.KitchenTestAuth.kitchen;
 import static com.restofy.kitchen.support.OrderMessages.item;
 import static com.restofy.kitchen.support.OrderMessages.message;
+import static org.hamcrest.Matchers.containsString;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
@@ -60,15 +64,14 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 /**
  * KITCHEN-03 / 3.1: PATCH /api/v1/kitchen/products/{productId}/availability (OUT_OF_STOCK) against a real PostgreSQL
- * and a programmable stand-in for the Menu service. The Menu service itself is not integrated yet: nothing here
- * proves a live Menu call, only that Kitchen behaves correctly towards the port.
+ * and a programmable stand-in for the Menu port, answering with Menu's canonical v1 receipt (ADR-MENU-002). The Menu
+ * service has no endpoint yet: nothing here proves a live Menu call, only that Kitchen behaves correctly towards the port.
  */
 @SpringBootTest
 @AutoConfigureMockMvc
 class KitchenProductAvailabilityApiTests {
 
 	private static final String KEY = "Idempotency-Key";
-	private static final String MENU_TIME = "2026-10-20T09:00:00Z";
 
 	@Autowired
 	private MockMvc mvc;
@@ -107,13 +110,18 @@ class KitchenProductAvailabilityApiTests {
 		return mvc.perform(change(productId, key, json).with(kitchen(restaurant, actor)).with(csrf()));
 	}
 
-	private static ProductAvailabilityState stateOf(MenuAvailabilityCommand c) {
-		return new ProductAvailabilityState(c.productId(), c.targetStatus(), c.reasonCode(), c.reasonText(),
-				Instant.parse(MENU_TIME), c.requestedByUserId(), 3L, true);
+	private static MenuAvailabilityReceipt receipt(MenuCommandOutcome outcome, boolean replayed,
+			ProductAvailabilityStatus status, long version) {
+		return new MenuAvailabilityReceipt(outcome, replayed, status, version);
+	}
+
+	/** Menu's positive answer to a first execution of this command. */
+	private static Result confirmationOf(MenuAvailabilityCommand c) {
+		return Result.confirmed(receipt(MenuCommandOutcome.APPLIED, false, c.targetStatus(), 3L));
 	}
 
 	private void menuConfirmsEverything() {
-		doAnswer(call -> Result.applied(stateOf(call.getArgument(0)))).when(menu).change(any());
+		doAnswer(call -> confirmationOf(call.getArgument(0))).when(menu).change(any());
 	}
 
 	private void menuAnswers(Result result) {
@@ -162,11 +170,12 @@ class KitchenProductAvailabilityApiTests {
 		send(restaurant, actor, product, key, body("INGREDIENT_SHORTAGE", "Domates bitti")).andExpect(status().isOk())
 				.andExpect(jsonPath("$.productId").value(product.toString()))
 				.andExpect(jsonPath("$.status").value("OUT_OF_STOCK"))
-				.andExpect(jsonPath("$.reasonCode").value("INGREDIENT_SHORTAGE"))
-				.andExpect(jsonPath("$.reasonText").value("Domates bitti"))
-				.andExpect(jsonPath("$.changedAt").value(MENU_TIME))
-				.andExpect(jsonPath("$.changedByUserId").value(actor.toString()))
-				.andExpect(jsonPath("$.version").value(3));
+				.andExpect(jsonPath("$.outcome").value("APPLIED"))
+				.andExpect(jsonPath("$.replayed").value(false))
+				.andExpect(jsonPath("$.version").value(3))
+				.andExpect(jsonPath("$.changedAt").doesNotExist())
+				.andExpect(jsonPath("$.changedByUserId").doesNotExist())
+				.andExpect(jsonPath("$.published").doesNotExist());
 
 		ArgumentCaptor<MenuAvailabilityCommand> sent = ArgumentCaptor.forClass(MenuAvailabilityCommand.class);
 		verify(menu).change(sent.capture());
@@ -196,8 +205,8 @@ class KitchenProductAvailabilityApiTests {
 
 		mvc.perform(change(product, key, forged).header("X-Restaurant-Id", UUID.randomUUID().toString())
 				.header("X-User-Id", UUID.randomUUID().toString()).with(kitchen(restaurant, actor)).with(csrf()))
-				.andExpect(status().isOk()).andExpect(jsonPath("$.changedAt").value(MENU_TIME))
-				.andExpect(jsonPath("$.changedByUserId").value(actor.toString())).andExpect(jsonPath("$.version").value(3));
+				.andExpect(status().isOk()).andExpect(jsonPath("$.changedAt").doesNotExist())
+				.andExpect(jsonPath("$.productId").value(product.toString())).andExpect(jsonPath("$.version").value(3));
 
 		ArgumentCaptor<MenuAvailabilityCommand> sent = ArgumentCaptor.forClass(MenuAvailabilityCommand.class);
 		verify(menu).change(sent.capture());
@@ -214,8 +223,7 @@ class KitchenProductAvailabilityApiTests {
 		UUID key = UUID.randomUUID();
 		menuConfirmsEverything();
 
-		send(restaurant, actor, product, key, body("OUT_OF_STOCK", "   ")).andExpect(status().isOk())
-				.andExpect(jsonPath("$.reasonText").value((Object) null));
+		send(restaurant, actor, product, key, body("OUT_OF_STOCK", "   ")).andExpect(status().isOk());
 		assertNull(row(restaurant, key).get("reason_text"));
 		// Omitting the text is the same command, not a conflict.
 		send(restaurant, actor, product, key, body()).andExpect(status().isOk());
@@ -298,7 +306,7 @@ class KitchenProductAvailabilityApiTests {
 		UUID product = UUID.randomUUID();
 		doAnswer(call -> {
 			MenuAvailabilityCommand c = call.getArgument(0);
-			return c.restaurantId().equals(owner) ? Result.applied(stateOf(c)) : Result.rejected(Kind.PRODUCT_NOT_FOUND, "PRODUCT_NOT_FOUND");
+			return c.restaurantId().equals(owner) ? confirmationOf(c) : Result.rejected(Kind.PRODUCT_NOT_FOUND, "PRODUCT_NOT_FOUND");
 		}).when(menu).change(any());
 		UUID key = UUID.randomUUID();
 
@@ -402,7 +410,8 @@ class KitchenProductAvailabilityApiTests {
 				new Case(Kind.PRODUCT_NOT_FOUND, 404, "PRODUCT_NOT_FOUND", false),
 				new Case(Kind.INVALID_COMMAND, 400, "INVALID_COMMAND", false),
 				new Case(Kind.COMMAND_CONFLICT, 409, "COMMAND_ID_CONFLICT", false),
-				new Case(Kind.VERSION_CONFLICT, 409, "AVAILABILITY_CONFLICT", true))) {
+				new Case(Kind.VERSION_CONFLICT, 409, "AVAILABILITY_CONFLICT", false),
+				new Case(Kind.AVAILABILITY_MISSING, 409, "AVAILABILITY_MISSING", false))) {
 			UUID restaurant = UUID.randomUUID();
 			UUID key = UUID.randomUUID();
 			menuAnswers(Result.rejected(c.kind(), "MENU_" + c.kind()));
@@ -485,56 +494,223 @@ class KitchenProductAvailabilityApiTests {
 	}
 
 	@Test
-	void anInconsistentConfirmationIsNeverReportedAsSuccess() throws Exception {
+	void anIncompleteOrContradictingReceiptIsNeverReportedAsSuccess() throws Exception {
 		UUID restaurant = UUID.randomUUID();
 		UUID product = UUID.randomUUID();
-		record Case(String name, Function<MenuAvailabilityCommand, Result> answer, int status, String code) {
+		ProductAvailabilityStatus asked = ProductAvailabilityStatus.OUT_OF_STOCK;
+		record Case(String name, MenuAvailabilityReceipt receipt) {
 		}
 		for (Case c : List.of(
-				new Case("no state", cmd -> new Result(Kind.APPLIED, null, null), 503, "INCONSISTENT_RESPONSE"),
-				new Case("other product", cmd -> Result.applied(new ProductAvailabilityState(UUID.randomUUID(), cmd.targetStatus(),
-						cmd.reasonCode(), cmd.reasonText(), Instant.parse(MENU_TIME), cmd.requestedByUserId(), 1L, true)), 503, "INCONSISTENT_RESPONSE"),
-				new Case("no change time", cmd -> Result.applied(new ProductAvailabilityState(cmd.productId(), cmd.targetStatus(),
-						cmd.reasonCode(), cmd.reasonText(), null, cmd.requestedByUserId(), 1L, true)), 503, "INCONSISTENT_RESPONSE"),
-				new Case("other status", cmd -> Result.applied(new ProductAvailabilityState(cmd.productId(), ProductAvailabilityStatus.AVAILABLE,
-						null, null, Instant.parse(MENU_TIME), UUID.randomUUID(), 5L, true)), 409, "AVAILABILITY_CONFLICT"))) {
+				new Case("no receipt", null),
+				new Case("no outcome", new MenuAvailabilityReceipt(null, false, asked, 1L)),
+				new Case("no replayed flag", new MenuAvailabilityReceipt(MenuCommandOutcome.APPLIED, null, asked, 1L)),
+				new Case("no status", new MenuAvailabilityReceipt(MenuCommandOutcome.APPLIED, false, null, 1L)),
+				new Case("no version", new MenuAvailabilityReceipt(MenuCommandOutcome.APPLIED, false, asked, null)),
+				new Case("negative version", new MenuAvailabilityReceipt(MenuCommandOutcome.APPLIED, false, asked, -1L)),
+				new Case("another status", new MenuAvailabilityReceipt(MenuCommandOutcome.APPLIED, false,
+						ProductAvailabilityStatus.AVAILABLE, 5L)),
+				new Case("replay of another status", new MenuAvailabilityReceipt(MenuCommandOutcome.NO_CHANGE, true,
+						ProductAvailabilityStatus.TEMPORARILY_CLOSED, 5L)))) {
 			UUID key = UUID.randomUUID();
-			doAnswer(call -> c.answer().apply(call.getArgument(0))).when(menu).change(any());
+			menuAnswers(new Result(Kind.CONFIRMED, c.receipt(), null));
 
-			send(restaurant, UUID.randomUUID(), product, key, body()).andExpect(status().is(c.status()))
-					.andExpect(jsonPath("$.code").value(c.status() == 409 ? "AVAILABILITY_CONFLICT" : "MENU_UNAVAILABLE"))
-					.andExpect(jsonPath("$.retryable").value(true));
+			send(restaurant, UUID.randomUUID(), product, key, body()).andExpect(status().isServiceUnavailable())
+					.andExpect(jsonPath("$.code").value("MENU_UNAVAILABLE")).andExpect(jsonPath("$.retryable").value(true));
 
 			Map<String, Object> commandRow = row(restaurant, key);
 			assertEquals("UNCONFIRMED", commandRow.get("outcome"), c.name());
 			assertNull(commandRow.get("confirmed_at"), c.name());
-			assertEquals(c.status() == 409 ? "STATE_MISMATCH" : "INCONSISTENT_RESPONSE", commandRow.get("outcome_code"), c.name());
+			assertEquals("INCONSISTENT_RESPONSE", commandRow.get("outcome_code"), c.name());
 		}
 	}
 
 	@Test
-	void aRejectionIsFinalAndAConfirmationIsFinalWhateverMenuSaysOnARepeat() throws Exception {
+	void appliedNoChangeAndReplayStayApartInTheAnswer() throws Exception {
+		UUID restaurant = UUID.randomUUID();
+		for (MenuCommandOutcome outcome : MenuCommandOutcome.values()) {
+			for (boolean replayed : new boolean[] { false, true }) {
+				UUID key = UUID.randomUUID();
+				doAnswer(call -> Result.confirmed(receipt(outcome, replayed, ProductAvailabilityStatus.OUT_OF_STOCK, 7L)))
+						.when(menu).change(any());
+
+				send(restaurant, UUID.randomUUID(), UUID.randomUUID(), key, body()).andExpect(status().isOk())
+						.andExpect(jsonPath("$.outcome").value(outcome.name()))
+						.andExpect(jsonPath("$.replayed").value(replayed))
+						.andExpect(jsonPath("$.status").value("OUT_OF_STOCK"))
+						.andExpect(jsonPath("$.version").value(7));
+
+				assertEquals("CONFIRMED", row(restaurant, key).get("outcome"), outcome + " replayed=" + replayed);
+				assertNotNull(row(restaurant, key).get("confirmed_at"));
+			}
+		}
+	}
+
+	/** Menu keeps no record of a refusal: sending a refused command again could apply it behind the caller's back. */
+	@Test
+	void aRefusedCommandIsNeverSentToMenuAgain() throws Exception {
 		UUID restaurant = UUID.randomUUID();
 		UUID actor = UUID.randomUUID();
 		UUID product = UUID.randomUUID();
+		for (Kind kind : Kind.values()) {
+			if (!kind.isFinalRejection()) {
+				continue;
+			}
+			UUID key = UUID.randomUUID();
+			menuAnswers(Result.rejected(kind, kind.name()));
+			String first = send(restaurant, actor, product, key, body()).andReturn().getResponse().getContentAsString();
+			clearInvocations(menu);
+			menuConfirmsEverything();
 
-		UUID rejected = UUID.randomUUID();
-		menuAnswers(Result.rejected(Kind.PRODUCT_NOT_FOUND, "PRODUCT_NOT_FOUND"));
-		send(restaurant, actor, product, rejected, body()).andExpect(status().isNotFound());
+			String repeat = send(restaurant, actor, product, key, body()).andReturn().getResponse().getContentAsString();
+
+			verifyNoInteractions(menu);
+			assertEquals(first, repeat, kind.name());
+			assertEquals("REJECTED", row(restaurant, key).get("outcome"));
+			assertEquals(1, row(restaurant, key).get("attempt_count"), "nothing was sent, so no further attempt is counted");
+			assertNull(row(restaurant, key).get("confirmed_at"));
+		}
+		// A new decision is a new command, and that one does reach Menu.
+		send(restaurant, actor, product, UUID.randomUUID(), body()).andExpect(status().isOk());
+		verify(menu).change(any());
+	}
+
+	@Test
+	void aConfirmationStaysWhateverMenuSaysOnALaterRepeat() throws Exception {
+		UUID restaurant = UUID.randomUUID();
+		UUID actor = UUID.randomUUID();
+		UUID product = UUID.randomUUID();
+		UUID key = UUID.randomUUID();
 		menuConfirmsEverything();
-		send(restaurant, actor, product, rejected, body()).andExpect(status().isNotFound())
-				.andExpect(jsonPath("$.code").value("PRODUCT_NOT_FOUND"));
-		assertEquals("REJECTED", row(restaurant, rejected).get("outcome"));
-		assertNull(row(restaurant, rejected).get("confirmed_at"));
+		send(restaurant, actor, product, key, body()).andExpect(status().isOk());
+		Object confirmedAt = row(restaurant, key).get("confirmed_at");
 
-		UUID confirmed = UUID.randomUUID();
-		send(restaurant, actor, product, confirmed, body()).andExpect(status().isOk());
 		menuAnswers(Result.unavailable("TIMEOUT"));
-		send(restaurant, actor, product, confirmed, body()).andExpect(status().isServiceUnavailable());
-		menuAnswers(Result.rejected(Kind.INVALID_COMMAND, "INVALID_COMMAND"));
-		send(restaurant, actor, product, confirmed, body()).andExpect(status().isBadRequest());
-		assertEquals("CONFIRMED", row(restaurant, confirmed).get("outcome"));
-		assertNotNull(row(restaurant, confirmed).get("confirmed_at"));
+		send(restaurant, actor, product, key, body()).andExpect(status().isServiceUnavailable())
+				.andExpect(jsonPath("$.code").value("MENU_UNAVAILABLE")).andExpect(jsonPath("$.retryable").value(true))
+				.andExpect(jsonPath("$.detail").value(containsString("confirmed this command earlier")));
+		menuAnswers(Result.unavailable("MENU_NOT_INTEGRATED"));
+		send(restaurant, actor, product, key, body()).andExpect(status().isServiceUnavailable())
+				.andExpect(jsonPath("$.code").value("MENU_UNAVAILABLE"))
+				.andExpect(jsonPath("$.detail").value(containsString("confirmed this command earlier")));
+		menuAnswers(Result.rejected(Kind.PRODUCT_NOT_FOUND, "PRODUCT_NOT_FOUND"));
+		send(restaurant, actor, product, key, body()).andExpect(status().isConflict())
+				.andExpect(jsonPath("$.code").value("COMMAND_ALREADY_CONFIRMED"))
+				.andExpect(jsonPath("$.retryable").value(false));
+
+		assertEquals("CONFIRMED", row(restaurant, key).get("outcome"));
+		assertEquals(confirmedAt, row(restaurant, key).get("confirmed_at"), "the first confirmation time is kept");
+		menuConfirmsEverything();
+		send(restaurant, actor, product, key, body()).andExpect(status().isOk());
+		assertEquals(confirmedAt, row(restaurant, key).get("confirmed_at"));
+	}
+
+	/**
+	 * Two attempts of one command are in flight: one is refused, the other one is accepted afterwards. Menu's receipt is
+	 * proof that the command was accepted, so Kitchen must not keep calling it refused.
+	 */
+	@Test
+	void menusConfirmationWinsOverARefusalAParallelAttemptStoredFirst() throws Exception {
+		UUID restaurant = UUID.randomUUID();
+		UUID actor = UUID.randomUUID();
+		UUID product = UUID.randomUUID();
+		UUID key = UUID.randomUUID();
+		CountDownLatch bothAtMenu = new CountDownLatch(2);
+		CountDownLatch refusalStored = new CountDownLatch(1);
+		AtomicInteger calls = new AtomicInteger();
+		doAnswer(call -> {
+			int nth = calls.incrementAndGet();
+			bothAtMenu.countDown();
+			assertTrue(bothAtMenu.await(10, TimeUnit.SECONDS));
+			if (nth == 1) {
+				return Result.rejected(Kind.VERSION_CONFLICT, "VERSION_CONFLICT");
+			}
+			assertTrue(refusalStored.await(10, TimeUnit.SECONDS));
+			return confirmationOf(call.getArgument(0));
+		}).when(menu).change(any());
+		ExecutorService pool = Executors.newFixedThreadPool(2);
+		Callable<Integer> attempt = () -> send(restaurant, actor, product, key, body()).andReturn().getResponse().getStatus();
+		Future<Integer> one = pool.submit(attempt);
+		Future<Integer> two = pool.submit(attempt);
+		awaitOutcome(restaurant, key, "REJECTED");
+		refusalStored.countDown();
+		List<Integer> statuses = new ArrayList<>(List.of(one.get(30, TimeUnit.SECONDS), two.get(30, TimeUnit.SECONDS)));
+		pool.shutdown();
+		Collections.sort(statuses);
+
+		assertEquals(List.of(200, 409), statuses);
+		assertEquals("CONFIRMED", row(restaurant, key).get("outcome"));
+		assertNull(row(restaurant, key).get("outcome_code"));
+		assertNotNull(row(restaurant, key).get("confirmed_at"));
+	}
+
+	private void awaitOutcome(UUID restaurant, UUID key, String outcome) throws InterruptedException {
+		for (int i = 0; i < 400; i++) {
+			List<String> stored = jdbc.queryForList(
+					"SELECT outcome FROM product_availability_commands WHERE restaurant_id = ? AND command_id = ?",
+					String.class, restaurant, key);
+			if (stored.contains(outcome)) {
+				return;
+			}
+			Thread.sleep(25);
+		}
+		throw new AssertionError("the command never became " + outcome);
+	}
+
+	@Test
+	void aRetryAfterAnUnknownOutcomeSendsExactlyTheSameCommandAndKitchenNeverRetriesByItself() throws Exception {
+		UUID restaurant = UUID.randomUUID();
+		UUID actor = UUID.randomUUID();
+		UUID product = UUID.randomUUID();
+		UUID key = UUID.randomUUID();
+		menuAnswers(Result.unavailable("TIMEOUT"));
+		send(restaurant, actor, product, key, body("OUT_OF_STOCK", "bitti")).andExpect(status().isServiceUnavailable());
+		verify(menu, times(1)).change(any());
+
+		send(restaurant, actor, product, key, body("OUT_OF_STOCK", "bitti")).andExpect(status().isServiceUnavailable());
+
+		ArgumentCaptor<MenuAvailabilityCommand> sent = ArgumentCaptor.forClass(MenuAvailabilityCommand.class);
+		verify(menu, times(2)).change(sent.capture());
+		assertEquals(sent.getAllValues().get(0), sent.getAllValues().get(1), "same command id and same content");
+		assertEquals(key, sent.getValue().commandId());
+		assertEquals(1, rows(restaurant));
+		assertEquals("UNCONFIRMED", row(restaurant, key).get("outcome"));
+	}
+
+	@Test
+	void whenMenuDoesNotAcceptKitchenAsACallerNothingIsSettledAndTheSameKeyStillWorksLater() throws Exception {
+		UUID restaurant = UUID.randomUUID();
+		UUID actor = UUID.randomUUID();
+		UUID product = UUID.randomUUID();
+		UUID key = UUID.randomUUID();
+		menuAnswers(new Result(Kind.CALLER_REFUSED, null, "HTTP_401"));
+
+		send(restaurant, actor, product, key, body()).andExpect(status().isServiceUnavailable())
+				.andExpect(jsonPath("$.code").value("MENU_CALLER_REFUSED")).andExpect(jsonPath("$.retryable").value(true));
+
+		assertEquals("UNCONFIRMED", row(restaurant, key).get("outcome"), "an authentication failure is no verdict on the command");
+		assertEquals("HTTP_401", row(restaurant, key).get("outcome_code"));
+		menuConfirmsEverything();
+		send(restaurant, actor, product, key, body()).andExpect(status().isOk());
+		assertEquals("CONFIRMED", row(restaurant, key).get("outcome"));
+	}
+
+	@Test
+	void aTextThatCannotBeStoredAsWrittenIsRefusedAndAPairedCharacterIsKept() throws Exception {
+		UUID restaurant = UUID.randomUUID();
+		UUID actor = UUID.randomUUID();
+		UUID product = UUID.randomUUID();
+		menuConfirmsEverything();
+		for (String broken : List.of("a\\ud800b", "\\udc00", "tail \\ud83d")) {
+			send(restaurant, actor, product, UUID.randomUUID(), body("OUT_OF_STOCK", broken))
+					.andExpect(status().isBadRequest());
+		}
+		verifyNoInteractions(menu);
+		assertEquals(0, rows(restaurant));
+
+		UUID key = UUID.randomUUID();
+		send(restaurant, actor, product, key, body("OUT_OF_STOCK", "bitti \\ud83c\\udf45")).andExpect(status().isOk());
+		send(restaurant, actor, product, key, body("OUT_OF_STOCK", "bitti \\ud83c\\udf45")).andExpect(status().isOk());
+		assertEquals("bitti \ud83c\udf45", row(restaurant, key).get("reason_text"));
 	}
 
 	// ---- transactions and concurrency ------------------------------------------------------------------------------
@@ -551,7 +727,7 @@ class KitchenProductAvailabilityApiTests {
 			seenByAnotherConnection.add(jdbc.queryForMap(
 					"SELECT outcome, attempt_count FROM product_availability_commands WHERE restaurant_id = ? AND command_id = ?",
 					restaurant, key));
-			return Result.applied(stateOf(call.getArgument(0)));
+			return confirmationOf(call.getArgument(0));
 		}).when(menu).change(any());
 
 		send(restaurant, UUID.randomUUID(), UUID.randomUUID(), key, body()).andExpect(status().isOk());
@@ -571,7 +747,7 @@ class KitchenProductAvailabilityApiTests {
 		doAnswer(call -> {
 			concurrentMenuCalls.countDown();
 			assertTrue(concurrentMenuCalls.await(10, TimeUnit.SECONDS), "all parallel requests should reach the Menu port");
-			return Result.applied(stateOf(call.getArgument(0)));
+			return confirmationOf(call.getArgument(0));
 		}).when(menu).change(any());
 
 		for (int round = 0; round < 3; round++) {
@@ -636,9 +812,7 @@ class KitchenProductAvailabilityApiTests {
 
 		send(restaurant, actor, product, key, closeBody("EQUIPMENT_FAILURE", "Fritöz bozuldu, yarın tamir edilecek"))
 				.andExpect(status().isOk()).andExpect(jsonPath("$.status").value("TEMPORARILY_CLOSED"))
-				.andExpect(jsonPath("$.reasonCode").value("EQUIPMENT_FAILURE"))
-				.andExpect(jsonPath("$.reasonText").value("Fritöz bozuldu, yarın tamir edilecek"))
-				.andExpect(jsonPath("$.changedAt").value(MENU_TIME)).andExpect(jsonPath("$.changedByUserId").value(actor.toString()));
+				.andExpect(jsonPath("$.outcome").value("APPLIED")).andExpect(jsonPath("$.replayed").value(false));
 
 		ArgumentCaptor<MenuAvailabilityCommand> sent = ArgumentCaptor.forClass(MenuAvailabilityCommand.class);
 		verify(menu).change(sent.capture());
@@ -682,8 +856,7 @@ class KitchenProductAvailabilityApiTests {
 				UUID key = UUID.randomUUID();
 
 				send(restaurant, actor, product, key, json).andExpect(status().isOk())
-						.andExpect(jsonPath("$.status").value(status)).andExpect(jsonPath("$.reasonCode").value((Object) null))
-						.andExpect(jsonPath("$.reasonText").value((Object) null));
+						.andExpect(jsonPath("$.status").value(status));
 
 				expectedCalls++;
 				ArgumentCaptor<MenuAvailabilityCommand> sent = ArgumentCaptor.forClass(MenuAvailabilityCommand.class);
@@ -751,7 +924,7 @@ class KitchenProductAvailabilityApiTests {
 		verifyNoInteractions(menu);
 
 		send(restaurant, actor, product, UUID.randomUUID(), json).andExpect(status().isOk())
-				.andExpect(jsonPath("$.changedAt").value(MENU_TIME));
+				.andExpect(jsonPath("$.changedAt").doesNotExist()).andExpect(jsonPath("$.version").value(3));
 		assertEquals(1, rows(restaurant));
 	}
 
@@ -787,7 +960,7 @@ class KitchenProductAvailabilityApiTests {
 		doAnswer(call -> {
 			concurrentMenuCalls.countDown();
 			assertTrue(concurrentMenuCalls.await(10, TimeUnit.SECONDS), "both competing commands should reach the Menu port");
-			return menuTaken.compareAndSet(false, true) ? Result.applied(stateOf(call.getArgument(0)))
+			return menuTaken.compareAndSet(false, true) ? confirmationOf(call.getArgument(0))
 					: Result.rejected(Kind.VERSION_CONFLICT, "VERSION_CONFLICT");
 		}).when(menu).change(any());
 		UUID closeKey = UUID.randomUUID();
@@ -808,29 +981,29 @@ class KitchenProductAvailabilityApiTests {
 	}
 
 	@Test
-	void theLosingCommandOfARaceIsRetryableAndAnswersWithTheAvailabilityConflict() throws Exception {
+	void theLosingCommandOfARaceGetsTheAvailabilityConflictThatIsFinalForItsKey() throws Exception {
 		UUID restaurant = UUID.randomUUID();
 		menuAnswers(Result.rejected(Kind.VERSION_CONFLICT, "VERSION_CONFLICT"));
 
 		send(restaurant, UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), closeBody("EQUIPMENT_FAILURE", "Fritöz bozuldu"))
 				.andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("AVAILABILITY_CONFLICT"))
-				.andExpect(jsonPath("$.retryable").value(true));
+				.andExpect(jsonPath("$.retryable").value(false));
 	}
 
 	@Test
 	void everyMenuAnswerToAClosureIsMappedAndNeverShownAsClosedUnlessMenuConfirmed() throws Exception {
 		record Case(Function<MenuAvailabilityCommand, Result> answer, int status, String code, String outcome) {
 		}
-		// Menu "confirms" but reports only OUT_OF_STOCK (someone else changed the product meanwhile): not a closure.
-		Function<MenuAvailabilityCommand, Result> otherState = cmd -> Result.applied(new ProductAvailabilityState(cmd.productId(),
-				ProductAvailabilityStatus.OUT_OF_STOCK, "OUT_OF_STOCK", null, Instant.parse(MENU_TIME), UUID.randomUUID(), 4L, true));
+		// A "receipt" for another status than the one asked for contradicts the command: not a closure.
+		Function<MenuAvailabilityCommand, Result> otherState = cmd -> Result.confirmed(
+				receipt(MenuCommandOutcome.APPLIED, false, ProductAvailabilityStatus.OUT_OF_STOCK, 4L));
 		for (Case c : List.of(
 				new Case(cmd -> Result.rejected(Kind.PRODUCT_NOT_FOUND, "X"), 404, "PRODUCT_NOT_FOUND", "REJECTED"),
 				new Case(cmd -> Result.rejected(Kind.INVALID_COMMAND, "X"), 400, "INVALID_COMMAND", "REJECTED"),
 				new Case(cmd -> Result.rejected(Kind.COMMAND_CONFLICT, "X"), 409, "COMMAND_ID_CONFLICT", "REJECTED"),
 				new Case(cmd -> Result.unavailable("HTTP_503"), 503, "MENU_UNAVAILABLE", "UNCONFIRMED"),
 				new Case(cmd -> Result.unavailable("TIMEOUT"), 503, "MENU_UNAVAILABLE", "UNCONFIRMED"),
-				new Case(otherState, 409, "AVAILABILITY_CONFLICT", "UNCONFIRMED"))) {
+				new Case(otherState, 503, "MENU_UNAVAILABLE", "UNCONFIRMED"))) {
 			UUID restaurant = UUID.randomUUID();
 			UUID key = UUID.randomUUID();
 			doAnswer(call -> c.answer().apply(call.getArgument(0))).when(menu).change(any());
@@ -872,10 +1045,10 @@ class KitchenProductAvailabilityApiTests {
 		menuConfirmsEverything();
 
 		send(restaurant, actor, product, plain, "{\"status\":\"AVAILABLE\"}").andExpect(status().isOk())
-				.andExpect(jsonPath("$.status").value("AVAILABLE")).andExpect(jsonPath("$.reasonCode").value((Object) null))
-				.andExpect(jsonPath("$.changedAt").value(MENU_TIME)).andExpect(jsonPath("$.published").value(true));
+				.andExpect(jsonPath("$.status").value("AVAILABLE")).andExpect(jsonPath("$.outcome").value("APPLIED"))
+				.andExpect(jsonPath("$.published").doesNotExist());
 		send(restaurant, actor, product, explained, "{\"status\":\"AVAILABLE\",\"reasonCode\":\"RESTOCKED\",\"reasonText\":\"Geldi\"}")
-				.andExpect(status().isOk()).andExpect(jsonPath("$.reasonText").value("Geldi"));
+				.andExpect(status().isOk()).andExpect(jsonPath("$.status").value("AVAILABLE"));
 
 		ArgumentCaptor<MenuAvailabilityCommand> sent = ArgumentCaptor.forClass(MenuAvailabilityCommand.class);
 		verify(menu, times(2)).change(sent.capture());
@@ -889,15 +1062,14 @@ class KitchenProductAvailabilityApiTests {
 	void aReopenAnsweredWithAnotherStateOrNoAnswerIsNeverShownAsOpen() throws Exception {
 		UUID restaurant = UUID.randomUUID();
 		UUID product = UUID.randomUUID();
-		UUID stale = UUID.randomUUID();
-		// Menu says the product is closed again (somebody closed it after the user looked): not "open".
-		doAnswer(call -> Result.applied(new ProductAvailabilityState(product, ProductAvailabilityStatus.TEMPORARILY_CLOSED, "BUSY",
-				"Yoğunluk", Instant.parse(MENU_TIME), UUID.randomUUID(), 9L, true))).when(menu).change(any());
+		UUID contradicting = UUID.randomUUID();
+		doAnswer(call -> Result.confirmed(receipt(MenuCommandOutcome.APPLIED, false,
+				ProductAvailabilityStatus.TEMPORARILY_CLOSED, 9L))).when(menu).change(any());
 
-		send(restaurant, UUID.randomUUID(), product, stale, "{\"status\":\"AVAILABLE\"}").andExpect(status().isConflict())
-				.andExpect(jsonPath("$.code").value("AVAILABILITY_CONFLICT")).andExpect(jsonPath("$.retryable").value(true));
-		assertEquals("UNCONFIRMED", row(restaurant, stale).get("outcome"));
-		assertNull(row(restaurant, stale).get("confirmed_at"));
+		send(restaurant, UUID.randomUUID(), product, contradicting, "{\"status\":\"AVAILABLE\"}")
+				.andExpect(status().isServiceUnavailable()).andExpect(jsonPath("$.code").value("MENU_UNAVAILABLE"));
+		assertEquals("UNCONFIRMED", row(restaurant, contradicting).get("outcome"));
+		assertNull(row(restaurant, contradicting).get("confirmed_at"));
 
 		UUID silent = UUID.randomUUID();
 		menuAnswers(Result.unavailable("TIMEOUT"));
@@ -907,15 +1079,17 @@ class KitchenProductAvailabilityApiTests {
 	}
 
 	@Test
-	void aPassiveProductAnswerIsAConflictThatIsFinalAndNotRetryable() throws Exception {
+	void aProductWithoutAnAvailabilityRecordIsItsOwnFinalConflict() throws Exception {
 		UUID restaurant = UUID.randomUUID();
 		UUID key = UUID.randomUUID();
-		menuAnswers(Result.rejected(Kind.PRODUCT_INACTIVE, "PRODUCT_INACTIVE"));
+		menuAnswers(Result.rejected(Kind.AVAILABILITY_MISSING, "AVAILABILITY_MISSING"));
 
-		send(restaurant, UUID.randomUUID(), UUID.randomUUID(), key, "{\"status\":\"AVAILABLE\"}").andExpect(status().isConflict())
-				.andExpect(jsonPath("$.code").value("PRODUCT_INACTIVE")).andExpect(jsonPath("$.retryable").value(false));
+		send(restaurant, UUID.randomUUID(), UUID.randomUUID(), key, "{\"status\":\"AVAILABLE\"}")
+				.andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("AVAILABILITY_MISSING"))
+				.andExpect(jsonPath("$.retryable").value(false)).andExpect(header().doesNotExist("Retry-After"));
+
 		assertEquals("REJECTED", row(restaurant, key).get("outcome"));
-		assertEquals("PRODUCT_INACTIVE", row(restaurant, key).get("outcome_code"));
+		assertEquals("AVAILABILITY_MISSING", row(restaurant, key).get("outcome_code"));
 	}
 
 	@Test

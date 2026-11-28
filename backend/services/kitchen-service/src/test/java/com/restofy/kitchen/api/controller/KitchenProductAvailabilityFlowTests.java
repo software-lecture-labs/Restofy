@@ -82,7 +82,8 @@ class KitchenProductAvailabilityFlowTests {
 		UUID closeTwo = UUID.randomUUID();
 
 		command(restaurant, actor, product, closeOne, "{\"status\":\"OUT_OF_STOCK\",\"reasonCode\":\"STOCK\",\"reasonText\":\"Bitti\"}")
-				.andExpect(status().isOk()).andExpect(jsonPath("$.version").value(1));
+				.andExpect(status().isOk()).andExpect(jsonPath("$.version").value(1))
+				.andExpect(jsonPath("$.outcome").value("APPLIED")).andExpect(jsonPath("$.replayed").value(false));
 		closedList(restaurant, "").andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(1))
 				.andExpect(jsonPath("$.content[0].productId").value(product.toString()))
 				.andExpect(jsonPath("$.content[0].productName").value("Burger"))
@@ -93,17 +94,18 @@ class KitchenProductAvailabilityFlowTests {
 				.andExpect(jsonPath("$.content[0].published").value(true));
 
 		command(restaurant, actor, product, reopen, "{\"status\":\"AVAILABLE\"}").andExpect(status().isOk())
-				.andExpect(jsonPath("$.status").value("AVAILABLE")).andExpect(jsonPath("$.version").value(2))
-				.andExpect(jsonPath("$.reasonCode").value((Object) null)).andExpect(jsonPath("$.published").value(true));
+				.andExpect(jsonPath("$.status").value("AVAILABLE")).andExpect(jsonPath("$.version").value(2));
 		closedList(restaurant, "").andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(0))
 				.andExpect(jsonPath("$.content").isEmpty());
 
 		command(restaurant, actor, product, closeTwo,
-				"{\"status\":\"TEMPORARILY_CLOSED\",\"reasonText\":\"Fritöz bozuldu\"}").andExpect(status().isOk())
+				"{\"status\":\"TEMPORARILY_CLOSED\",\"reasonCode\":\"EQUIPMENT\",\"reasonText\":\"Fritöz bozuldu\"}")
+				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.version").value(3));
 		closedList(restaurant, "").andExpect(jsonPath("$.content[0].status").value("TEMPORARILY_CLOSED"))
-				.andExpect(jsonPath("$.content[0].reasonCode").value((Object) null))
-				.andExpect(jsonPath("$.content[0].reasonText").value("Fritöz bozuldu"));
+				.andExpect(jsonPath("$.content[0].reasonCode").value("EQUIPMENT"))
+				.andExpect(jsonPath("$.content[0].reasonText").value("Fritöz bozuldu"))
+				.andExpect(jsonPath("$.content[0].version").value(3)).andExpect(jsonPath("$.content[0].active").value(true));
 
 		// Kitchen's own log keeps all three commands; reopening did not erase why the product was closed first.
 		assertEquals(3, rows(restaurant));
@@ -119,16 +121,131 @@ class KitchenProductAvailabilityFlowTests {
 	}
 
 	@Test
-	void reopeningNeverPublishesAProductAndTheAnswerShowsTheDifference() throws Exception {
+	void reopeningNeverPublishesOrRestoresAProductAndTheListShowsBothFlags() throws Exception {
 		UUID restaurant = UUID.randomUUID();
-		UUID product = menu.addProduct(restaurant, "Taslak ürün", false, true);
+		UUID draft = menu.addProduct(restaurant, "Taslak ürün", false, true);
+		UUID archived = menu.addProduct(restaurant, "Arşivdeki ürün", true, false);
+		for (UUID product : List.of(draft, archived)) {
+			command(restaurant, UUID.randomUUID(), product, UUID.randomUUID(),
+					"{\"status\":\"OUT_OF_STOCK\",\"reasonCode\":\"STOCK\"}").andExpect(status().isOk());
+		}
 
-		command(restaurant, UUID.randomUUID(), product, UUID.randomUUID(), "{\"status\":\"OUT_OF_STOCK\"}")
-				.andExpect(status().isOk()).andExpect(jsonPath("$.published").value(false));
-		closedList(restaurant, "").andExpect(jsonPath("$.content[0].published").value(false));
-		command(restaurant, UUID.randomUUID(), product, UUID.randomUUID(), "{\"status\":\"AVAILABLE\"}")
+		// Availability does not depend on publication or archiving (ADR-MENU-002): both are listed with Menu's raw flags.
+		closedList(restaurant, "").andExpect(jsonPath("$.totalElements").value(2))
+				.andExpect(jsonPath("$.content[0].productId").value(archived.toString()))
+				.andExpect(jsonPath("$.content[0].published").value(true))
+				.andExpect(jsonPath("$.content[0].active").value(false))
+				.andExpect(jsonPath("$.content[1].published").value(false))
+				.andExpect(jsonPath("$.content[1].active").value(true));
+		command(restaurant, UUID.randomUUID(), draft, UUID.randomUUID(), "{\"status\":\"AVAILABLE\"}")
 				.andExpect(status().isOk()).andExpect(jsonPath("$.status").value("AVAILABLE"))
-				.andExpect(jsonPath("$.published").value(false));
+				.andExpect(jsonPath("$.published").doesNotExist());
+		command(restaurant, UUID.randomUUID(), archived, UUID.randomUUID(), "{\"status\":\"AVAILABLE\"}")
+				.andExpect(status().isOk()).andExpect(jsonPath("$.status").value("AVAILABLE"));
+		closedList(restaurant, "").andExpect(jsonPath("$.totalElements").value(0));
+	}
+
+	@Test
+	void theSameStatusAgainIsNoChangeWhileARepeatOfACommandIsAReplay() throws Exception {
+		UUID restaurant = UUID.randomUUID();
+		UUID actor = UUID.randomUUID();
+		UUID product = menu.addProduct(restaurant, "Burger", true, true);
+		String close = "{\"status\":\"OUT_OF_STOCK\",\"reasonCode\":\"STOCK\"}";
+		UUID first = UUID.randomUUID();
+		command(restaurant, actor, product, first, close).andExpect(jsonPath("$.outcome").value("APPLIED"));
+
+		// A new decision that changes nothing.
+		command(restaurant, actor, product, UUID.randomUUID(), close).andExpect(status().isOk())
+				.andExpect(jsonPath("$.outcome").value("NO_CHANGE")).andExpect(jsonPath("$.replayed").value(false))
+				.andExpect(jsonPath("$.version").value(1));
+		// The same status with another reason is a change.
+		command(restaurant, actor, product, UUID.randomUUID(), "{\"status\":\"OUT_OF_STOCK\",\"reasonCode\":\"SUPPLIER\"}")
+				.andExpect(jsonPath("$.outcome").value("APPLIED")).andExpect(jsonPath("$.version").value(2));
+		// The first command again: its first receipt, although the product has moved on.
+		command(restaurant, actor, product, first, close).andExpect(status().isOk())
+				.andExpect(jsonPath("$.outcome").value("APPLIED")).andExpect(jsonPath("$.replayed").value(true))
+				.andExpect(jsonPath("$.version").value(1));
+
+		assertEquals(2L, menu.versionOf(product), "the replay applied nothing");
+		closedList(restaurant, "").andExpect(jsonPath("$.content[0].reasonCode").value("SUPPLIER"))
+				.andExpect(jsonPath("$.content[0].version").value(2));
+	}
+
+	@Test
+	void aLostAnswerIsUnknownAndTheSameKeyLearnsWhatHappenedWithoutApplyingItTwice() throws Exception {
+		UUID restaurant = UUID.randomUUID();
+		UUID actor = UUID.randomUUID();
+		UUID product = menu.addProduct(restaurant, "Burger", true, true);
+		UUID key = UUID.randomUUID();
+		String close = "{\"status\":\"OUT_OF_STOCK\",\"reasonCode\":\"STOCK\"}";
+
+		menu.loseNextAnswer();
+		command(restaurant, actor, product, key, close).andExpect(status().isServiceUnavailable())
+				.andExpect(jsonPath("$.code").value("MENU_UNAVAILABLE")).andExpect(jsonPath("$.retryable").value(true));
+		assertEquals(ProductAvailabilityStatus.OUT_OF_STOCK, menu.statusOf(product), "Menu did apply it");
+		assertEquals("UNCONFIRMED", row(restaurant, key).get("outcome"), "Kitchen does not claim to know");
+
+		command(restaurant, actor, product, key, close).andExpect(status().isOk())
+				.andExpect(jsonPath("$.outcome").value("APPLIED")).andExpect(jsonPath("$.replayed").value(true))
+				.andExpect(jsonPath("$.version").value(1));
+
+		assertEquals(1L, menu.versionOf(product));
+		assertEquals("CONFIRMED", row(restaurant, key).get("outcome"));
+		assertEquals(1, rows(restaurant));
+	}
+
+	@Test
+	void aLostAnswerRetriedAfterSomebodyElseReopenedTheProductDoesNotCloseItAgain() throws Exception {
+		UUID restaurant = UUID.randomUUID();
+		UUID actor = UUID.randomUUID();
+		UUID product = menu.addProduct(restaurant, "Burger", true, true);
+		UUID key = UUID.randomUUID();
+		String close = "{\"status\":\"OUT_OF_STOCK\",\"reasonCode\":\"STOCK\"}";
+		menu.loseNextAnswer();
+		command(restaurant, actor, product, key, close).andExpect(status().isServiceUnavailable());
+		command(restaurant, UUID.randomUUID(), product, UUID.randomUUID(), "{\"status\":\"AVAILABLE\"}")
+				.andExpect(status().isOk());
+
+		command(restaurant, actor, product, key, close).andExpect(status().isOk())
+				.andExpect(jsonPath("$.replayed").value(true)).andExpect(jsonPath("$.status").value("OUT_OF_STOCK"));
+
+		assertEquals(ProductAvailabilityStatus.AVAILABLE, menu.statusOf(product), "the later decision stands");
+		closedList(restaurant, "").andExpect(jsonPath("$.totalElements").value(0));
+	}
+
+	/** Kitchen forwards what staff gave; Menu as it stands refuses a closure without a reason code (open decision). */
+	@Test
+	void aClosureWithoutAReasonCodeIsRefusedByMenusRuleAndNeverShownAsClosed() throws Exception {
+		UUID restaurant = UUID.randomUUID();
+		UUID product = menu.addProduct(restaurant, "Burger", true, true);
+		UUID key = UUID.randomUUID();
+
+		command(restaurant, UUID.randomUUID(), product, key, "{\"status\":\"TEMPORARILY_CLOSED\",\"reasonText\":\"Fritöz\"}")
+				.andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("INVALID_COMMAND"))
+				.andExpect(jsonPath("$.retryable").value(false));
+
+		assertEquals(ProductAvailabilityStatus.AVAILABLE, menu.statusOf(product));
+		assertEquals("REJECTED", row(restaurant, key).get("outcome"));
+		closedList(restaurant, "").andExpect(jsonPath("$.totalElements").value(0));
+	}
+
+	@Test
+	void whileMenuIsDownNeitherAChangeNorTheListPretendsAnything() throws Exception {
+		UUID restaurant = UUID.randomUUID();
+		UUID product = menu.addProduct(restaurant, "Burger", true, true);
+		UUID key = UUID.randomUUID();
+		menu.setReachable(false);
+		try {
+			command(restaurant, UUID.randomUUID(), product, key, "{\"status\":\"OUT_OF_STOCK\",\"reasonCode\":\"STOCK\"}")
+					.andExpect(status().isServiceUnavailable()).andExpect(jsonPath("$.code").value("MENU_UNAVAILABLE"));
+			closedList(restaurant, "").andExpect(status().isServiceUnavailable())
+					.andExpect(jsonPath("$.code").value("MENU_UNAVAILABLE")).andExpect(jsonPath("$.content").doesNotExist())
+					.andExpect(jsonPath("$.detail").value(Matchers.containsString("does not mean that nothing is closed")));
+		} finally {
+			menu.setReachable(true);
+		}
+		assertEquals(ProductAvailabilityStatus.AVAILABLE, menu.statusOf(product));
+		assertEquals("UNCONFIRMED", row(restaurant, key).get("outcome"));
 	}
 
 	@Test
@@ -136,7 +253,8 @@ class KitchenProductAvailabilityFlowTests {
 		UUID owner = UUID.randomUUID();
 		UUID intruder = UUID.randomUUID();
 		UUID product = menu.addProduct(owner, "Burger", true, true);
-		command(owner, UUID.randomUUID(), product, UUID.randomUUID(), "{\"status\":\"OUT_OF_STOCK\"}").andExpect(status().isOk());
+		command(owner, UUID.randomUUID(), product, UUID.randomUUID(), "{\"status\":\"OUT_OF_STOCK\",\"reasonCode\":\"STOCK\"}")
+				.andExpect(status().isOk());
 
 		closedList(intruder, "").andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(0));
 		UUID key = UUID.randomUUID();
@@ -149,27 +267,12 @@ class KitchenProductAvailabilityFlowTests {
 	}
 
 	@Test
-	void aPassiveCatalogueProductCannotBeChangedAndIsNotListed() throws Exception {
-		UUID restaurant = UUID.randomUUID();
-		UUID product = menu.addProduct(restaurant, "Eski ürün", true, false);
-		UUID key = UUID.randomUUID();
-
-		command(restaurant, UUID.randomUUID(), product, key, "{\"status\":\"AVAILABLE\"}").andExpect(status().isConflict())
-				.andExpect(jsonPath("$.code").value("PRODUCT_INACTIVE")).andExpect(jsonPath("$.retryable").value(false))
-				.andExpect(header().doesNotExist("Retry-After"));
-
-		Map<String, Object> commandRow = row(restaurant, key);
-		assertEquals("REJECTED", commandRow.get("outcome"));
-		assertEquals("PRODUCT_INACTIVE", commandRow.get("outcome_code"));
-		closedList(restaurant, "").andExpect(jsonPath("$.totalElements").value(0));
-	}
-
-	@Test
 	void aRepeatedReopenIsAskedFromMenuAgainAndNeverCreatesANewChange() throws Exception {
 		UUID restaurant = UUID.randomUUID();
 		UUID actor = UUID.randomUUID();
 		UUID product = menu.addProduct(restaurant, "Burger", true, true);
-		command(restaurant, actor, product, UUID.randomUUID(), "{\"status\":\"OUT_OF_STOCK\"}").andExpect(status().isOk());
+		command(restaurant, actor, product, UUID.randomUUID(), "{\"status\":\"OUT_OF_STOCK\",\"reasonCode\":\"STOCK\"}")
+				.andExpect(status().isOk());
 		UUID reopen = UUID.randomUUID();
 
 		command(restaurant, actor, product, reopen, "{\"status\":\"AVAILABLE\"}").andExpect(status().isOk())
@@ -195,7 +298,8 @@ class KitchenProductAvailabilityFlowTests {
 			UUID product = menu.addProduct(restaurant, "Ürün " + i, true, true);
 			boolean stock = i % 2 == 0;
 			command(restaurant, UUID.randomUUID(), product, UUID.randomUUID(),
-					stock ? "{\"status\":\"OUT_OF_STOCK\"}" : "{\"status\":\"TEMPORARILY_CLOSED\"}").andExpect(status().isOk());
+					"{\"status\":\"" + (stock ? "OUT_OF_STOCK" : "TEMPORARILY_CLOSED") + "\",\"reasonCode\":\"STOCK\"}")
+					.andExpect(status().isOk());
 			closedInOrder.add(0, product);
 			if (stock) {
 				outOfStock.add(0, product);
@@ -229,7 +333,8 @@ class KitchenProductAvailabilityFlowTests {
 	void adminMayReadTheClosedListButNeverChangeAnything() throws Exception {
 		UUID restaurant = UUID.randomUUID();
 		UUID product = menu.addProduct(restaurant, "Burger", true, true);
-		command(restaurant, UUID.randomUUID(), product, UUID.randomUUID(), "{\"status\":\"OUT_OF_STOCK\"}").andExpect(status().isOk());
+		command(restaurant, UUID.randomUUID(), product, UUID.randomUUID(), "{\"status\":\"OUT_OF_STOCK\",\"reasonCode\":\"STOCK\"}")
+				.andExpect(status().isOk());
 
 		mvc.perform(get("/api/v1/kitchen/products/closed").with(admin(restaurant))).andExpect(status().isOk())
 				.andExpect(jsonPath("$.totalElements").value(1));

@@ -26,6 +26,6 @@ class MenuIntegrationConfigurationTests {
 
 		assertEquals(MenuAvailabilityPort.Kind.UNAVAILABLE, result.kind());
 		assertEquals("MENU_NOT_INTEGRATED", result.errorCode());
-		assertNull(result.state(), "no confirmation is ever invented");
+		assertNull(result.receipt(), "no confirmation is ever invented");
 	}
 }

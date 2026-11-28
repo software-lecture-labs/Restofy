@@ -3,18 +3,38 @@ package com.restofy.kitchen.application.service;
 import com.restofy.kitchen.application.port.MenuAvailabilityPort;
 
 /**
- * An availability command that did not succeed. {@code kind} says why; {@code code} is a short safe code. Nothing in
+ * A request towards Menu that did not succeed. {@code kind} says why; {@code code} is a short safe code. Nothing in
  * Kitchen was shown as changed. {@code UNAVAILABLE} means the Menu outcome is UNKNOWN, not that the change failed.
+ *
+ * <p>{@code confirmedEarlier}: Menu had already confirmed this very command; only the current attempt failed.
+ * {@code closedListRead}: the failed request was reading the closed products, so nothing was to be changed.
  */
 public class ProductAvailabilityException extends RuntimeException {
 
 	private final MenuAvailabilityPort.Kind kind;
 	private final String code;
+	private final boolean confirmedEarlier;
+	private final boolean closedListRead;
 
 	public ProductAvailabilityException(MenuAvailabilityPort.Kind kind, String code) {
-		super("Product availability command failed: " + kind);
+		this(kind, code, false, false);
+	}
+
+	private ProductAvailabilityException(MenuAvailabilityPort.Kind kind, String code, boolean confirmedEarlier,
+			boolean closedListRead) {
+		super("Product availability request failed: " + kind);
 		this.kind = kind;
 		this.code = code;
+		this.confirmedEarlier = confirmedEarlier;
+		this.closedListRead = closedListRead;
+	}
+
+	static ProductAvailabilityException afterEarlierConfirmation(MenuAvailabilityPort.Kind kind, String code) {
+		return new ProductAvailabilityException(kind, code, true, false);
+	}
+
+	static ProductAvailabilityException closedListUnavailable(String code) {
+		return new ProductAvailabilityException(MenuAvailabilityPort.Kind.UNAVAILABLE, code, false, true);
 	}
 
 	public MenuAvailabilityPort.Kind getKind() {
@@ -23,5 +43,13 @@ public class ProductAvailabilityException extends RuntimeException {
 
 	public String getCode() {
 		return code;
+	}
+
+	public boolean isConfirmedEarlier() {
+		return confirmedEarlier;
+	}
+
+	public boolean isClosedListRead() {
+		return closedListRead;
 	}
 }
