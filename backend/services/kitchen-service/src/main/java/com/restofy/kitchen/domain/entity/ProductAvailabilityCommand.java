@@ -25,7 +25,8 @@ import java.util.UUID;
  * Audit and idempotency record of one availability command sent to the Menu service. It does NOT hold the product's
  * availability (Menu is the only author of that): only who asked for what and what Menu answered. A repeat of an
  * UNCONFIRMED or CONFIRMED command is asked from Menu again; a REJECTED one is answered from here and not sent.
- * CONFIRMED is final; REJECTED gives way only to a confirmation of the same command. {@code confirmedAt} is the time
+ * CONFIRMED is final; REJECTED gives way only to a confirmation of the same command, or to UNCONFIRMED when a parallel
+ * attempt of it got no reliable answer. {@code confirmedAt} is the time
  * Kitchen first recorded Menu's confirmation (Menu's receipt carries no time; the column comment in V84 predates that).
  * The record is only inserted through this entity; attempts and outcomes change through the repository's atomic,
  * conditional updates (parallel retries of one command id must not collide).

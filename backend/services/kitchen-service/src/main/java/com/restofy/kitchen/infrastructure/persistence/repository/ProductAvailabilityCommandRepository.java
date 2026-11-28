@@ -46,6 +46,18 @@ public interface ProductAvailabilityCommandRepository extends JpaRepository<Prod
 			""")
 	int reject(@Param("id") UUID id, @Param("code") String code);
 
+	/**
+	 * A parallel attempt of a REJECTED command reached Menu and got no reliable answer. Menu keeps no record of a
+	 * refusal, so that attempt may have been applied: the outcome is unknown again.
+	 */
+	@Modifying(flushAutomatically = true, clearAutomatically = true)
+	@Query("""
+			update versioned ProductAvailabilityCommand c
+			set c.outcome = com.restofy.kitchen.domain.enums.CommandOutcome.UNCONFIRMED, c.outcomeCode = :code
+			where c.id = :id and c.outcome = com.restofy.kitchen.domain.enums.CommandOutcome.REJECTED
+			""")
+	int reopen(@Param("id") UUID id, @Param("code") String code);
+
 	/** No reliable answer: stays UNCONFIRMED and keeps a short safe code of why. */
 	@Modifying(flushAutomatically = true, clearAutomatically = true)
 	@Query("""

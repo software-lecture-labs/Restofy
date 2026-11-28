@@ -32,6 +32,8 @@ import java.util.UUID;
  * unreliable answer) is never reported as success or as a rejection.
  *
  * <p>Menu's confirmation is the last word: it also settles a command that a parallel attempt had recorded as refused.
+ * A parallel attempt whose answer is unknown turns such a refusal back into an unknown outcome, so that the next
+ * repeat is sent and Menu can tell.
  */
 @Service
 public class ProductAvailabilityService {
@@ -152,6 +154,12 @@ public class ProductAvailabilityService {
 		}
 		if (answer.definitive()) {
 			commands.reject(recordId, answer.failure().getCode());
+		} else if (answer.failure().getKind() == MenuAvailabilityPort.Kind.UNAVAILABLE
+				&& commands.reopen(recordId, answer.failure().getCode()) == 1) {
+			// A refused command is never sent again, so this attempt started before the refusal was stored. Its answer
+			// is unknown and Menu keeps no record of a refusal: it may have been applied after all.
+			log.warn("An attempt of a refused command got no reliable answer; its outcome is unknown again: "
+					+ "restaurantId={} productId={}", command.restaurantId(), command.productId());
 		} else {
 			commands.markUnconfirmed(recordId, answer.failure().getCode());
 		}

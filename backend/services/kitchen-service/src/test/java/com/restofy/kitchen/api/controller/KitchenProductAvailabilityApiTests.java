@@ -643,6 +643,86 @@ class KitchenProductAvailabilityApiTests {
 		assertNotNull(row(restaurant, key).get("confirmed_at"));
 	}
 
+	/**
+	 * Two attempts of one command are in flight: one is refused, the other one's answer is lost afterwards. Menu keeps
+	 * no record of the refusal, so the second attempt may have been applied: the command's outcome is unknown again,
+	 * and a later repeat must be sent so that Menu can tell.
+	 */
+	@Test
+	void anUnknownAnswerOfAParallelAttemptReopensARefusalAndTheRepeatIsSentAgain() throws Exception {
+		UUID restaurant = UUID.randomUUID();
+		UUID actor = UUID.randomUUID();
+		UUID product = UUID.randomUUID();
+		UUID key = UUID.randomUUID();
+		CountDownLatch bothAtMenu = new CountDownLatch(2);
+		CountDownLatch refusalStored = new CountDownLatch(1);
+		AtomicInteger calls = new AtomicInteger();
+		doAnswer(call -> {
+			int nth = calls.incrementAndGet();
+			bothAtMenu.countDown();
+			assertTrue(bothAtMenu.await(10, TimeUnit.SECONDS));
+			if (nth == 1) {
+				return Result.rejected(Kind.VERSION_CONFLICT, "VERSION_CONFLICT");
+			}
+			assertTrue(refusalStored.await(10, TimeUnit.SECONDS));
+			return Result.unavailable("TIMEOUT");
+		}).when(menu).change(any());
+		ExecutorService pool = Executors.newFixedThreadPool(2);
+		Callable<Integer> attempt = () -> send(restaurant, actor, product, key, body()).andReturn().getResponse().getStatus();
+		Future<Integer> one = pool.submit(attempt);
+		Future<Integer> two = pool.submit(attempt);
+		awaitOutcome(restaurant, key, "REJECTED");
+		refusalStored.countDown();
+		List<Integer> statuses = new ArrayList<>(List.of(one.get(30, TimeUnit.SECONDS), two.get(30, TimeUnit.SECONDS)));
+		pool.shutdown();
+		Collections.sort(statuses);
+
+		assertEquals(List.of(409, 503), statuses);
+		assertEquals("UNCONFIRMED", row(restaurant, key).get("outcome"));
+		assertEquals("TIMEOUT", row(restaurant, key).get("outcome_code"));
+
+		clearInvocations(menu);
+		doAnswer(call -> Result.confirmed(receipt(MenuCommandOutcome.APPLIED, true, ProductAvailabilityStatus.OUT_OF_STOCK, 4L)))
+				.when(menu).change(any());
+		send(restaurant, actor, product, key, body()).andExpect(status().isOk()).andExpect(jsonPath("$.replayed").value(true));
+		verify(menu).change(any());
+		assertEquals("CONFIRMED", row(restaurant, key).get("outcome"));
+	}
+
+	/** A refused caller did nothing, so a parallel refusal of the command itself stays the answer. */
+	@Test
+	void aCallerRefusalOfAParallelAttemptLeavesTheRefusalInPlace() throws Exception {
+		UUID restaurant = UUID.randomUUID();
+		UUID actor = UUID.randomUUID();
+		UUID product = UUID.randomUUID();
+		UUID key = UUID.randomUUID();
+		CountDownLatch bothAtMenu = new CountDownLatch(2);
+		CountDownLatch refusalStored = new CountDownLatch(1);
+		AtomicInteger calls = new AtomicInteger();
+		doAnswer(call -> {
+			int nth = calls.incrementAndGet();
+			bothAtMenu.countDown();
+			assertTrue(bothAtMenu.await(10, TimeUnit.SECONDS));
+			if (nth == 1) {
+				return Result.rejected(Kind.PRODUCT_NOT_FOUND, "PRODUCT_NOT_FOUND");
+			}
+			assertTrue(refusalStored.await(10, TimeUnit.SECONDS));
+			return new Result(Kind.CALLER_REFUSED, null, "HTTP_401");
+		}).when(menu).change(any());
+		ExecutorService pool = Executors.newFixedThreadPool(2);
+		Callable<Integer> attempt = () -> send(restaurant, actor, product, key, body()).andReturn().getResponse().getStatus();
+		Future<Integer> one = pool.submit(attempt);
+		Future<Integer> two = pool.submit(attempt);
+		awaitOutcome(restaurant, key, "REJECTED");
+		refusalStored.countDown();
+		List<Integer> statuses = new ArrayList<>(List.of(one.get(30, TimeUnit.SECONDS), two.get(30, TimeUnit.SECONDS)));
+		pool.shutdown();
+		Collections.sort(statuses);
+
+		assertEquals(List.of(404, 404), statuses);
+		assertEquals("REJECTED", row(restaurant, key).get("outcome"));
+	}
+
 	private void awaitOutcome(UUID restaurant, UUID key, String outcome) throws InterruptedException {
 		for (int i = 0; i < 400; i++) {
 			List<String> stored = jdbc.queryForList(
