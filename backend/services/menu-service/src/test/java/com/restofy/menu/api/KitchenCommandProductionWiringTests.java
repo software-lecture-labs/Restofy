@@ -27,9 +27,10 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 
 /**
- * No test caller imported: this is the production wiring until a verified Kitchen service identity exists. No command
- * can be processed, whatever the command says, and there is no HTTP route that accepts one. Nothing written, nothing
- * changed, and forged identity headers change nothing.
+ * No test caller imported: this is the production wiring. Outside a request that the Kitchen signature filter verified there
+ * is no caller, so no command can be processed, whatever the command says, and no unsigned route accepts one. Nothing
+ * written, nothing changed, and forged identity headers change nothing. (The signed endpoint itself is covered by
+ * KitchenAvailabilityEndpointApiTests and KitchenCallerSecurityApiTests.)
  */
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -53,6 +54,9 @@ class KitchenCommandProductionWiringTests {
 
     @AfterEach
     void clean() {
+        // user(...) leaves its authentication in the thread-local test security context; it must not reach other classes.
+        org.springframework.security.test.context.TestSecurityContextHolder.clearContext();
+        org.springframework.security.core.context.SecurityContextHolder.clearContext();
         jdbc.update("DELETE FROM product_availability_commands");
         fixture.clean();
     }
@@ -86,7 +90,7 @@ class KitchenCommandProductionWiringTests {
     }
 
     @Test
-    void thereIsNoHttpRouteForKitchenCommandsAndForgedHeadersOpenNothing() throws Exception {
+    void noUnsignedRouteAcceptsKitchenCommandsAndForgedHeadersOpenNothing() throws Exception {
         String before = state();
         String body = "{\"commandId\":\"" + UUID.randomUUID() + "\",\"productId\":\"" + product
                 + "\",\"targetStatus\":\"OUT_OF_STOCK\",\"reasonCode\":\"SOLD_OUT\"}";

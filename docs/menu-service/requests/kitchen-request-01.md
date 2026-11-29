@@ -8,7 +8,7 @@
 | **Talep eden** | Menu Service (Merve) |
 | **İlgili servis ve ekip** | Kitchen Service (Nisa). Madde 5 servis kimliği olduğu için Auth (Kerem); ortak ENV/Compose için Alper |
 | **Bağlı PDA görevi** | MENU-INT-03 — Kitchen → Menu entegrasyonu |
-| **Durum** | **Karar bekliyor.** MENU-INT-03 **KISMİ**: Menu'da komut işleyicisi ve salt okunur kapalı ürün sorgusu ([ADR-MENU-007](../../decisions/ADR-MENU-007-kitchen-kapali-urun-sorgusu.md)) hazır; HTTP ucu **açılmadı**; **modeller birebir uyumlu değil** ve gerçek bağlantı yok |
+| **Durum** | **Karar bekliyor.** MENU-INT-03 **KISMİ**: Menu'da komut işleyicisi ve salt okunur kapalı ürün sorgusu ([ADR-MENU-007](../../decisions/ADR-MENU-007-kitchen-kapali-urun-sorgusu.md)) hazır; HTTP uçları ve servis kimliği Menu tarafında **eklendi** ([`kitchen-http-contract.md`](../kitchen-http-contract.md)); **K-1/K-2 kararları ve gerçek Kitchen adaptörü bekliyor**, gerçek bağlantı yok |
 
 Bu belge bir taleptir. Kitchen, Auth, Order veya QR kodunda değişiklik içermez. İlk commit'te yalnız belgeydi; MENU-INT-03 ile Menu tarafında kararlardan bağımsız bir okuma katmanı eklendi (bölüm 9). Komut işleyicisi **değişmedi**. Aşağıdaki "Mevcut" bölümleri bu eklemeden **önceki** durumu anlatır (özellikle "Menu'de karşılık yoktur" denen kapalı ürün listesi); "İstenen", "Öneri" ve "Seçenek" başlıkları, bölüm 9'da UYGULANDI denmedikçe, uygulanmamıştır. Bu belge [ADR-MENU-002](../../decisions/ADR-MENU-002-kitchen-availability-komutlari.md)'yi tekrar etmez; onun kararlarını Kitchen'ın **şu anki** kodu ile karşılaştırır ve Kitchen'dan karar ister.
 
@@ -154,8 +154,8 @@ Kararlar bu belgeye yanıt olarak (PR yorumu veya ayrı yanıt belgesi) geldikte
 | Salt okunur kapalı ürün sorgusu (`KitchenClosedProductsService`): çağıranın restoranı, süzgeç, sıra `changedAt DESC, productId ASC`, sayfalama ve eşleşen toplam, tek anlık görüntü | **UYGULANDI** (iç katman; tel biçimi **kararlaştırılmadı**) |
 | Listelenen availability `version` değerinin komutun `expectedVersion`ı ile eşleşmesi | **UYGULANDI ve testle doğrulandı** |
 | `active` ve `published` ham bayrak olarak; arşivli/yayınsız kapalı ürün listeden çıkarılmaz | **UYGULANDI** (varsayılan, yorumsuz; 6. madde 5 ve 6 kararı bekliyor) |
-| Doğrulanmış servis çağıranı kapısı (komutlarla ortak) | **Mevcuttu, fail-closed**: üretimde her komut ve sorgu 401 |
-| HTTP ucu (komut ve sorgu) | **UYGULANMADI.** D-09 ve yol/biçim kararları olmadan açılmaz |
+| Doğrulanmış servis çağıranı kapısı (komutlarla ortak) | Fail-closed kaldı; artık yalnız doğrulanmış imzalı istekte çağıran vardır, ayar yoksa her istek 401 |
+| HTTP ucu (komut ve sorgu) | **UYGULANDI (MENU-INT-03 devamı, 2026-11-29)**: `POST …/kitchen/availability-commands`, `GET …/kitchen/closed-products`; sözleşme [`kitchen-http-contract.md`](../kitchen-http-contract.md), karar [ADR-MENU-010](../../decisions/ADR-MENU-010-kitchen-http-uclari-ve-servis-kimligi.md). Kitchen'ın onayı **bekliyor** |
 | Kapatma nedeninin isteğe bağlı olması, makbuza `changedAt`/`productId`, `NO_CHANGE`/`replayed` değişikliği, zorunlu `expectedVersion`, `PRODUCT_INACTIVE` kuralı | **UYGULANMADI** (6. madde 1–5; Kitchen/ürün sahibi kararı) |
-| Servis kimliği doğrulayıcı (Kitchen → Menu), ENV/Compose | **UYGULANMADI** (Auth/Kitchen kararı, 6. madde 8) |
-| Gerçek Kitchen → Menu uçtan uca testi | **DOĞRULANMADI** (Kitchen'ın gerçek adaptörü yok) |
+| Servis kimliği doğrulayıcı (Kitchen → Menu), ENV/Compose | **UYGULANDI (Menu tarafı)**: Kitchen'ın kendi RSA anahtarıyla imzaladığı istek-bağlı JWT; `MENU_KITCHEN_CALLER_PUBLIC_KEYS`, `MENU_KITCHEN_CALLER_RESTAURANTS`. Anahtar çifti/imzalayıcı Kitchen'dadır, bu ortak karar Kerem'in (Auth) görüşüne açıktır |
+| Gerçek Kitchen → Menu uçtan uca testi | **DOĞRULANMADI** (Kitchen'ın gerçek adaptörü/imzalayıcısı yok; PR #85 başı `48cf42a`). Menu tarafı bağımsız bir imzalayıcıyla test edildi |

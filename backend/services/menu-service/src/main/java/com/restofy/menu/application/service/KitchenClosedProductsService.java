@@ -21,9 +21,9 @@ import java.util.Set;
  * Answers the Kitchen service's question "which products are closed right now?" (request KITCHEN-REQUEST-01). Menu is the
  * only author of availability; this is a read-only view of it, never a copy that Kitchen has to keep.
  *
- * <p>There is no HTTP entry point yet and the production caller provider is fail-closed, so in production every query is
- * refused until a verified service identity exists (Auth D-09, open). It uses the same trusted caller as the Kitchen
- * commands: the restaurant comes only from the verified caller, never from the request.
+ * <p>Its only HTTP entry point is {@code GET /api/v1/internal/menu/kitchen/closed-products}, behind the Kitchen service
+ * signature check. It uses the same trusted caller as the Kitchen commands: the restaurant comes only from the verified
+ * caller, never from the request.
  *
  * <ul>
  *   <li>Order: the caller is verified first, then the request is validated, then the data is read.</li>

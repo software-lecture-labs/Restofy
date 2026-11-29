@@ -1,5 +1,7 @@
 # ADR-MENU-007 — Kitchen kapalı ürün sorgusu: salt okunur, güvenilir çağıran, ham bayraklar
 
+> **Güncelleme (2026-11-29):** HTTP ucu ve servis kimliği artık [ADR-MENU-010](ADR-MENU-010-kitchen-http-uclari-ve-servis-kimligi.md) ile eklendi; aşağıdaki "HTTP ucu yok" ve `DenyAllKitchenCallerProvider` ifadeleri o tarihten **önceki** durumdur.
+
 - **Durum:** Menu tarafı iç uygulama katmanı kabul edildi; HTTP ucu, tel biçimi ve servis kimliği **Kitchen (Nisa) ve Auth (Kerem) kararlarını bekliyor**
 - **Tarih:** 2026-11-24
 - **Sahip:** Menu (Merve); Kitchen ve Auth ile ortak karar gerektirir

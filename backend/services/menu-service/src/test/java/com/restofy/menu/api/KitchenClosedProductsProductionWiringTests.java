@@ -51,6 +51,9 @@ class KitchenClosedProductsProductionWiringTests {
 
     @AfterEach
     void clean() {
+        // user(...) leaves its authentication in the thread-local test security context; it must not reach other classes.
+        org.springframework.security.test.context.TestSecurityContextHolder.clearContext();
+        org.springframework.security.core.context.SecurityContextHolder.clearContext();
         fixture.clean();
     }
 
