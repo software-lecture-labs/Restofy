@@ -57,7 +57,8 @@ class PasswordResetIntegrationTests extends AuthSessionTestSupport {
         mfa.saveAndFlush(state);
     }
     @AfterEach void clean() {
-        jdbc.update("DELETE FROM password_reset_requests"); jdbc.update("DELETE FROM password_reset_limits");
+        jdbc.update("DELETE FROM staff_revocation_targets"); jdbc.update("DELETE FROM staff_revocation_operations");
+        jdbc.update("DELETE FROM password_reset_requests"); jdbc.update("DELETE FROM rate_limits");
         jdbc.update("DELETE FROM mfa_recovery_codes"); jdbc.update("DELETE FROM staff_mfa");
         jdbc.update("DELETE FROM refresh_tokens"); jdbc.update("DELETE FROM user_sessions"); jdbc.update("DELETE FROM staff_users");
     }
@@ -67,6 +68,32 @@ class PasswordResetIntegrationTests extends AuthSessionTestSupport {
         var capture = ArgumentCaptor.forClass(MailClient.Message.class);
         verify(mail, atLeastOnce()).afterCommit(capture.capture());
         return capture.getAllValues().stream().filter(value -> value.templateKey().equals("ADMIN_PASSWORD_RESET")).reduce((a,b)->b).orElseThrow();
+    }
+
+    @Test void confirmCompletesLocallyAndRevokesEverySessionWhileTheQrSourceBarrierIsNotActive() {
+        sessions.login(admin.getEmailNormalized(), OLD, "one");
+        String cookie = start(); var message = sent();
+        String grant = resets.verify(cookie, message.code());
+        jdbc.update("UPDATE staff_revocation_source_state SET phase='CLOSED' WHERE singleton=true");
+
+        resets.confirm(grant, NEW);
+
+        assertThat(passwords.matches(NEW, users.findById(admin.getId()).orElseThrow().getPasswordHash())).isTrue();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM user_sessions WHERE revoked_at IS NULL", Integer.class)).isZero();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM refresh_tokens WHERE revoked_at IS NULL", Integer.class)).isZero();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM staff_revocation_operations", Integer.class)).isZero();
+        assertThatThrownBy(() -> sessions.login(admin.getEmailNormalized(), NEW, null))
+                .as("a new credential still needs an ACTIVE source")
+                .isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
+    }
+
+    @Test void requestingOrVerifyingACodeStillNeedsAnActiveQrSourceBarrier() {
+        String cookie = start(); var message = sent();
+        jdbc.update("UPDATE staff_revocation_source_state SET phase='CLOSED' WHERE singleton=true");
+
+        assertThatThrownBy(() -> resets.verify(cookie, message.code()))
+                .isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
+        assertThatThrownBy(this::start).isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
     }
 
     @Test void resetsPasswordRevokesEverySessionAndKeepsMfaAndAccountActive() {
@@ -83,7 +110,7 @@ class PasswordResetIntegrationTests extends AuthSessionTestSupport {
         String code = message.code();
         String grant = resets.verify(cookie, code);
         assertThatThrownBy(() -> resets.verify(cookie, code)).isInstanceOf(BadCredentialsException.class);
-        resets.confirm(grant, NEW);
+        coordinatedAuthFixture(() -> resets.confirm(grant, NEW));
         StaffUser changed = users.findById(admin.getId()).orElseThrow();
         assertThat(changed.isActive()).isTrue(); assertThat(changed.getPasswordChangedAt()).isEqualTo(clock.instant());
         assertThat(changed.getPasswordHash()).startsWith("$2a$12$");
@@ -156,13 +183,13 @@ class PasswordResetIntegrationTests extends AuthSessionTestSupport {
     void invalidOrUnchangedPasswordDoesNotConsumeGrant(String password) {
         String cookie = start(); String grant = resets.verify(cookie,sent().code());
         assertThatThrownBy(() -> resets.confirm(grant,password)).isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
-        resets.confirm(grant,NEW);
+        coordinatedAuthFixture(() -> resets.confirm(grant,NEW));
     }
 
     @Test void notificationFailureDoesNotRollbackPasswordChange() {
         String cookie = start(); String grant = resets.verify(cookie,sent().code());
         doThrow(new IllegalStateException("test failure")).when(mail).afterCommit(argThat(value -> value.templateKey().equals("PASSWORD_CHANGED")));
-        resets.confirm(grant,NEW);
+        coordinatedAuthFixture(() -> resets.confirm(grant,NEW));
         assertThat(passwords.matches(NEW, users.findById(admin.getId()).orElseThrow().getPasswordHash())).isTrue();
     }
 
@@ -173,7 +200,7 @@ class PasswordResetIntegrationTests extends AuthSessionTestSupport {
 
     @Test void disabledAccountAndChangedRoleCannotCompleteRecovery() {
         String cookie = start(); String grant = resets.verify(cookie,sent().code());
-        sessions.deactivate(admin.getId());
+        coordinatedAuthFixture(() -> sessions.deactivate(admin.getId()));
         assertThatThrownBy(() -> resets.confirm(grant,NEW)).isInstanceOf(BadCredentialsException.class);
     }
 
@@ -182,6 +209,25 @@ class PasswordResetIntegrationTests extends AuthSessionTestSupport {
         List<String> grants = race(() -> resets.verify(cookie,code));
         assertThat(grants).hasSize(1);
         assertThat(race(() -> { resets.confirm(grants.getFirst(),NEW); return "completed"; })).hasSize(1);
+    }
+
+    @Test void oldPasswordLoginCannotSurviveConcurrentLocalFirstReset() throws Exception {
+        String cookie = start(); String grant = resets.verify(cookie, sent().code());
+        CountDownLatch start = new CountDownLatch(1);
+        try (var pool = Executors.newFixedThreadPool(2)) {
+            var reset = pool.submit(() -> { start.await(); resets.confirm(grant, NEW); return true; });
+            var login = pool.submit(() -> { start.await();
+                try { sessions.login(admin.getEmailNormalized(), OLD, "reset-race"); return true; }
+                catch (BadCredentialsException _) { return false; }
+            });
+            start.countDown();
+            assertThat(reset.get(30, TimeUnit.SECONDS)).isTrue();
+            login.get(30, TimeUnit.SECONDS);
+        }
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM user_sessions WHERE revoked_at IS NULL", Integer.class)).isZero();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM refresh_tokens WHERE revoked_at IS NULL", Integer.class)).isZero();
+        String adminEmail = admin.getEmailNormalized();
+        assertThatThrownBy(() -> sessions.login(adminEmail, OLD, null)).isInstanceOf(BadCredentialsException.class);
     }
 
     private List<String> race(Callable<String> action) throws Exception {
@@ -214,16 +260,16 @@ class PasswordResetIntegrationTests extends AuthSessionTestSupport {
         } finally {logger.detachAppender(appender);appender.stop();}
     }
 
-    @Test void limiterCleansExpiredRowsAndEnforcesGlobalCapacityAndCooldown() {
+    @Test void limiterCleansExpiredRowsAndRejectsNewBucketsWhenTheTableIsFullAndEnforcesCooldown() {
         limits.request("unknown@example.com","peer");
         assertThatThrownBy(() -> limits.request("unknown@example.com","peer")).isInstanceOf(LoginRateLimiter.LoginLimitException.class);
-        jdbc.update("DELETE FROM password_reset_limits");
-        jdbc.update("INSERT INTO password_reset_limits SELECT md5(i::text)||md5(i::text),1,? FROM generate_series(1,10000) i",
+        jdbc.update("DELETE FROM rate_limits");
+        jdbc.update("INSERT INTO rate_limits SELECT md5(i::text)||md5(i::text),1,1,false,? FROM generate_series(1,10000) i",
                 java.sql.Timestamp.from(clock.instant().plusSeconds(60)));
         assertThatThrownBy(() -> limits.verification("new-peer")).isInstanceOf(LoginRateLimiter.LoginLimitException.class);
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM password_reset_limits",Integer.class)).isEqualTo(10000);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM rate_limits",Integer.class)).isEqualTo(10000);
         clock.advance(60); limits.verification("new-peer");
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM password_reset_limits",Integer.class)).isEqualTo(1);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM rate_limits",Integer.class)).isEqualTo(1);
     }
 
     @Test void hourlyAndDailyMailBudgetsSurviveCooldownExpiry() {
@@ -257,8 +303,8 @@ class PasswordResetIntegrationTests extends AuthSessionTestSupport {
         assertThatThrownBy(() -> limits.verification("verify-peer")).isInstanceOf(LoginRateLimiter.LoginLimitException.class);
     }
 
-    @Test void concurrentAdmissionNeverExceedsGlobalBucketCapacity() throws Exception {
-        jdbc.update("INSERT INTO password_reset_limits SELECT md5(i::text)||md5(i::text),1,? FROM generate_series(1,9999) i",
+    @Test void aTableFullOfBlockedBucketsStillAdmitsNewResetCallersWithoutForgettingAnyBlock() throws Exception {
+        jdbc.update("INSERT INTO rate_limits SELECT md5(i::text)||md5(i::text),1,1,false,? FROM generate_series(1,9999) i",
                 java.sql.Timestamp.from(clock.instant().plusSeconds(60)));
         var pool = Executors.newFixedThreadPool(2);
         var ready = new CountDownLatch(2);
@@ -273,11 +319,16 @@ class PasswordResetIntegrationTests extends AuthSessionTestSupport {
                 }));
             }
             ready.await(); go.countDown();
-            List<Boolean> outcomes = new ArrayList<>();
-            for (var result : results) { outcomes.add(result.get(30, TimeUnit.SECONDS)); }
-            assertThat(outcomes).containsExactlyInAnyOrder(true, false);
+            for (var result : results) { result.get(30, TimeUnit.SECONDS); }
         } finally { pool.shutdownNow(); }
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM password_reset_limits", Integer.class)).isEqualTo(10000);
+        // The bound is soft (no global lock): two simultaneous newcomers may both get the last slot.
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM rate_limits", Integer.class)).isBetween(10000, 10001);
+        // #9: a flood must not close password reset for everyone. A later caller makes room by dropping a bucket that is
+        // below its limit (one of the two above), never one of the 9999 blocked buckets.
+        assertThatCode(() -> limits.verification("admission-c")).doesNotThrowAnyException();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM rate_limits", Integer.class)).isBetween(10000, 10001);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM rate_limits WHERE attempts >= max_attempts", Integer.class))
+                .isEqualTo(9999);
     }
 
     @Test void upgradingV3ToV4PreservesExistingPasswordsAndDoesNotInventChangeTime() {
@@ -292,7 +343,7 @@ class PasswordResetIntegrationTests extends AuthSessionTestSupport {
         latest.migrate();
         assertThat(jdbc.queryForObject("SELECT password_hash FROM "+schema+".staff_users WHERE id=?",String.class,id)).isEqualTo(hash);
         assertThat(jdbc.queryForObject("SELECT password_changed_at FROM "+schema+".staff_users WHERE id=?",java.sql.Timestamp.class,id)).isNull();
-        assertThat(latest.info().current().getVersion().getVersion()).isEqualTo("4");
+        assertThat(latest.info().current().getVersion().getVersion()).isEqualTo("8");
     }
 
     @Test

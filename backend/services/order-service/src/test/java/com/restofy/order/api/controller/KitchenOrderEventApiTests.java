@@ -35,7 +35,7 @@ class KitchenOrderEventApiTests extends AbstractOrderStatusApiTest {
         kitchenEvent(service("not-a-known-credential"), body).andExpect(status().isUnauthorized());
         kitchenEvent("Service ", body).andExpect(status().isUnauthorized());
         // other kinds of credential never act as a service
-        kitchenEvent(guest(A1), body).andExpect(status().isForbidden());
+        kitchenEvent(guest(A1), body).andExpect(status().isUnauthorized());
         kitchenEvent(staff(DevFixtures.STAFF_KITCHEN_A), body).andExpect(status().isForbidden());
         kitchenEvent(staff(DevFixtures.STAFF_ADMIN_A), body).andExpect(status().isForbidden());
         kitchenEvent(service(DevFixtures.STAFF_ADMIN_A), body).andExpect(status().isUnauthorized());
@@ -115,6 +115,21 @@ class KitchenOrderEventApiTests extends AbstractOrderStatusApiTest {
         assertEquals(version, versionOf(orderId));
         assertEquals(2, fulfillmentHistory(orderId).size());
         assertEquals(1, changeEvents(orderId));
+        assertEquals(1, inboxRows());
+    }
+
+    @Test
+    void changingThePreparationStatusUnderTheSameEventIdIsAConflict() throws Exception {
+        UUID orderId = placeSaladOrder(A1);
+        UUID eventId = UUID.randomUUID();
+        kitchenEvent(service(KITCHEN_CREDENTIAL), kitchenBody(eventId, RESTAURANT, orderId, "PREPARING"))
+                .andExpect(status().isOk());
+        long version = versionOf(orderId);
+
+        kitchenEvent(service(KITCHEN_CREDENTIAL), kitchenBody(eventId, RESTAURANT, orderId, "READY"))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("IDEMPOTENCY_CONFLICT"));
+        assertEquals("PREPARING", fulfillmentOf(orderId));
+        assertEquals(version, versionOf(orderId));
         assertEquals(1, inboxRows());
     }
 

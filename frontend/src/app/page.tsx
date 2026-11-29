@@ -1,3 +1,10 @@
+import { StaffActivity, StaffHome } from "@/features/auth";
+
 export default function Home() {
-  return null;
+  return (
+    <>
+      <StaffActivity />
+      <StaffHome />
+    </>
+  );
 }

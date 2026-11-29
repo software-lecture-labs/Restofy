@@ -18,7 +18,7 @@ import com.restofy.order.domain.exception.BusinessException;
 import com.restofy.order.domain.exception.ErrorCode;
 import com.restofy.order.domain.history.ChangeActor;
 import com.restofy.order.infrastructure.config.CorrelationIdFilter;
-import com.restofy.order.infrastructure.config.IdempotencyProperties;
+import com.restofy.order.infrastructure.config.MessagingRetentionProperties;
 import com.restofy.order.infrastructure.persistence.CancellationStore;
 import com.restofy.order.infrastructure.persistence.CancellationStore.ItemRow;
 import com.restofy.order.infrastructure.persistence.CancellationStore.ReasonRow;
@@ -85,13 +85,13 @@ public class KitchenCancellationRequestService {
     private final CancellationEventPublisher events;
     private final InboxStore inbox;
     private final IdempotencyStore idempotency;
-    private final IdempotencyProperties retention;
+    private final MessagingRetentionProperties retention;
     private final Clock clock;
 
     public KitchenCancellationRequestService(OrderRepository orders, CancellationStore cancellations,
                                              CancellationApplier applier, CancellationEventPublisher events,
                                              InboxStore inbox, IdempotencyStore idempotency,
-                                             IdempotencyProperties retention, Clock clock) {
+                                             MessagingRetentionProperties retention, Clock clock) {
         this.orders = orders;
         this.cancellations = cancellations;
         this.applier = applier;
@@ -104,7 +104,7 @@ public class KitchenCancellationRequestService {
 
     @Transactional
     public KitchenCancellationRequestResponse request(ServiceActor service, KitchenCancellationRequest request) {
-        if (service.name() != ServiceName.KITCHEN) {
+        if (!service.isKitchenFor(request.restaurantId())) {
             throw new BusinessException(ErrorCode.ACCESS_DENIED, "Only the Kitchen service may ask for this cancellation");
         }
         boolean cancelAll = Boolean.TRUE.equals(request.cancelAll());
@@ -130,8 +130,8 @@ public class KitchenCancellationRequestService {
         Instant receivedAt = clock.instant().truncatedTo(ChronoUnit.MICROS);
         Instant now = receivedAt;
         UUID cancellationId = UUID.randomUUID();
-        if (!idempotency.tryClaim(order.getRestaurantId(), SCOPE, OPERATION, key, digest, cancellationId, OK, now,
-                now.plus(retention.cancellationRetention()))) {
+        if (!idempotency.tryClaim(order.getRestaurantId(), SCOPE, OPERATION, key,
+                new IdempotencyStore.Record(digest, cancellationId, OK), now, now.plus(retention.inboxRetention()))) {
             IdempotencyStore.Record winner = idempotency.find(order.getRestaurantId(), SCOPE, OPERATION, key)
                     .orElseThrow(() -> new BusinessException(ErrorCode.CONFLICT,
                             "The request conflicts with the current state, please retry"));
@@ -187,12 +187,15 @@ public class KitchenCancellationRequestService {
                     item -> item.remainingAfter() + item.quantity()));
             events.rejected(order, row, itemRows, current, true, now);
         }
+        // the order as it is after the decision (an approval moved its version up, a refusal left it): a repeat of this
+        // request is answered with exactly this version and time
+        cancellations.recordDecidedOrderVersion(cancellationId, order.getVersion());
         inbox.append(InboxStore.KITCHEN, request.eventId(), order.getRestaurantId(), order.getId(),
                 accepted ? EVENT_TYPE_APPLIED : EVENT_TYPE_REJECTED, "APPLIED", now);
         log.info("Kitchen cancellation request {}: cancellationId={} orderId={} restaurantId={} scope={}",
                 accepted ? "applied" : "refused (" + rejection + ")", cancellationId, order.getId(),
                 order.getRestaurantId(), row.scope());
-        return response(false, order, row);
+        return response(false, order, row, order.getVersion());
     }
 
     private KitchenCancellationRequestResponse replay(Order order, IdempotencyStore.Record previous, String digest) {
@@ -203,24 +206,28 @@ public class KitchenCancellationRequestService {
         Row row = cancellations.find(order.getRestaurantId(), order.getId(), previous.resourceId())
                 .orElseThrow(() -> new BusinessException(ErrorCode.IDEMPOTENCY_CONFLICT,
                         "This event id was already used for a different order"));
-        return response(true, order, row);
+        // the FIRST decision's version and time, not the order's current version
+        return response(true, order, row, cancellations.findDecidedOrderVersion(row.id()));
     }
 
-    /** The idempotency record is gone (72 h) but the inbox still remembers the event: nothing is done a second time. */
+    /** Older idempotency records could expire before the inbox. The event is still never applied a second time. */
     private KitchenCancellationRequestResponse forgottenDuplicate(Order order, InboxStore.Processed processed) {
-        if (!processed.orderId().equals(order.getId())) {
+        if (!processed.orderId().equals(order.getId())
+                || !(EVENT_TYPE_APPLIED.equals(processed.eventType()) || EVENT_TYPE_REJECTED.equals(processed.eventType()))) {
             throw new BusinessException(ErrorCode.IDEMPOTENCY_CONFLICT,
-                    "This event id was already used for a different order");
+                    "This event id was already used for a different Kitchen event");
         }
         String outcome = EVENT_TYPE_REJECTED.equals(processed.eventType())
                 ? CancellationStatus.REJECTED.name() : CancellationStatus.APPLIED.name();
         return new KitchenCancellationRequestResponse(outcome, true, order.getId(), null, null, null,
-                order.getFulfillmentStatus().name(), order.getPaymentStatus().name());
+                order.getFulfillmentStatus().name(), order.getPaymentStatus().name(), null, null);
     }
 
-    private static KitchenCancellationRequestResponse response(boolean duplicate, Order order, Row row) {
+    private static KitchenCancellationRequestResponse response(boolean duplicate, Order order, Row row,
+                                                               Long decidedOrderVersion) {
         return new KitchenCancellationRequestResponse(row.status(), duplicate, order.getId(), row.id(), row.scope(),
-                row.rejectionCode(), order.getFulfillmentStatus().name(), order.getPaymentStatus().name());
+                row.rejectionCode(), order.getFulfillmentStatus().name(), order.getPaymentStatus().name(),
+                decidedOrderVersion, row.decidedAt());
     }
 
     private static void validateReasons(CancellationReasons.Parsed reasons) {

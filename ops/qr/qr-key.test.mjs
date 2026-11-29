@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { createPrivateKey, createPublicKey } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -8,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { runQrKey } from './qr-key.mjs';
 
 const KEY = 'QR_PAYLOAD_ENCRYPTION_KEY';
+const PROXY = 'QR_TRUSTED_PROXY_CIDRS';
 const VALID = Buffer.alloc(32, 7).toString('base64');
 const MARKER = '# RESTOFY-ACTIVE-PROFILE=';
 
@@ -21,6 +23,25 @@ function fixture(t, text = `APP_ENV=dev\nPOSTGRES_PASSWORD=fixture-private-passw
   const run = (args, environment = {}) => runQrKey({ root, args, environment, log: line => output.push(line) });
   return { root, write, read, output, run };
 }
+
+test('order-init creates a matching dedicated RSA pair without touching profiles or replacing a key', t => {
+  const f = fixture(t);
+  const original = f.read('.env.dev');
+  const file = 'secrets/qr-order-lifecycle-01.env';
+  assert.equal(f.run(['order-init', 'lifecycle-01']), 0);
+  const generated = f.read(file);
+  const encoded = generated.match(/^QR_ORDER_SERVICE_PRIVATE_KEY=(.+)$/m)[1];
+  const trust = JSON.parse(generated.match(/^ORDER_QR_SERVICE_PUBLIC_KEYS='(.+)'$/m)[1]);
+  const key = createPrivateKey({ key: Buffer.from(encoded, 'base64'), type: 'pkcs8', format: 'der' });
+  assert.equal(key.asymmetricKeyDetails.modulusLength, 2048);
+  assert.equal(createPublicKey(key).export({ type: 'spki', format: 'der' }).toString('base64'), trust['lifecycle-01']);
+  assert.equal(f.run(['order-init', 'lifecycle-01']), 1);
+  assert.equal(f.run(['order-init', '../outside']), 1);
+  assert.equal(f.read(file), generated);
+  assert.equal(f.read('.env.dev'), original);
+  assert.ok(!fs.existsSync(path.join(f.root, '.env')));
+  assert.ok(!f.output.join('\n').includes(encoded));
+});
 
 test('first setup creates a 32-byte Base64 key and active copy without exposing any secret', t => {
   const f = fixture(t);
@@ -67,8 +88,32 @@ test('a selected synchronized profile is updated together with .env and keeps CR
 test('a missing key line is appended without joining the previous line', t => {
   const f = fixture(t, 'APP_ENV=dev\nPOSTGRES_PASSWORD=fixture-private-password');
   assert.equal(f.run(['init', 'dev']), 0);
-  assert.match(f.read('.env.dev'), /fixture-private-password\nQR_PAYLOAD_ENCRYPTION_KEY=.+\n$/);
+  assert.match(f.read('.env.dev'), /fixture-private-password\nQR_PAYLOAD_ENCRYPTION_KEY=.+\nQR_TRUSTED_PROXY_CIDRS=10\.213\.0\.10\/32\n$/);
 });
+
+test('init adds the compose Gateway proxy address once and check never adds it', t => {
+  const f = fixture(t, `APP_ENV=dev\n${KEY}=${VALID}\n`);
+  assert.equal(f.run(['check', 'dev']), 0);
+  assert.equal(f.read('.env.dev'), `APP_ENV=dev\n${KEY}=${VALID}\n`);
+  assert.equal(f.run(['init', 'dev']), 0);
+  const profile = f.read('.env.dev');
+  assert.equal(profile, `APP_ENV=dev\n${KEY}=${VALID}\n${PROXY}=10.213.0.10/32\n`);
+  assert.equal(f.read('.env'), MARKER + 'dev\n' + profile);
+  assert.match(f.output.join('\n'), /QR_TRUSTED_PROXY_CIDRS=10\.213\.0\.10\/32 added/);
+  assert.ok(!f.output.join('\n').includes(VALID));
+  assert.equal(f.run(['init', 'dev']), 0);
+  assert.equal(f.read('.env.dev'), profile);
+});
+
+for (const existing of [`${PROXY}=192.0.2.4/32`, `${PROXY}=`, `export ${PROXY}="10.0.0.0/8"`]) {
+  test('an existing proxy setting, even a blank one, is kept as written', t => {
+    const original = `APP_ENV=dev\n${KEY}=${VALID}\n${existing}\n`;
+    const f = fixture(t, original);
+    assert.equal(f.run(['init', 'dev']), 0);
+    assert.equal(f.read('.env.dev'), original);
+    assert.doesNotMatch(f.output.join('\n'), /added/);
+  });
+}
 
 test('a different active profile is never changed or used as a source key', t => {
   const f = fixture(t);
@@ -129,7 +174,7 @@ test('duplicate key definitions are rejected without changing either value', t =
 });
 
 test('quoted existing keys and inline comments are recognized without rewriting them', t => {
-  const f = fixture(t, `APP_ENV='dev' # profile\nexport ${KEY}="${VALID}" # private\n`);
+  const f = fixture(t, `APP_ENV='dev' # profile\nexport ${KEY}="${VALID}" # private\n${PROXY}=10.213.0.10/32 # gateway\n`);
   const original = f.read('.env.dev');
   assert.equal(f.run(['init', 'dev']), 0);
   assert.equal(f.read('.env.dev'), original);

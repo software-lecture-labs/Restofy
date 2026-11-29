@@ -38,6 +38,7 @@ class StaffAuthHttpTests extends AuthSessionTestSupport {
     @Autowired private UserSessionRepository sessions;
     @Autowired private RefreshTokenRepository tokens;
     @Autowired private StaffPasswords passwords;
+    @Autowired private org.springframework.jdbc.core.JdbcTemplate jdbc;
     private final Map<String, Cookie> jar = new HashMap<>();
 
     @BeforeEach
@@ -70,10 +71,22 @@ class StaffAuthHttpTests extends AuthSessionTestSupport {
         mvc.perform(mutation("/activity")).andExpect(status().isNoContent());
         update(mvc.perform(mutation("/refresh")).andExpect(status().isOk()).andReturn());
         assertThat(jar.get(AuthCookies.REFRESH).getValue()).isNotEqualTo(refresh);
-        mvc.perform(mutation("/logout")).andExpect(status().isNoContent());
+        assertCoordinatedLogoutHttp(mvc, () -> mutation("/logout"));
         mvc.perform(get("/api/v1/auth/session").cookie(cookies())).andExpect(status().isUnauthorized());
         assertThat(sessions.findAll()).allMatch(session -> session.getRevokedAt() != null);
         assertThat(login.getRequest().getSession(false)).isNull();
+    }
+
+    @Test
+    void logoutClearsEveryAuthCookieAndRevokesLocallyWhileTheQrSourceBarrierIsNotActive() throws Exception {
+        csrf();
+        update(mvc.perform(mutation("/login").content(body("staff@example.com", PASSWORD))).andExpect(status().isOk()).andReturn());
+        jdbc.update("UPDATE staff_revocation_source_state SET phase='PREPARING' WHERE singleton=true");
+
+        assertCoordinatedLogoutHttp(mvc, () -> mutation("/logout"));
+
+        assertThat(sessions.findAll()).allMatch(session -> session.getRevokedAt() != null);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM staff_revocation_operations", Long.class)).isZero();
     }
 
     @Test
@@ -136,7 +149,7 @@ class StaffAuthHttpTests extends AuthSessionTestSupport {
         mvc.perform(mutation("/activity")).andExpect(status().isForbidden());
         mvc.perform(mutation("/refresh")).andExpect(status().isUnauthorized());
         mvc.perform(get("/api/v1/auth/admin").cookie(cookies())).andExpect(status().isUnauthorized());
-        mvc.perform(mutation("/logout")).andExpect(status().isNoContent());
+        assertCoordinatedLogoutHttp(mvc, () -> mutation("/logout"));
     }
 
     @Test
@@ -178,10 +191,45 @@ class StaffAuthHttpTests extends AuthSessionTestSupport {
         for (String path : new String[]{"/api/v1/auth/sessions", "/internal/v1/auth/introspect", "/api/v1/auth/register"}) {
             mvc.perform(get(path).cookie(cookies())).andExpect(status().isUnauthorized());
         }
-        mvc.perform(mutation("/logout")).andExpect(status().isNoContent());
+        assertCoordinatedLogoutHttp(mvc, () -> mutation("/logout"));
         jar.clear();
         csrf();
-        mvc.perform(mutation("/logout")).andExpect(status().isNoContent());
+        assertCoordinatedLogoutHttp(mvc, () -> mutation("/logout"));
+    }
+
+    @Test
+    void signedInRequestsLeaveTheCsrfCookieSoTheNextMutationNeedsNoRetry() throws Exception {
+        csrf();
+        login("staff@example.com");
+        String issued = jar.get(AuthCookies.CSRF).getValue();
+
+        MvcResult session = mvc.perform(get("/api/v1/auth/session").cookie(cookies())).andExpect(status().isOk()).andReturn();
+        assertThat(session.getResponse().getCookie(AuthCookies.CSRF)).isNull();
+        update(session);
+        MvcResult activity = mvc.perform(mutation("/activity")).andExpect(status().isNoContent()).andReturn();
+        assertThat(activity.getResponse().getCookie(AuthCookies.CSRF)).isNull();
+        update(activity);
+
+        assertThat(jar.get(AuthCookies.CSRF).getValue()).isEqualTo(issued);
+    }
+
+    @Test
+    void loginIssuesANewCsrfTokenAndThePreLoginOneStopsWorking() throws Exception {
+        csrf();
+        String preLogin = jar.get(AuthCookies.CSRF).getValue();
+
+        MvcResult login = mvc.perform(mutation("/login").content(body("staff@example.com", PASSWORD)))
+                .andExpect(status().isOk()).andReturn();
+        // The response first clears every auth cookie, then writes the new ones; apply them in order like a browser.
+        update(login);
+        Cookie issued = jar.get(AuthCookies.CSRF);
+        assertThat(issued).isNotNull();
+        assertThat(issued.getValue()).isNotBlank().isNotEqualTo(preLogin);
+        assertThat(issued.getMaxAge()).isPositive();
+
+        mvc.perform(post("/api/v1/auth/activity").header("Origin", ORIGIN).cookie(cookies())
+                .header("X-CSRF-TOKEN", preLogin)).andExpect(status().isForbidden());
+        mvc.perform(mutation("/activity")).andExpect(status().isNoContent());
     }
 
     @Test

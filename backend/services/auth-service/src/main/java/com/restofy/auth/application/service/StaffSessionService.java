@@ -12,6 +12,9 @@ import java.util.UUID;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.restofy.auth.domain.entity.RefreshToken;
+import com.restofy.auth.application.service.revocation.RevocationTransactions;
+import com.restofy.auth.application.service.revocation.RevocationCoordinator;
+import com.restofy.auth.application.service.revocation.RevocationPendingException;
 import com.restofy.auth.domain.entity.StaffUser;
 import com.restofy.auth.domain.entity.UserSession;
 import com.restofy.auth.domain.enums.SessionAuthState;
@@ -28,8 +31,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
-@Transactional(noRollbackFor = BadCredentialsException.class)
+@Transactional(noRollbackFor = {BadCredentialsException.class, RevocationPendingException.class})
 public class StaffSessionService {
+    private static final String STATUS_COMPLETED = "COMPLETED";
     /** How long after its first use a refresh token is still honoured for a concurrent refresh of the same client. */
     public static final long REFRESH_REUSE_GRACE_SECONDS = 10;
     /** 256 random bits; base64url encodes them to the 43 characters the cookie validation expects. */
@@ -42,11 +46,14 @@ public class StaffSessionService {
     private final StaffJwtTokens jwt;
     private final AuthSettings settings;
     private final Clock clock;
+    private final RevocationTransactions revocations;
+    private final RevocationCoordinator coordinator;
     private final SecureRandom random = new SecureRandom();
 
     public StaffSessionService(StaffPasswordVerification passwords, StaffUserRepository users,
             UserSessionRepository sessions, RefreshTokenRepository refreshTokens, EntityManager entityManager,
-            StaffJwtTokens jwt, AuthSettings settings, Clock clock) {
+            StaffJwtTokens jwt, AuthSettings settings, Clock clock, RevocationTransactions revocations,
+            RevocationCoordinator coordinator) {
         this.passwords = passwords;
         this.users = users;
         this.sessions = sessions;
@@ -55,6 +62,8 @@ public class StaffSessionService {
         this.jwt = jwt;
         this.settings = settings;
         this.clock = clock;
+        this.revocations = revocations;
+        this.coordinator = coordinator;
     }
 
     public Grant login(String email, String password, String deviceLabel) {
@@ -88,7 +97,7 @@ public class StaffSessionService {
         if (!session.isUsable(now) || user.getRole() != session.getRoleSnapshot()
                 || session.getAuthState() != SessionAuthState.AUTHENTICATED || (spent && !replayedInsideGrace)
                 || token.getRevokedAt() != null || !now.isBefore(token.getExpiresAt())) {
-            revoke(session, now);
+            revoke(session);
             throw invalid();
         }
         if (spent) {
@@ -102,7 +111,8 @@ public class StaffSessionService {
     }
 
     public UserSession authenticate(Identity identity) {
-        StaffUser user = lockUser(identity.userId());
+        StaffUser user = lockIdentity(identity.userId());
+        revocations.assertAuthenticationAllowed(identity.userId(), identity.sessionId());
         if (!user.isActive()) {
             revokeAll(user.getId());
             throw invalid();
@@ -116,7 +126,7 @@ public class StaffSessionService {
         }
         if (!session.isUsable(clock.instant()) || session.getRoleSnapshot() != user.getRole()
                 || identity.role() != user.getRole()) {
-            revoke(session, clock.instant());
+            revoke(session);
             throw invalid();
         }
         return session;
@@ -139,21 +149,40 @@ public class StaffSessionService {
         var found = sessions.findById(sessionId);
         if (found.isPresent()) {
             UserSession session = found.get();
-            lockUser(session.getStaffUserId());
-            entityManager.refresh(session);
-            revoke(session, clock.instant());
+            revocations.prepareLogout(settings.restaurantId(), session.getStaffUserId(), session.getId(),
+                    coordinator.generation());
         }
     }
 
     public void deactivate(UUID staffUserId) {
         StaffUser user = lockUser(staffUserId);
-        user.deactivate();
-        revokeAll(user.getId());
+        var operation = revocations.prepareLocked(settings.restaurantId(), user.getId(),
+                RevocationTransactions.Action.DISABLE, null, coordinator.generation());
+        if (!operation.status().equals(STATUS_COMPLETED)) throw new RevocationPendingException();
     }
 
     public void revokeAllSessions(UUID staffUserId) {
         lockUser(staffUserId);
-        revokeAll(staffUserId);
+        var operation = revocations.prepareLocked(settings.restaurantId(), staffUserId,
+                RevocationTransactions.Action.ALL, null, coordinator.generation());
+        if (!operation.status().equals(STATUS_COMPLETED)) throw new RevocationPendingException();
+    }
+
+    /** Stable caller key: retries observe the original immutable operation, even after a later login. */
+    public void deactivate(UUID staffUserId, UUID operationId) {
+        // prepareLocked validates the immutable request and gates every NEW ACK_REQUIRED operation.
+        lockIdentity(staffUserId);
+        var operation = revocations.prepareLocked(operationId, settings.restaurantId(), staffUserId,
+                RevocationTransactions.Action.DISABLE, null, coordinator.generation());
+        if (!operation.status().equals(STATUS_COMPLETED)) throw new RevocationPendingException();
+    }
+
+    public void revokeAllSessions(UUID staffUserId, UUID operationId) {
+        // prepareLocked validates the immutable request and gates every NEW ACK_REQUIRED operation.
+        lockIdentity(staffUserId);
+        var operation = revocations.prepareLocked(operationId, settings.restaurantId(), staffUserId,
+                RevocationTransactions.Action.ALL, null, coordinator.generation());
+        if (!operation.status().equals(STATUS_COMPLETED)) throw new RevocationPendingException();
     }
 
     public Grant completeMfa(Identity identity) {
@@ -165,10 +194,17 @@ public class StaffSessionService {
 
     public void revokeOtherSessions(Identity identity) {
         authenticate(identity);
-        sessions.findByStaffUserId(identity.userId()).stream()
-                .filter(session -> !session.getId().equals(identity.sessionId()))
-                .forEach(session -> revoke(session, clock.instant()));
+        revocations.prepareLocalFirst(settings.restaurantId(), identity.userId(), RevocationTransactions.Action.OTHERS,
+                identity.sessionId(), coordinator.generation());
     }
+
+    public void revokeForPasswordReset(UUID user) {
+        revocations.prepareReset(settings.restaurantId(), user, coordinator.generation());
+    }
+
+    public void requireSecuritySource() { revocations.requireSourceActive(); }
+    public boolean mayIssueSecurityProof(UUID user) { return revocations.securityProofAllowed(user); }
+    public void requireSecurityProofIssuance(UUID user) { revocations.assertIssuanceAllowed(user); }
 
     private UUID logoutSession(String refresh, String access, String pending) {
         if (refresh != null && refresh.matches("[A-Za-z0-9_-]{43}")) {
@@ -188,6 +224,13 @@ public class StaffSessionService {
     }
 
     private StaffUser lockUser(UUID id) {
+        StaffUser user = lockIdentity(id);
+        revocations.assertIssuanceAllowed(id);
+        return user;
+    }
+
+    private StaffUser lockIdentity(UUID id) {
+        revocations.requireSourceActive();
         users.lockIdentity(id).orElseThrow(StaffSessionService::invalid);
         StaffUser user = users.findById(id).orElseThrow(StaffSessionService::invalid);
         entityManager.refresh(user);
@@ -202,6 +245,7 @@ public class StaffSessionService {
     }
 
     private Grant grant(UserSession session, Instant now, long generation) {
+        revocations.assertIssuanceAllowed(session.getStaffUserId());
         String refresh = null;
         if (session.getAuthState() == SessionAuthState.AUTHENTICATED) {
             byte[] bytes = new byte[REFRESH_TOKEN_BYTES];
@@ -213,12 +257,16 @@ public class StaffSessionService {
     }
 
     private void revokeAll(UUID userId) {
-        sessions.findByStaffUserId(userId).forEach(session -> revoke(session, clock.instant()));
+        if (sessions.findByStaffUserId(userId).stream().anyMatch(session -> session.getRevokedAt()==null)) {
+            revocations.prepareLocalFirst(settings.restaurantId(), userId, RevocationTransactions.Action.ALL, null,
+                    coordinator.generation());
+        }
     }
 
-    private void revoke(UserSession session, Instant now) {
-        session.revoke(now);
-        refreshTokens.findBySessionId(session.getId()).forEach(token -> token.revoke(now));
+    private void revoke(UserSession session) {
+        if (session.getRevokedAt() == null) revocations.prepareLocalFirst(settings.restaurantId(),
+                session.getStaffUserId(), RevocationTransactions.Action.SESSION, session.getId(),
+                coordinator.generation());
     }
 
     public static String digest(String value) {
