@@ -1,5 +1,6 @@
 package com.restofy.kitchen.infrastructure.client;
 
+import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.JwtBuilder;
 import io.jsonwebtoken.Jwts;
 
@@ -9,7 +10,6 @@ import java.security.PrivateKey;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
-import java.util.Date;
 import java.util.HexFormat;
 import java.util.UUID;
 
@@ -48,8 +48,9 @@ public final class MenuRequestSigner {
 		JwtBuilder token = Jwts.builder().header().keyId(keyId).and()
 				.issuer(ISSUER).subject(SUBJECT).audience().single(AUDIENCE)
 				.id(UUID.randomUUID().toString())
-				.issuedAt(Date.from(issued)).notBefore(Date.from(issued))
-				.expiration(Date.from(issued.plusSeconds(LIFETIME_SECONDS)))
+				// NumericDate seconds, as RFC 7519 writes them (JJWT reads a number for these claims as seconds).
+				.claim(Claims.ISSUED_AT, issued.getEpochSecond()).claim(Claims.NOT_BEFORE, issued.getEpochSecond())
+				.claim(Claims.EXPIRATION, issued.getEpochSecond() + LIFETIME_SECONDS)
 				.claim("token_type", "service")
 				.claim("scope", scope)
 				.claim("restaurant_id", restaurantId.toString())

@@ -35,6 +35,7 @@ import java.security.NoSuchAlgorithmException;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Base64;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
@@ -161,7 +162,13 @@ class HttpMenuClientTests {
 		assertFalse(request.headers().containsKey("Origin"));
 		assertFalse(request.headers().containsKey("Content-Encoding"));
 		assertEquals(1, request.headers().get("Authorization").size());
+	}
 
+	@Test
+	void theCommandsTokenBindsThisRestaurantStaffMemberRouteAndBody() {
+		client().change(close());
+
+		Received request = only();
 		Jws<Claims> token = verify(request.headers().getFirst("Authorization"));
 		Claims claims = token.getPayload();
 		assertEquals(KEY_ID, token.getHeader().getKeyId());
@@ -179,6 +186,9 @@ class HttpMenuClientTests {
 		assertEquals(UUID.fromString(claims.getId()).toString(), claims.getId(), "jti is a lower-case canonical UUID");
 		assertEquals(claims.getIssuedAt(), claims.getNotBefore());
 		assertEquals(30_000, claims.getExpiration().getTime() - claims.getIssuedAt().getTime());
+		String payload = new String(Base64.getUrlDecoder().decode(request.headers().getFirst("Authorization").split("\\.")[1]),
+				StandardCharsets.UTF_8);
+		assertTrue(payload.matches(".*\"iat\":\\d{10}[,}].*"), "iat is written as NumericDate seconds");
 	}
 
 	@Test

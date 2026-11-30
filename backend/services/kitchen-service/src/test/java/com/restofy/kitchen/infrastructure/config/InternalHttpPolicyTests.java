@@ -31,10 +31,18 @@ class InternalHttpPolicyTests {
 		return InternalHttpPolicy.serviceOrigin(environment, address, "Menu service");
 	}
 
+	private static IllegalStateException assertRefused(MockEnvironment environment, String address) {
+		return assertThrows(IllegalStateException.class, () -> origin(environment, address));
+	}
+
+	private static void assertStops(MockEnvironment environment) {
+		assertThrows(IllegalStateException.class, () -> InternalHttpPolicy.allowed(environment));
+	}
+
 	@Test
 	void t1_withTheSettingOffPlainHttpIsRefused() {
-		assertThrows(IllegalStateException.class, () -> origin(environment("false", "dev"), "http://menu-service:8080"));
-		assertThrows(IllegalStateException.class, () -> origin(environment(null, "dev"), "http://menu-service:8080"));
+		assertRefused(environment("false", "dev"), "http://menu-service:8080");
+		assertRefused(environment(null, "dev"), "http://menu-service:8080");
 	}
 
 	@ParameterizedTest
@@ -51,25 +59,25 @@ class InternalHttpPolicyTests {
 
 	@Test
 	void t4_theSettingOnInProductionStopsTheService() {
-		assertThrows(IllegalStateException.class, () -> InternalHttpPolicy.allowed(environment("true", "prod")));
-		assertThrows(IllegalStateException.class, () -> InternalHttpPolicy.allowed(environment("true", "production")));
-		assertThrows(IllegalStateException.class, () -> InternalHttpPolicy.allowed(environment("true", "dev", "prod")));
-		assertThrows(IllegalStateException.class, () -> origin(environment("true", "dev", "production"), "https://menu.example"));
+		assertStops(environment("true", "prod"));
+		assertStops(environment("true", "production"));
+		assertStops(environment("true", "dev", "prod"));
+		assertRefused(environment("true", "dev", "production"), "https://menu.example");
 		assertFalse(InternalHttpPolicy.allowed(environment("false", "prod")), "the setting off is fine in production");
 	}
 
 	@Test
 	void t5_withoutANamedDevelopmentEnvironmentPlainHttpIsRefused() {
-		assertThrows(IllegalStateException.class, () -> origin(environment("true", null), "http://menu-service:8080"));
-		assertThrows(IllegalStateException.class, () -> origin(environment("true", ""), "http://menu-service:8080"));
-		assertThrows(IllegalStateException.class, () -> origin(environment("true", "staging"), "http://menu-service:8080"));
+		assertRefused(environment("true", null), "http://menu-service:8080");
+		assertRefused(environment("true", ""), "http://menu-service:8080");
+		assertRefused(environment("true", "staging"), "http://menu-service:8080");
 	}
 
 	@ParameterizedTest
 	@ValueSource(strings = { "http://10.0.0.5:8080", "http://menu.example.com", "http://192.168.1.10", "http://1menu:8080",
 			"http://Menu-Service:8080" })
 	void t6_anIpAddressOrADomainNameIsNeverPlainHttp(String address) {
-		assertThrows(IllegalStateException.class, () -> origin(environment("true", "dev"), address));
+		assertRefused(environment("true", "dev"), address);
 	}
 
 	@ParameterizedTest
@@ -91,7 +99,7 @@ class InternalHttpPolicyTests {
 	@ValueSource(strings = { "https://menu.example/api", "https://user@menu.example", "https://menu.example?x=1",
 			"https://menu.example#f", "menu-service:8080", "", "ftp://menu.example", "https://" })
 	void onlyABareOriginIsAccepted(String address) {
-		IllegalStateException error = assertThrows(IllegalStateException.class, () -> origin(environment("true", "dev"), address));
+		IllegalStateException error = assertRefused(environment("true", "dev"), address);
 		assertFalse(!address.isEmpty() && error.getMessage().contains(address), "the address is never reported");
 		assertTrue(error.getMessage().contains("Menu service"));
 	}

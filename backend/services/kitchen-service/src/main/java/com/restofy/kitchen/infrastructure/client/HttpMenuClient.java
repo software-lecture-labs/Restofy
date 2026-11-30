@@ -53,8 +53,9 @@ import java.util.stream.Collectors;
  */
 public final class HttpMenuClient {
 
-	static final String COMMAND_PATH = "/api/v1/internal/menu/kitchen/availability-commands";
-	static final String CLOSED_PRODUCTS_PATH = "/api/v1/internal/menu/kitchen/closed-products";
+	static final String COMMAND_PATH = menuPath("availability-commands");
+	static final String CLOSED_PRODUCTS_PATH = menuPath("closed-products");
+	private static final String VERSION = "version";
 	static final String COMMAND_SCOPE = "menu:availability-command";
 	static final String CLOSED_PRODUCTS_SCOPE = "menu:closed-products-read";
 	/** Menu's answers are a few hundred bytes; a closed-products page of 100 is far below this. */
@@ -88,8 +89,28 @@ public final class HttpMenuClient {
 		this.signer = signer;
 	}
 
+	/** Menu's fixed internal route for Kitchen (contract in PR #50, ADR-MENU-010). */
+	private static String menuPath(String endpoint) {
+		return "/" + String.join("/", "api", "v1", "internal", "menu", "kitchen", endpoint);
+	}
+
 	/** One HTTP answer; {@code body} is {@code null} when it was larger than {@link #MAX_RESPONSE_BYTES}. */
-	private record Reply(int status, byte[] body) {
+	private static final class Reply {
+		private final int status;
+		private final byte[] body;
+
+		Reply(int status, byte[] body) {
+			this.status = status;
+			this.body = body;
+		}
+
+		int status() {
+			return status;
+		}
+
+		byte[] body() {
+			return body;
+		}
 	}
 
 	/** Why no answer could be read at all; becomes the safe error code. */
@@ -146,7 +167,7 @@ public final class HttpMenuClient {
 	private static MenuAvailabilityPort.Result receipt(byte[] body) {
 		try {
 			Map<?, ?> json = object(body);
-			Object version = json.get("version");
+			Object version = json.get(VERSION);
 			if (!(json.get("outcome") instanceof String outcome) || !(json.get("replayed") instanceof Boolean replayed)
 					|| !(json.get("status") instanceof String status) || !whole(version)) {
 				return MenuAvailabilityPort.Result.unavailable("INVALID_RECEIPT");
@@ -191,13 +212,13 @@ public final class HttpMenuClient {
 		}
 		List<ClosedProduct> products = new ArrayList<>();
 		for (Object element : items) {
-			if (!(element instanceof Map<?, ?> item) || !whole(item.get("version"))) {
+			if (!(element instanceof Map<?, ?> item) || !whole(item.get(VERSION))) {
 				throw new IllegalArgumentException("not a closed product");
 			}
 			products.add(new ClosedProduct(UUID.fromString(text(item, "productId", true)), text(item, "productName", false),
 					ProductAvailabilityStatus.valueOf(text(item, "status", true)), text(item, "reasonCode", false),
 					text(item, "reasonText", false), Instant.parse(text(item, "changedAt", true)),
-					uuidOrNull(text(item, "changedByUserId", false)), ((Number) item.get("version")).longValue(), flag(item, "published"),
+					uuidOrNull(text(item, "changedByUserId", false)), ((Number) item.get(VERSION)).longValue(), flag(item, "published"),
 					flag(item, "active")));
 		}
 		return new ClosedProductsPage(products, ((Number) totalElements).longValue());
