@@ -27,6 +27,7 @@ import java.io.InputStream;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpTimeoutException;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.format.DateTimeParseException;
@@ -95,22 +96,7 @@ public final class HttpMenuClient {
 	}
 
 	/** One HTTP answer; {@code body} is {@code null} when it was larger than {@link #MAX_RESPONSE_BYTES}. */
-	private static final class Reply {
-		private final int status;
-		private final byte[] body;
-
-		Reply(int status, byte[] body) {
-			this.status = status;
-			this.body = body;
-		}
-
-		int status() {
-			return status;
-		}
-
-		byte[] body() {
-			return body;
-		}
+	private record Reply(int status, String body) {
 	}
 
 	/** Why no answer could be read at all; becomes the safe error code. */
@@ -164,7 +150,7 @@ public final class HttpMenuClient {
 		return JSON.writeValueAsBytes(body);
 	}
 
-	private static MenuAvailabilityPort.Result receipt(byte[] body) {
+	private static MenuAvailabilityPort.Result receipt(String body) {
 		try {
 			Map<?, ?> json = object(body);
 			Object version = json.get(VERSION);
@@ -203,7 +189,7 @@ public final class HttpMenuClient {
 	}
 
 	/** Menu's page, read strictly: it must echo the page and size that were asked for. */
-	private static ClosedProductsPage page(ClosedProductsQuery query, byte[] body) {
+	private static ClosedProductsPage page(ClosedProductsQuery query, String body) {
 		Map<?, ?> json = object(body);
 		Object totalElements = json.get("totalElements");
 		if (!(json.get("items") instanceof List<?> items) || !whole(totalElements)
@@ -263,13 +249,14 @@ public final class HttpMenuClient {
 		}
 	}
 
-	private static byte[] bounded(InputStream in) throws IOException {
+	/** The answer as UTF-8 text (Menu answers JSON), or {@code null} when it is larger than {@link #MAX_RESPONSE_BYTES}. */
+	private static String bounded(InputStream in) throws IOException {
 		byte[] bytes = in.readNBytes(MAX_RESPONSE_BYTES + 1);
-		return bytes.length > MAX_RESPONSE_BYTES ? null : bytes;
+		return bytes.length > MAX_RESPONSE_BYTES ? null : new String(bytes, StandardCharsets.UTF_8);
 	}
 
-	private static Map<?, ?> object(byte[] body) {
-		if (body == null || body.length == 0) {
+	private static Map<?, ?> object(String body) {
+		if (body == null || body.isEmpty()) {
 			throw new IllegalArgumentException("no body");
 		}
 		if (!(JSON.readValue(body, Object.class) instanceof Map<?, ?> json)) {
@@ -284,7 +271,7 @@ public final class HttpMenuClient {
 	}
 
 	/** The {@code code} of an error body, or {@code null} when there is none or it is not a well-formed code. */
-	private static String code(byte[] body) {
+	private static String code(String body) {
 		try {
 			return object(body).get("code") instanceof String code && SAFE_CODE.matcher(code).matches() ? code : null;
 		} catch (IllegalArgumentException | JacksonException _) {
