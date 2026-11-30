@@ -1,0 +1,268 @@
+package com.restofy.kitchen.infrastructure.client;
+
+import com.restofy.kitchen.application.contract.ClosedProduct;
+import com.restofy.kitchen.application.contract.ClosedProductsPage;
+import com.restofy.kitchen.application.contract.ClosedProductsQuery;
+import com.restofy.kitchen.application.contract.MenuAvailabilityCommand;
+import com.restofy.kitchen.application.contract.MenuAvailabilityReceipt;
+import com.restofy.kitchen.application.contract.MenuCommandOutcome;
+import com.restofy.kitchen.application.port.MenuAvailabilityPort;
+import com.restofy.kitchen.application.port.MenuAvailabilityPort.Kind;
+import com.restofy.kitchen.application.port.MenuClosedProductsPort;
+import com.restofy.kitchen.domain.enums.ProductAvailabilityStatus;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.core.NestedExceptionUtils;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpMethod;
+import org.springframework.http.MediaType;
+import org.springframework.http.client.JdkClientHttpRequestFactory;
+import org.springframework.web.client.RestClient;
+import org.springframework.web.client.RestClientException;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.json.JsonMapper;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpTimeoutException;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.format.DateTimeParseException;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.regex.Pattern;
+import java.util.stream.Collectors;
+
+/**
+ * The real Kitchen → Menu adapter over HTTP ({@code docs/menu-service/kitchen-http-contract.md}, ADR-MENU-010). Menu stays
+ * the only author of availability; this class only carries Kitchen's request and reads Menu's answer.
+ *
+ * <ul>
+ *   <li>Each request is signed for exactly its own restaurant, method, target and body ({@link MenuRequestSigner}); the
+ *       restaurant and the staff member are never in the body.</li>
+ *   <li>Only the pairs of HTTP status and {@code code} that Menu lists as final are read as a refusal. A timeout, a
+ *       connection failure, a redirect (never followed), a 5xx, an unreadable body, an unknown code or a code with the
+ *       wrong status is an UNKNOWN outcome: the command may have been applied.</li>
+ *   <li>No retry of its own, no cache, no transaction or lock held. Neither the token nor a body is logged.</li>
+ * </ul>
+ */
+public final class HttpMenuClient {
+
+	static final String COMMAND_PATH = "/api/v1/internal/menu/kitchen/availability-commands";
+	static final String CLOSED_PRODUCTS_PATH = "/api/v1/internal/menu/kitchen/closed-products";
+	static final String COMMAND_SCOPE = "menu:availability-command";
+	static final String CLOSED_PRODUCTS_SCOPE = "menu:closed-products-read";
+	/** Menu's answers are a few hundred bytes; a closed-products page of 100 is far below this. */
+	static final int MAX_RESPONSE_BYTES = 256 * 1024;
+
+	private static final Logger log = LoggerFactory.getLogger(HttpMenuClient.class);
+	private static final byte[] NO_BODY = new byte[0];
+	private static final JsonMapper JSON = JsonMapper.shared();
+	private static final Pattern SAFE_CODE = Pattern.compile("[A-Z][A-Z0-9_]{0,39}");
+	/** The final refusals of the command route: {@code status:code} → kind (contract §3). */
+	private static final Map<String, Kind> REFUSALS = Map.of(
+			"400:INVALID_COMMAND", Kind.INVALID_COMMAND,
+			"401:CALLER_REFUSED", Kind.CALLER_REFUSED,
+			"403:CALLER_REFUSED", Kind.CALLER_REFUSED,
+			"404:PRODUCT_NOT_FOUND", Kind.PRODUCT_NOT_FOUND,
+			"409:COMMAND_CONFLICT", Kind.COMMAND_CONFLICT,
+			"409:VERSION_CONFLICT", Kind.VERSION_CONFLICT,
+			"409:AVAILABILITY_MISSING", Kind.AVAILABILITY_MISSING);
+
+	private final RestClient http;
+	private final URI origin;
+	private final MenuRequestSigner signer;
+
+	public HttpMenuClient(URI origin, MenuRequestSigner signer, Duration connectTimeout, Duration readTimeout) {
+		HttpClient client = HttpClient.newBuilder().connectTimeout(connectTimeout).followRedirects(HttpClient.Redirect.NEVER)
+				.build();
+		JdkClientHttpRequestFactory requests = new JdkClientHttpRequestFactory(client);
+		requests.setReadTimeout(readTimeout);
+		this.http = RestClient.builder().requestFactory(requests).build();
+		this.origin = origin;
+		this.signer = signer;
+	}
+
+	/** One HTTP answer; {@code body} is {@code null} when it was larger than {@link #MAX_RESPONSE_BYTES}. */
+	private record Reply(int status, byte[] body) {
+	}
+
+	/** Why no answer could be read at all; becomes the safe error code. */
+	private static final class NoAnswer extends Exception {
+		private final String code;
+
+		NoAnswer(String code) {
+			super(code, null, false, false);
+			this.code = code;
+		}
+	}
+
+	// ---- availability command -----------------------------------------------------------------------------------
+
+	public MenuAvailabilityPort.Result change(MenuAvailabilityCommand command) {
+		byte[] body = commandBody(command);
+		String authorization = signer.authorization(command.restaurantId(), "POST", COMMAND_PATH, body, COMMAND_SCOPE,
+				command.requestedByUserId());
+		Reply reply;
+		try {
+			reply = send(HttpMethod.POST, COMMAND_PATH, body, authorization);
+		} catch (NoAnswer e) {
+			return MenuAvailabilityPort.Result.unavailable(e.code);
+		}
+		if (reply.status() == 200) {
+			return receipt(reply.body());
+		}
+		String code = code(reply.body());
+		Kind refusal = REFUSALS.get(reply.status() + ":" + code);
+		if (refusal == Kind.CALLER_REFUSED) {
+			log.warn("Menu did not accept Kitchen as a caller: restaurantId={} status={}", command.restaurantId(), reply.status());
+			return new MenuAvailabilityPort.Result(Kind.CALLER_REFUSED, null, "HTTP_" + reply.status() + "_CALLER_REFUSED");
+		}
+		if (refusal != null) {
+			return MenuAvailabilityPort.Result.rejected(refusal, refusal.name());
+		}
+		return MenuAvailabilityPort.Result.unavailable(unknownAnswer(reply.status(), code));
+	}
+
+	/**
+	 * Exactly the canonical v1 fields. The command id is Kitchen's Idempotency-Key; the reason is passed on as staff gave
+	 * it, {@code null} included. {@code expectedVersion} is optional in Menu and not sent (no ordering guarantee).
+	 */
+	private static byte[] commandBody(MenuAvailabilityCommand command) {
+		Map<String, Object> body = new LinkedHashMap<>();
+		body.put("commandId", command.commandId().toString());
+		body.put("productId", command.productId().toString());
+		body.put("targetStatus", command.targetStatus().name());
+		body.put("reasonCode", command.reasonCode());
+		body.put("reasonText", command.reasonText());
+		return JSON.writeValueAsBytes(body);
+	}
+
+	private static MenuAvailabilityPort.Result receipt(byte[] body) {
+		try {
+			Map<?, ?> json = object(body);
+			Object version = json.get("version");
+			if (!(json.get("outcome") instanceof String outcome) || !(json.get("replayed") instanceof Boolean replayed)
+					|| !(json.get("status") instanceof String status) || !(version instanceof Integer || version instanceof Long)) {
+				return MenuAvailabilityPort.Result.unavailable("INVALID_RECEIPT");
+			}
+			return MenuAvailabilityPort.Result.confirmed(new MenuAvailabilityReceipt(MenuCommandOutcome.valueOf(outcome),
+					replayed, ProductAvailabilityStatus.valueOf(status), ((Number) version).longValue()));
+		} catch (IllegalArgumentException | JacksonException _) {
+			return MenuAvailabilityPort.Result.unavailable("INVALID_RECEIPT");
+		}
+	}
+
+	// ---- closed products -----------------------------------------------------------------------------------------
+
+	public MenuClosedProductsPort.Result list(ClosedProductsQuery query) {
+		String target = CLOSED_PRODUCTS_PATH + "?" + query.statuses().stream().map(Enum::name).sorted()
+				.map(status -> "status=" + status).collect(Collectors.joining("&")) + "&page=" + query.page() + "&size=" + query.size();
+		// A read is made for nobody in particular: Menu does not require a staff member here.
+		String authorization = signer.authorization(query.restaurantId(), "GET", target, NO_BODY, CLOSED_PRODUCTS_SCOPE, null);
+		Reply reply;
+		try {
+			reply = send(HttpMethod.GET, target, null, authorization);
+		} catch (NoAnswer e) {
+			return MenuClosedProductsPort.Result.unavailable(e.code);
+		}
+		if (reply.status() != 200) {
+			return MenuClosedProductsPort.Result.unavailable(unknownAnswer(reply.status(), code(reply.body())));
+		}
+		try {
+			return MenuClosedProductsPort.Result.ok(page(query, reply.body()));
+		} catch (IllegalArgumentException | DateTimeParseException | JacksonException _) {
+			return MenuClosedProductsPort.Result.unavailable("INVALID_PAGE");
+		}
+	}
+
+	/** Menu's page, read strictly: it must echo the page and size that were asked for. */
+	private static ClosedProductsPage page(ClosedProductsQuery query, byte[] body) {
+		Map<?, ?> json = object(body);
+		if (!(json.get("items") instanceof List<?> items) || !(json.get("totalElements") instanceof Number total)
+				|| !Integer.valueOf(query.page()).equals(json.get("page")) || !Integer.valueOf(query.size()).equals(json.get("size"))) {
+			throw new IllegalArgumentException("not a page of the query");
+		}
+		List<ClosedProduct> products = new ArrayList<>();
+		for (Object element : items) {
+			if (!(element instanceof Map<?, ?> item) || !(item.get("version") instanceof Number version)) {
+				throw new IllegalArgumentException("not a closed product");
+			}
+			products.add(new ClosedProduct(UUID.fromString(text(item, "productId", true)), text(item, "productName", false),
+					ProductAvailabilityStatus.valueOf(text(item, "status", true)), text(item, "reasonCode", false),
+					text(item, "reasonText", false), Instant.parse(text(item, "changedAt", true)),
+					uuidOrNull(text(item, "changedByUserId", false)), version.longValue(), flag(item, "published"),
+					flag(item, "active")));
+		}
+		return new ClosedProductsPage(products, total.longValue());
+	}
+
+	private static String text(Map<?, ?> item, String field, boolean required) {
+		Object value = item.get(field);
+		if (value == null && !required) {
+			return null;
+		}
+		if (value instanceof String string) {
+			return string;
+		}
+		throw new IllegalArgumentException(field);
+	}
+
+	private static UUID uuidOrNull(String value) {
+		return value == null ? null : UUID.fromString(value);
+	}
+
+	private static Boolean flag(Map<?, ?> item, String field) {
+		Object value = item.get(field);
+		if (value == null || value instanceof Boolean) {
+			return (Boolean) value;
+		}
+		throw new IllegalArgumentException(field);
+	}
+
+	// ---- transport -----------------------------------------------------------------------------------------------
+
+	private Reply send(HttpMethod method, String target, byte[] body, String authorization) throws NoAnswer {
+		try {
+			RestClient.RequestBodySpec request = http.method(method).uri(URI.create(origin + target))
+					.header(HttpHeaders.AUTHORIZATION, authorization).accept(MediaType.APPLICATION_JSON);
+			if (body != null) {
+				request.contentType(MediaType.APPLICATION_JSON).body(body);
+			}
+			return request.exchange((req, res) -> new Reply(res.getStatusCode().value(), bounded(res.getBody())), true);
+		} catch (RestClientException e) {
+			throw new NoAnswer(NestedExceptionUtils.getMostSpecificCause(e) instanceof HttpTimeoutException
+					? "MENU_TIMEOUT" : "MENU_TRANSPORT");
+		}
+	}
+
+	private static byte[] bounded(InputStream in) throws IOException {
+		byte[] bytes = in.readNBytes(MAX_RESPONSE_BYTES + 1);
+		return bytes.length > MAX_RESPONSE_BYTES ? null : bytes;
+	}
+
+	private static Map<?, ?> object(byte[] body) {
+		if (body == null || body.length == 0) {
+			throw new IllegalArgumentException("no body");
+		}
+		return JSON.readValue(body, Map.class);
+	}
+
+	/** The {@code code} of an error body, or {@code null} when there is none or it is not a well-formed code. */
+	private static String code(byte[] body) {
+		try {
+			return object(body).get("code") instanceof String code && SAFE_CODE.matcher(code).matches() ? code : null;
+		} catch (IllegalArgumentException | JacksonException _) {
+			return null;
+		}
+	}
+
+	private static String unknownAnswer(int status, String code) {
+		return "HTTP_" + status + (code == null ? "" : "_" + code);
+	}
+}
