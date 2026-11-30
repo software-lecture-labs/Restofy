@@ -7,6 +7,24 @@
 
 Bu belge Menu kodunda, testlerinde, migration'ında veya yapılandırmasında değişiklik içermez. "Öneri" diye yazılanlar onaylanmış sözleşme değildir.
 
+## 0. Durum güncellemesi (30 Kasım 2026)
+
+Merve, MENU-01–05'i [PR #50](https://github.com/software-lecture-labs/Restofy/pull/50)'de karşıladı (head `eca301c`; **`dev`'e birleşmedi**; `dev` `5a603f7`). Sözleşme #50'deki `docs/menu-service/kitchen-http-contract.md` ve ADR-MENU-010'dadır. Kitchen adaptörü bu sözleşmeye göre yazıldı ve gerçek Menu koduyla denendi ([rehber §11](../entegrasyon-rehberi.md#11-menu-entegrasyonu-kitchen-int-04)).
+
+| Talep | #50'deki karşılığı | Kitchen'da |
+|---|---|---|
+| MENU-01 komut ucu | `POST /api/v1/internal/menu/kitchen/availability-commands`; canonical v1 gövde, `200` makbuz | `HttpMenuClient` **UYGULANDI** |
+| MENU-02 servis kimliği | `Authorization: Service <JWT>`, Kitchen'ın kendi anahtarı, anahtar başına restoran listesi. **Okumada personel kimliği isteğe bağlı** (tercihimiz kabul edildi) | `MenuRequestSigner` **UYGULANDI**; okumada `on_behalf_of` gönderilmez |
+| MENU-03 hata kodları | `INVALID_COMMAND`, `PRODUCT_NOT_FOUND`, `COMMAND_CONFLICT`, `VERSION_CONFLICT`, `AVAILABILITY_MISSING`, `CALLER_REFUSED`; çerçeve hataları kesin olmayan, kodsuz ya da ayrı kodlu (`MALFORMED_REQUEST`, `REQUEST_TOO_LARGE`) | Durum + kod ikilisiyle eşlendi; başka her yanıt sonucu bilinmeyen |
+| MENU-04 kapalı liste ucu | `GET /api/v1/internal/menu/kitchen/closed-products?status&page&size` | **UYGULANDI** |
+| MENU-05 sözleşme belgesi | `kitchen-http-contract.md` | Adaptör ve testler bu belgeye göre |
+
+Kitchen'ın `Idempotency-Key`'i gövdedeki `commandId` olarak gider; Menu bunu kalıcı idempotency kimliği olarak kullanır.
+
+**Menu'dan yeni talep yok.** Kalanlar Menu'nun tek başına veremeyeceği kararlardır (§3): K-1 ve K-2 #50'de de açık; Kitchen ikisinde de bugünkü davranışını korudu. Ortak ortamda anahtar çifti, restoran izni ve iç ağ taşıması da yapılmadı.
+
+Aşağıdaki §1–§5, 29 Kasım tarihli ilk yanıttır; durum sütunları bu güncellemeyle aşılmıştır.
+
 ## Okunan kaynakların durumu
 
 | Kaynak | Durum (29 Kasım 2026 kontrolü) |
@@ -96,4 +114,4 @@ Kitchen'ın davranışı yerel testlerle ve geçici bir ortamda **gerçek Menu k
 
 ## 5. Menu PR'ı geldiğinde Kitchen'ın yapacakları
 
-Spring `RestClient` adaptörü (iki port), MENU-02'deki biçimde istek imzalama, onaylanırsa yeni Kitchen ENV'leri, yerel HTTP test sunucusuyla taşıma testleri (zaman aşımı, 5xx, eksik/bozuk gövde, yönlendirmenin izlenmemesi, token'ın loglanmaması) ve PR'ınız geçici, izole ortamda gerçek Menu ile uçtan uca doğrulama.
+**30 Kasım 2026: yapıldı** (rehber §11). İki yeni ENV eklendi: `KITCHEN_MENU_CALLER_KEY_ID`, `KITCHEN_MENU_CALLER_PRIVATE_KEY`. `.env.example` ve Compose'da boştur, yani adaptör varsayılan olarak kapalıdır; ortak ortam değerleri henüz verilmedi. İlk plan şuydu: Spring `RestClient` adaptörü (iki port), MENU-02'deki biçimde istek imzalama, onaylanırsa yeni Kitchen ENV'leri, yerel HTTP test sunucusuyla taşıma testleri (zaman aşımı, 5xx, eksik/bozuk gövde, yönlendirmenin izlenmemesi, token'ın loglanmaması) ve PR'ınız geçici, izole ortamda gerçek Menu ile uçtan uca doğrulama.
