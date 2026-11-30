@@ -5,7 +5,7 @@ import com.restofy.kitchen.domain.enums.ProductAvailabilityStatus;
 import java.util.UUID;
 
 /**
- * What Kitchen asks the Menu service to do (not integrated: Menu has no endpoint yet). Restaurant and user come from
+ * What Kitchen asks the Menu service to do (sent by {@code HttpMenuClient} when configured). Restaurant and user come from
  * the verified principal only; {@code commandId} is the client's Idempotency-Key and Menu's idempotency key. In Menu's
  * canonical v1 the restaurant and the acting user are not request fields: they travel in the verified service identity.
  *

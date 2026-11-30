@@ -4,10 +4,10 @@ import com.restofy.kitchen.application.contract.MenuAvailabilityCommand;
 import com.restofy.kitchen.application.contract.MenuAvailabilityReceipt;
 
 /**
- * Boundary towards the Menu service, the single author of product availability. There is NO production adapter: the
- * Menu service has no HTTP endpoint for this yet and no service identity is agreed, so nothing is invented. Until one
- * is wired, the default bean answers {@link Kind#UNAVAILABLE} ("MENU_NOT_INTEGRATED") and Kitchen never reports a
- * product as closed.
+ * Boundary towards the Menu service, the single author of product availability. The production adapter is
+ * {@code HttpMenuClient} (Menu's signed internal endpoint, ADR-MENU-010). It is used only when Kitchen's Menu caller
+ * key is configured; otherwise the default bean answers {@link Kind#UNAVAILABLE} ("MENU_NOT_INTEGRATED") and Kitchen
+ * never reports a product as closed.
  *
  * <p>The result kinds follow what Menu's command handler really does (ADR-MENU-002). Contract an adapter must honour:
  * {@link Kind#CONFIRMED} only with Menu's complete receipt for THIS command id; a rejection kind only when Menu itself

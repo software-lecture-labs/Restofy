@@ -148,7 +148,7 @@ public final class HttpMenuClient {
 			Map<?, ?> json = object(body);
 			Object version = json.get("version");
 			if (!(json.get("outcome") instanceof String outcome) || !(json.get("replayed") instanceof Boolean replayed)
-					|| !(json.get("status") instanceof String status) || !(version instanceof Integer || version instanceof Long)) {
+					|| !(json.get("status") instanceof String status) || !whole(version)) {
 				return MenuAvailabilityPort.Result.unavailable("INVALID_RECEIPT");
 			}
 			return MenuAvailabilityPort.Result.confirmed(new MenuAvailabilityReceipt(MenuCommandOutcome.valueOf(outcome),
@@ -184,22 +184,23 @@ public final class HttpMenuClient {
 	/** Menu's page, read strictly: it must echo the page and size that were asked for. */
 	private static ClosedProductsPage page(ClosedProductsQuery query, byte[] body) {
 		Map<?, ?> json = object(body);
-		if (!(json.get("items") instanceof List<?> items) || !(json.get("totalElements") instanceof Number total)
+		Object totalElements = json.get("totalElements");
+		if (!(json.get("items") instanceof List<?> items) || !whole(totalElements)
 				|| !Integer.valueOf(query.page()).equals(json.get("page")) || !Integer.valueOf(query.size()).equals(json.get("size"))) {
 			throw new IllegalArgumentException("not a page of the query");
 		}
 		List<ClosedProduct> products = new ArrayList<>();
 		for (Object element : items) {
-			if (!(element instanceof Map<?, ?> item) || !(item.get("version") instanceof Number version)) {
+			if (!(element instanceof Map<?, ?> item) || !whole(item.get("version"))) {
 				throw new IllegalArgumentException("not a closed product");
 			}
 			products.add(new ClosedProduct(UUID.fromString(text(item, "productId", true)), text(item, "productName", false),
 					ProductAvailabilityStatus.valueOf(text(item, "status", true)), text(item, "reasonCode", false),
 					text(item, "reasonText", false), Instant.parse(text(item, "changedAt", true)),
-					uuidOrNull(text(item, "changedByUserId", false)), version.longValue(), flag(item, "published"),
+					uuidOrNull(text(item, "changedByUserId", false)), ((Number) item.get("version")).longValue(), flag(item, "published"),
 					flag(item, "active")));
 		}
-		return new ClosedProductsPage(products, total.longValue());
+		return new ClosedProductsPage(products, ((Number) totalElements).longValue());
 	}
 
 	private static String text(Map<?, ?> item, String field, boolean required) {
@@ -250,7 +251,15 @@ public final class HttpMenuClient {
 		if (body == null || body.length == 0) {
 			throw new IllegalArgumentException("no body");
 		}
-		return JSON.readValue(body, Map.class);
+		if (!(JSON.readValue(body, Object.class) instanceof Map<?, ?> json)) {
+			throw new IllegalArgumentException("not a JSON object");
+		}
+		return json;
+	}
+
+	/** A whole number as Menu writes one; {@code 4.7} or {@code "4"} is not. */
+	private static boolean whole(Object value) {
+		return value instanceof Integer || value instanceof Long;
 	}
 
 	/** The {@code code} of an error body, or {@code null} when there is none or it is not a well-formed code. */

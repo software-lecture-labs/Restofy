@@ -215,7 +215,7 @@ class HttpMenuClientTests {
 	}
 
 	@ParameterizedTest
-	@ValueSource(strings = { "", "not json", "[]", "{}", "{\"outcome\":\"APPLIED\",\"replayed\":false,\"status\":\"OUT_OF_STOCK\"}",
+	@ValueSource(strings = { "", "not json", "[]", "null", "4", "{}", "{\"outcome\":\"APPLIED\",\"replayed\":false,\"status\":\"OUT_OF_STOCK\"}",
 			"{\"outcome\":\"APPLIED\",\"replayed\":\"false\",\"status\":\"OUT_OF_STOCK\",\"version\":4}",
 			"{\"outcome\":\"APPLIED\",\"replayed\":false,\"status\":\"OUT_OF_STOCK\",\"version\":\"4\"}",
 			"{\"outcome\":\"APPLIED\",\"replayed\":false,\"status\":\"OUT_OF_STOCK\",\"version\":4.5}",
@@ -268,6 +268,18 @@ class HttpMenuClientTests {
 
 		assertEquals(Kind.UNAVAILABLE, result.kind());
 		assertEquals(expected, result.errorCode());
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "null", "[]", "\"CALLER_REFUSED\"", "{\"code\":4}" })
+	void anErrorBodyThatIsNotAnObjectWithACodeCarriesNoCode(String body) {
+		status = 403;
+		answer = body;
+
+		Result result = client().change(close());
+
+		assertEquals(Kind.UNAVAILABLE, result.kind());
+		assertEquals("HTTP_403", result.errorCode());
 	}
 
 	@Test
@@ -337,7 +349,9 @@ class HttpMenuClientTests {
 	}
 
 	@ParameterizedTest
-	@ValueSource(strings = { "{}", "not json", "{\"items\":[],\"totalElements\":0,\"page\":0,\"size\":20}",
+	@ValueSource(strings = { "{}", "not json", "null", "[]", "{\"items\":[],\"totalElements\":0,\"page\":0,\"size\":20}",
+			"{\"items\":[],\"totalElements\":0.5,\"page\":1,\"size\":2}", "{\"items\":[],\"totalElements\":\"0\",\"page\":1,\"size\":2}",
+			"{\"items\":[{\"productId\":\"9f3c2b1a-0d4e-4f5a-8b6c-7d8e9f0a1b2c\",\"status\":\"OUT_OF_STOCK\",\"changedAt\":\"2026-11-29T15:00:00Z\",\"version\":1.5}],\"totalElements\":1,\"page\":1,\"size\":2}",
 			"{\"items\":[],\"totalElements\":0,\"page\":1}", "{\"items\":{},\"totalElements\":0,\"page\":1,\"size\":2}",
 			"{\"items\":[{\"productId\":\"x\",\"status\":\"OUT_OF_STOCK\",\"changedAt\":\"2026-11-29T15:00:00Z\",\"version\":1}],\"totalElements\":1,\"page\":1,\"size\":2}",
 			"{\"items\":[{\"productId\":\"9f3c2b1a-0d4e-4f5a-8b6c-7d8e9f0a1b2c\",\"status\":\"GONE\",\"changedAt\":\"2026-11-29T15:00:00Z\",\"version\":1}],\"totalElements\":1,\"page\":1,\"size\":2}",
