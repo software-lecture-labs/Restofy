@@ -3,8 +3,8 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useTranslations } from "next-intl";
+import { LineIcon } from "@/shared/components/ui/line-icon";
 import { adminSections, isSectionPath } from "../config/admin-sections";
-import { LineIcon } from "./line-icon";
 
 /** The sections of the panel: a tab bar at the bottom of small screens, a column in the sidebar on large ones. */
 export function AdminNav() {

@@ -16,12 +16,23 @@ function withoutTrailingSlashes(value: string): string {
   return value.slice(0, end);
 }
 
-/** status 0 means the request never got an answer (offline, gateway down, blocked by CORS). */
+/**
+ * status 0 means the request never got an answer (offline, gateway down, blocked by CORS). retryAfter is the number of
+ * seconds the service asked to wait, when it said so.
+ */
 export class ApiError extends Error {
-  constructor(readonly status: number) {
+  constructor(
+    readonly status: number,
+    readonly retryAfter?: number,
+  ) {
     super(`API request failed (${status})`);
     this.name = "ApiError";
   }
+}
+
+function retryAfterOf(response: Response): number | undefined {
+  const value = response.headers.get("Retry-After") ?? "";
+  return /^\d+$/.test(value) ? Number(value) : undefined;
 }
 
 type RequestOptions = {
@@ -85,7 +96,7 @@ export async function apiRequest<T = void>(path: string, { method = "GET", body 
   if (!response.ok) {
     // The body of an error is never read; closing it lets the connection finish, so the page can settle.
     await response.body?.cancel().catch(() => undefined);
-    throw new ApiError(response.status);
+    throw new ApiError(response.status, retryAfterOf(response));
   }
 
   if (CSRF_ROTATING_PATHS.some((prefix) => path.startsWith(prefix))) csrfToken = null;

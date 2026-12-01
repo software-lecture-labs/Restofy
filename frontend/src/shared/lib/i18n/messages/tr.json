@@ -199,5 +199,66 @@
         }
       }
     }
+  },
+  "pagination": {
+    "label": "Sayfalar",
+    "previous": "Önceki",
+    "next": "Sonraki",
+    "page": "Sayfa {page}"
+  },
+  "problems": {
+    "offline": "Sunucuya ulaşılamadı. Bağlantınızı kontrol edip tekrar deneyin.",
+    "signedOut": "Oturumunuz sona erdi. Devam etmek için giriş yapın.",
+    "forbidden": "Bu işlem için yetkiniz yok.",
+    "notFound": "Aradığınız kayıt bulunamadı. Silinmiş olabilir.",
+    "conflict": "Kayıt bu sırada değişti. Güncel hâlini görüp tekrar deneyin.",
+    "rateLimited": "Çok fazla istek gönderildi. Biraz bekleyip tekrar deneyin.",
+    "rateLimitedFor": "Çok fazla istek gönderildi. {seconds, plural, other {# saniye}} sonra tekrar deneyin.",
+    "unavailable": "Servis şu anda yanıt vermiyor. Biraz sonra tekrar deneyin.",
+    "unexpected": "Beklenmeyen bir sorun oluştu. Tekrar deneyin.",
+    "retry": "Tekrar dene",
+    "signIn": "Giriş yap"
+  },
+  "tables": {
+    "summary": "Masa özeti",
+    "counts": {
+      "total": "Toplam",
+      "free": "Boş",
+      "occupied": "Dolu",
+      "cleaning": "Temizlikte",
+      "passive": "Pasif"
+    },
+    "search": {
+      "label": "Masa ara",
+      "placeholder": "Masa no veya ad ara"
+    },
+    "filter": {
+      "label": "Filtre",
+      "all": "Tümü",
+      "active": "Aktif",
+      "passive": "Pasif"
+    },
+    "view": {
+      "label": "Görünüm",
+      "plan": "Plan görünümü",
+      "list": "Liste görünümü"
+    },
+    "refreshAll": "Tümünü yenile",
+    "title": "Masa {number}",
+    "capacity": "{count, plural, other {# kişilik}}",
+    "noCapacity": "Kapasite girilmedi",
+    "qr": {
+      "active": "QR aktif",
+      "inactive": "QR kapalı",
+      "none": "QR yok",
+      "unknown": "QR okunamadı",
+      "loading": "QR okunuyor"
+    },
+    "range": "{total} masadan {from}–{to}",
+    "found": "{count, plural, other {# masa}} gösteriliyor",
+    "empty": "Henüz masa yok.",
+    "noMatch": "Aramaya veya filtreye uyan masa yok.",
+    "clear": "Filtreyi temizle",
+    "loading": "Masalar yükleniyor"
   }
 }

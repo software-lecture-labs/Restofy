@@ -146,6 +146,20 @@ describe("api client", () => {
     expect((failure as InstanceType<typeof ApiError>).status).toBe(401);
   });
 
+  it.each([
+    ["12", 12],
+    ["0", 0],
+    ["soon", undefined],
+    ["-3", undefined],
+    [null, undefined],
+  ])("reads how long to wait from Retry-After %s", async (header, seconds) => {
+    const headers: HeadersInit = header === null ? {} : { "Retry-After": header };
+    fetchMock.mockResolvedValueOnce(new Response(null, { status: 429, headers }));
+    const { apiRequest } = await load();
+
+    await expect(apiRequest("/api/v1/qr/tables")).rejects.toMatchObject({ status: 429, retryAfter: seconds });
+  });
+
   it("closes the refused first answer before it retries with a new token", async () => {
     const refused = json({}, 403);
     const cancel = vi.spyOn(refused.body!, "cancel");

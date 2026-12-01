@@ -199,5 +199,66 @@
         }
       }
     }
+  },
+  "pagination": {
+    "label": "Pages",
+    "previous": "Previous",
+    "next": "Next",
+    "page": "Page {page}"
+  },
+  "problems": {
+    "offline": "The server could not be reached. Check your connection and try again.",
+    "signedOut": "Your session has ended. Sign in to continue.",
+    "forbidden": "You are not allowed to do this.",
+    "notFound": "This record was not found. It may have been deleted.",
+    "conflict": "This record has changed in the meantime. Look at its current state and try again.",
+    "rateLimited": "Too many requests. Wait a moment and try again.",
+    "rateLimitedFor": "Too many requests. Try again in {seconds, plural, one {# second} other {# seconds}}.",
+    "unavailable": "The service is not responding right now. Try again in a moment.",
+    "unexpected": "Something unexpected went wrong. Try again.",
+    "retry": "Try again",
+    "signIn": "Sign in"
+  },
+  "tables": {
+    "summary": "Table summary",
+    "counts": {
+      "total": "Total",
+      "free": "Free",
+      "occupied": "Occupied",
+      "cleaning": "Cleaning",
+      "passive": "Inactive"
+    },
+    "search": {
+      "label": "Search tables",
+      "placeholder": "Search by number or name"
+    },
+    "filter": {
+      "label": "Filter",
+      "all": "All",
+      "active": "Active",
+      "passive": "Inactive"
+    },
+    "view": {
+      "label": "View",
+      "plan": "Floor plan",
+      "list": "List"
+    },
+    "refreshAll": "Refresh all",
+    "title": "Table {number}",
+    "capacity": "{count, plural, one {# seat} other {# seats}}",
+    "noCapacity": "No capacity set",
+    "qr": {
+      "active": "QR active",
+      "inactive": "QR off",
+      "none": "No QR",
+      "unknown": "QR not loaded",
+      "loading": "Reading QR"
+    },
+    "range": "{from}–{to} of {total} tables",
+    "found": "{count, plural, one {# table} other {# tables}} shown",
+    "empty": "There are no tables yet.",
+    "noMatch": "No table matches the search or filter.",
+    "clear": "Clear filter",
+    "loading": "Loading tables"
   }
 }

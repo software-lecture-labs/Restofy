@@ -3,8 +3,8 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useTranslations } from "next-intl";
+import { LineIcon } from "@/shared/components/ui/line-icon";
 import { adminSections, isSectionPath } from "../config/admin-sections";
-import { LineIcon } from "./line-icon";
 
 /** Where the person is in the panel, at the top of the page. */
 export function AdminBreadcrumb() {
