@@ -89,9 +89,11 @@ TOTP sırrı geri çözülebilir şifreleme, recovery code tek kullanımlık dig
 
 ### `dining_tables`
 
-`id`, `restaurant_id REF`, `table_number varchar(40)`, `display_name varchar(120)?`, `capacity integer?`, `operational_status varchar(20)`, `is_active boolean`, `version`.
+`id`, `restaurant_id REF`, `table_number varchar(40)`, `display_name varchar(120)?`, `capacity integer?`, `operational_status varchar(20)`, `is_active boolean`, `archived_at timestamptz?`, `version`.
 
-`UNIQUE(restaurant_id,table_number)`, capacity varsa > 0. Durum AVAILABLE/OCCUPIED/CLEANING/DISABLED uygulanmıştır. Aktiflik ve doluluk aynı alan değildir.
+`(restaurant_id,table_number) WHERE archived_at IS NULL` benzersiz kısmi indeks, capacity varsa > 0. Durum AVAILABLE/OCCUPIED/CLEANING/DISABLED uygulanmıştır. Aktiflik ve doluluk aynı alan değildir.
+
+Masa silme arşivlemedir: satır kalır, `archived_at` dolar, masa pasif ve DISABLED olur, QR'ları REVOKED yapılır, numara yeniden kullanılabilir. Canlı (OPEN/CLOSING) oturumu olan veya OCCUPIED/CLEANING masa arşivlenemez. Arşivli masa yönetim ve liste yollarında görünmez; geçmiş komutların idempotent tekrarı için okunabilir kalır.
 
 ### `qr_codes`
 

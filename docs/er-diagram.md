@@ -153,6 +153,7 @@ erDiagram
         integer capacity
         varchar operational_status
         boolean is_active
+        timestamptz archived_at
     }
     qr_codes {
         uuid id PK

@@ -50,6 +50,11 @@ V21,V22,V26–V30,V121–V123,V125–V128.
 (HMAC'li kova anahtarı, sayaç, pencere sonu; yalnız QR'ın kendi veritabanında) olarak
 onayladı. Güncel QR zinciri V21,V22,V26–V30,V121–V123,V125–V129; V130 boş.
 
+2 Aralık 2026: Masa arşivleme için Alper, V130'u `dining_tables.archived_at` ve masa
+numarası tekilliğinin arşivlenmemiş masalara daraltılması olarak onayladı. Veri silinmez.
+Güncel QR zinciri V21,V22,V26–V30,V121–V123,V125–V130. QR aralıkları doldu; sıradaki QR
+migration'ı için ekip yeni bir aralık ayırmalıdır.
+
 11 Kasım 2026: Order sorumlusu Hamza, Order <-> Kitchen entegrasyon kararını (iptal nedeni
 kataloğuna CUSTOMER_REQUEST ve order_cancellations.decided_order_version: kararın sipariş
 sürümü, bir kez yazılır) V50 olarak ekledi. dev'de paylaşılmış V47 DEĞİŞTİRİLMEDİ; checksum'ı
