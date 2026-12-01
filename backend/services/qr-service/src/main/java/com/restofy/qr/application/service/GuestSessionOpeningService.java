@@ -2,9 +2,11 @@ package com.restofy.qr.application.service;
 
 import com.restofy.qr.api.dto.response.GuestSessionResponse;
 import com.restofy.qr.api.dto.response.OpenedGuestSessionResponse;
+import com.restofy.qr.domain.IdleWindow;
 import com.restofy.qr.domain.entity.GuestSession;
 import com.restofy.qr.domain.entity.QrScanEvent;
 import com.restofy.qr.domain.OrderSessionState;
+import com.restofy.qr.domain.enums.GuestSessionStatus;
 import com.restofy.qr.domain.exception.RateLimitExceededException;
 import com.restofy.qr.infrastructure.persistence.repository.GuestSessionRepository;
 import com.restofy.qr.infrastructure.persistence.repository.QrScanEventRepository;
@@ -24,13 +26,15 @@ public class GuestSessionOpeningService {
     private final GuestTokenCodec tokens;
     private final QrScanEventRepository scans;
     private final QrRateLimits limits;
+    private final SessionOrderProtection protection;
     private final TransactionTemplate writes;
     private final TransactionTemplate mandatory;
 
     public GuestSessionOpeningService(TableSessionOpeningService mainSessions, GuestSessionRepository guests,
                                       GuestTokenCodec tokens, QrScanEventRepository scans, QrRateLimits limits,
-                                      PlatformTransactionManager manager) {
+                                      SessionOrderProtection protection, PlatformTransactionManager manager) {
         this.mainSessions = mainSessions; this.guests = guests; this.tokens = tokens; this.scans = scans; this.limits = limits;
+        this.protection = protection;
         writes = new TransactionTemplate(manager);
         mandatory = new TransactionTemplate(manager);
         mandatory.setPropagationBehavior(TransactionDefinition.PROPAGATION_MANDATORY);
@@ -50,10 +54,14 @@ public class GuestSessionOpeningService {
         // The mandatory template enforces the boundary even for calls within this class.
         var opened = mainSessions.openLocked(qrToken, state);
         var main = opened.session();
-        var joinedAt = opened.checkedAt();
-        // K7, under the table lock taken by openLocked: the capacity count is exact and a rejection rolls the scan back.
-        if (!opened.created() && guests.countActive(main.restaurantId(), main.id(), joinedAt) >= QrRateLimits.ACTIVE_GUESTS_PER_SESSION) {
-            throw new RateLimitExceededException(QrRateLimits.CAPACITY_RETRY_SECONDS);
+        var joinedAt = IdleWindow.storedTime(opened.checkedAt());
+        // K7 counts usable guests under the table lock, including guests kept active by current Order evidence.
+        if (!opened.created()) {
+            var protectedIds = protection.protectedGuestIds(state, main.restaurantId(), main.id(), opened.checkedAt());
+            long active = guests.countUsable(main.restaurantId(), main.id(), GuestSessionStatus.ACTIVE, joinedAt, protectedIds);
+            if (active >= QrRateLimits.ACTIVE_GUESTS_PER_SESSION) {
+                throw new RateLimitExceededException(QrRateLimits.CAPACITY_RETRY_SECONDS);
+            }
         }
         limits.guestCreatedAt(main.restaurantId(), main.tableId());
         String token = tokens.generateToken();

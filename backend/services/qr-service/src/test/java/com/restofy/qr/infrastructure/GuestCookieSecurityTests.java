@@ -5,6 +5,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import com.restofy.qr.api.dto.response.GuestCsrfResponse;
+import com.restofy.qr.api.dto.response.GuestSessionOpenedResponse;
 import com.restofy.qr.domain.exception.InvalidGuestSessionException;
 import com.restofy.qr.infrastructure.security.Q5SecuritySettings;
 import com.restofy.qr.infrastructure.security.guest.GuestCookies;
@@ -23,6 +25,17 @@ class GuestCookieSecurityTests {
     private static final String CSRF = "B".repeat(43);
     private static final String ACTIVITY = "/api/v1/qr/guest-sessions/activity";
     private static final String CSRF_PATH = "/api/v1/qr/guest-sessions/csrf";
+
+    @Test
+    void responseLogRepresentationsDoNotExposeCsrfProofs() {
+        var csrf = new GuestCsrfResponse(CSRF);
+        var opened = new GuestSessionOpenedResponse(null, null, CSRF);
+
+        assertThat(csrf.toString()).contains("[REDACTED]").doesNotContain(CSRF);
+        assertThat(opened.toString()).contains("[REDACTED]").doesNotContain(CSRF);
+        assertThat(csrf.csrfToken()).isEqualTo(CSRF);
+        assertThat(opened.csrfToken()).isEqualTo(CSRF);
+    }
 
     private static GuestCookies cookies(boolean development) {
         var settings = mock(Q5SecuritySettings.class);

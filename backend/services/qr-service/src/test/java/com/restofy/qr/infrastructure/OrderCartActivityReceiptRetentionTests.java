@@ -46,7 +46,8 @@ class OrderCartActivityReceiptRetentionTests extends TransitionIntegrationSuppor
     }
 
     @Test void aTooShortRetentionIsRefusedAtStartup() {
-        assertThatThrownBy(() -> new OrderCartActivityReceiptRetentionJob(receipts, clock, Duration.ofDays(6)))
+        Duration retention = Duration.ofDays(6);
+        assertThatThrownBy(() -> new OrderCartActivityReceiptRetentionJob(receipts, clock, retention))
                 .isInstanceOf(IllegalStateException.class);
     }
 

@@ -1,7 +1,6 @@
 package com.restofy.qr.application.service;
 
 import com.restofy.qr.api.dto.response.TableSessionResponse;
-import com.restofy.qr.domain.IdleWindow;
 import com.restofy.qr.domain.OrderSessionState;
 import com.restofy.qr.domain.entity.TableSession;
 import com.restofy.qr.domain.enums.TableOperationalStatus;
@@ -75,11 +74,11 @@ public class TableSessionOpeningService {
             }
             session.recordActivityAt(context.checkedAt(), held);
             sessions.flush();
-            return new OpeningResult(metadata(session, held), false, context.qrId(), IdleWindow.storedTime(context.checkedAt()));
+            return new OpeningResult(metadata(session, held), false, context.qrId(), context.checkedAt());
         }
         table.occupy();
         var session = sessions.saveAndFlush(new TableSession(context.restaurantId(), context.tableId(), context.checkedAt()));
-        return new OpeningResult(metadata(session, false), true, context.qrId(), session.getOpenedAt());
+        return new OpeningResult(metadata(session, false), true, context.qrId(), context.checkedAt());
     }
 
     private static TableSessionResponse metadata(TableSession session, boolean held) {
