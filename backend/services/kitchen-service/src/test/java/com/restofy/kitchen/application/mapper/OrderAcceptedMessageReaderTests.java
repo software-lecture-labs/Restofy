@@ -67,17 +67,24 @@ class OrderAcceptedMessageReaderTests {
 
 	@Test
 	void unexpectedFieldsAreRejectedAtEveryLevelIncludingAnyPriceField() {
-		assertThrows(InvalidOrderMessageException.class, () -> reader.read(json("", "", ", \"totalPrice\": 10.5", "2", "ADD")));
-		assertThrows(InvalidOrderMessageException.class, () -> reader.read(json(", \"unitPrice\": 9.9", "", "", "2", "ADD")));
-		assertThrows(InvalidOrderMessageException.class, () -> reader.read(json("", ", \"priceDelta\": 1", "", "2", "ADD")));
+		String totalPrice = json("", "", ", \"totalPrice\": 10.5", "2", "ADD");
+		String unitPrice = json(", \"unitPrice\": 9.9", "", "", "2", "ADD");
+		String priceDelta = json("", ", \"priceDelta\": 1", "", "2", "ADD");
+		assertThrows(InvalidOrderMessageException.class, () -> reader.read(totalPrice));
+		assertThrows(InvalidOrderMessageException.class, () -> reader.read(unitPrice));
+		assertThrows(InvalidOrderMessageException.class, () -> reader.read(priceDelta));
 	}
 
 	@Test
 	void wrongTypesUnknownActionsAndStructuralProblemsAreRejected() {
-		assertThrows(InvalidOrderMessageException.class, () -> reader.read(json("", "", "", "\"2\"", "ADD")));
-		assertThrows(InvalidOrderMessageException.class, () -> reader.read(json("", "", "", "2", "REPLACE")));
-		assertThrows(InvalidOrderMessageException.class, () -> reader.read(json("", "", "", "2", "add")));
-		assertThrows(InvalidOrderMessageException.class, () -> reader.read(json("", "", "", "2.5", "ADD")));
+		String quantityAsText = json("", "", "", "\"2\"", "ADD");
+		String unknownAction = json("", "", "", "2", "REPLACE");
+		String lowerCaseAction = json("", "", "", "2", "add");
+		String fractionalQuantity = json("", "", "", "2.5", "ADD");
+		assertThrows(InvalidOrderMessageException.class, () -> reader.read(quantityAsText));
+		assertThrows(InvalidOrderMessageException.class, () -> reader.read(unknownAction));
+		assertThrows(InvalidOrderMessageException.class, () -> reader.read(lowerCaseAction));
+		assertThrows(InvalidOrderMessageException.class, () -> reader.read(fractionalQuantity));
 		assertThrows(InvalidOrderMessageException.class, () -> reader.read("{ not json"));
 		assertThrows(InvalidOrderMessageException.class, () -> reader.read("[]"));
 		assertThrows(InvalidOrderMessageException.class, () -> reader.read("null"));
@@ -134,11 +141,11 @@ class OrderAcceptedMessageReaderTests {
 
 	@Test
 	void errorMessagesNeverEchoPayloadContent() {
-		var e = assertThrows(InvalidOrderMessageException.class,
-				() -> reader.read(json("", "", ", \"secretToken\": \"TOP-SECRET-VALUE\"", "2", "ADD")));
+		String withSecret = json("", "", ", \"secretToken\": \"TOP-SECRET-VALUE\"", "2", "ADD");
+		var e = assertThrows(InvalidOrderMessageException.class, () -> reader.read(withSecret));
 		assertFalse(e.getMessage().contains("TOP-SECRET-VALUE"));
 		assertFalse(e.getMessage().contains("secretToken"));
-		assertTrue(e.getViolations().size() == 1);
+		assertEquals(1, e.getViolations().size());
 	}
 
 	@Test

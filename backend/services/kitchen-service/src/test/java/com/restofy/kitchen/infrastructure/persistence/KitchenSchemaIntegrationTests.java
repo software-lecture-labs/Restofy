@@ -115,8 +115,9 @@ class KitchenSchemaIntegrationTests {
 		UUID kitchenOrder = insertOrder(restaurant, UUID.randomUUID(), "WAITING", null, null);
 
 		insertItem(restaurant, kitchenOrder, 1, 2, 0, "{\"schemaVersion\":1,\"options\":[]}");
+		UUID otherRestaurant = UUID.randomUUID();
 		assertThrows(DataIntegrityViolationException.class,
-				() -> insertItem(UUID.randomUUID(), kitchenOrder, 2, 1, 0, "{\"schemaVersion\":1,\"options\":[]}"));
+				() -> insertItem(otherRestaurant, kitchenOrder, 2, 1, 0, "{\"schemaVersion\":1,\"options\":[]}"));
 	}
 
 	@Test
@@ -132,12 +133,15 @@ class KitchenSchemaIntegrationTests {
 	@Test
 	void statusAndTimestampChecksProtectTheStateModel() {
 		UUID restaurant = UUID.randomUUID();
+		UUID delivered = UUID.randomUUID();
+		UUID preparing = UUID.randomUUID();
+		UUID ready = UUID.randomUUID();
 		assertThrows(DataIntegrityViolationException.class,
-				() -> insertOrder(restaurant, UUID.randomUUID(), "DELIVERED", null, null));
+				() -> insertOrder(restaurant, delivered, "DELIVERED", null, null));
 		assertThrows(DataIntegrityViolationException.class,
-				() -> insertOrder(restaurant, UUID.randomUUID(), "PREPARING", null, null));
+				() -> insertOrder(restaurant, preparing, "PREPARING", null, null));
 		assertThrows(DataIntegrityViolationException.class,
-				() -> insertOrder(restaurant, UUID.randomUUID(), "READY", "2026-01-01T10:00:00Z", null));
+				() -> insertOrder(restaurant, ready, "READY", "2026-01-01T10:00:00Z", null));
 	}
 
 	@Test
