@@ -130,7 +130,7 @@ public final class WaiterMapper {
                 order.cancelledGrossTotal(), order.payableTotal(),
                 order.items().stream().map(WaiterMapper::toItem).toList(),
                 order.cancellations().stream().map(WaiterMapper::toCancellation).toList(),
-                serveCommand, order.version());
+                order.cancellationsKnown(), serveCommand, order.version());
     }
 
     private static TableSessionResponse toSession(QrSessionDto session) {
@@ -151,7 +151,7 @@ public final class WaiterMapper {
 
     private static OrderResponse.Cancellation toCancellation(CancellationDto cancellation) {
         return new OrderResponse.Cancellation(cancellation.id(), cancellation.source(), cancellation.status(),
-                cancellation.reasonCode(), cancellation.reasonText(), cancellation.requestedAt(),
+                cancellation.reasonCodes(), cancellation.reasonText(), cancellation.requestedAt(),
                 cancellation.decidedAt(), cancellation.items().stream()
                 .map(item -> new OrderResponse.CancelledItem(item.orderItemId(), item.quantity())).toList());
     }
