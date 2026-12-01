@@ -1,11 +1,15 @@
 package com.restofy.kitchen.infrastructure.client;
 
+import com.restofy.kitchen.application.contract.OrderCancellationDecisionMessage;
+import com.restofy.kitchen.application.service.OrderDecisionService;
+import com.restofy.kitchen.domain.enums.DecisionOutcome;
 import com.restofy.kitchen.application.contract.KitchenCancellationDecidedMessage;
 import com.restofy.kitchen.application.contract.KitchenCancellationRequestedMessage;
 import com.restofy.kitchen.application.contract.KitchenOrderReadyMessage;
 import com.restofy.kitchen.application.contract.KitchenPreparationStartedMessage;
 import com.restofy.kitchen.application.contract.OutboundMessage;
 import com.restofy.kitchen.application.port.EventSink;
+import com.restofy.kitchen.domain.enums.CancellationRequestStatus;
 import com.restofy.kitchen.domain.enums.DeliveryOutcome;
 import com.restofy.kitchen.infrastructure.config.OrderDeliveryConfiguration;
 import com.restofy.kitchen.support.OrderStubServer;
@@ -27,12 +31,14 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -70,16 +76,36 @@ class HttpOrderEventSinkTests {
 		httpClient.close();
 	}
 
+	/** What the sink handed over as the Order service's decision, and what recording it answers. */
+	private final List<OrderCancellationDecisionMessage> recorded = new ArrayList<>();
+	private OrderDecisionService.DecisionResult recording = new OrderDecisionService.DecisionResult(DecisionOutcome.CANCELLED, false);
+
 	/** What the sink asked to record as the Order service's final word, and whether the recording is accepted. */
-	private final List<String> recorded = new ArrayList<>();
+	private final List<String> finalWords = new ArrayList<>();
 	private boolean recordable = true;
+	/** What the kitchen has stored for its own request; {@code null} = no such request. */
+	private CancellationRequestStatus requestStatus = CancellationRequestStatus.REQUESTED;
 
 	private HttpOrderEventSink sink(OrderServiceCredentials provider) {
 		return new HttpOrderEventSink(OrderDeliveryConfiguration.orderClient(httpClient, URI.create(order.url()), READ_TIMEOUT),
-				JSON, provider, (restaurant, orderOfAnswer, cancellation, outcome) -> {
-					recorded.add(restaurant + ":" + orderOfAnswer + ":" + cancellation + ":" + outcome);
+				JSON, provider, decision -> {
+					recorded.add(decision);
+					return recording;
+				}, (restaurant, orderOfAnswer, cancellation, outcome) -> {
+					finalWords.add(restaurant + ":" + orderOfAnswer + ":" + cancellation + ":" + outcome);
 					return recordable;
-				});
+				}, (restaurant, id) -> Optional.ofNullable(requestStatus));
+	}
+
+	private static final Instant DECIDED = Instant.parse("2026-11-27T10:16:00.654321Z");
+	private final UUID orderCancellationId = UUID.randomUUID();
+
+	/** The Order service's answer to Kitchen's own request, with the first decision's values. */
+	private String receipt(String outcome) {
+		String rejection = "REJECTED".equals(outcome) ? "\"ORDER_ALREADY_PAID\"" : "null";
+		return "{\"outcome\":\"" + outcome + "\",\"duplicate\":false,\"orderId\":\"" + orderId + "\",\"cancellationId\":\""
+				+ orderCancellationId + "\",\"scope\":\"FULL\",\"rejectionCode\":" + rejection + ",\"fulfillmentStatus\":\"PREPARING\","
+				+ "\"paymentStatus\":\"NOT_REQUESTED\",\"orderVersion\":7,\"decidedAt\":\"" + DECIDED + "\"}";
 	}
 
 	private EventSink.Result deliver(OutboundMessage message) {
@@ -96,11 +122,17 @@ class HttpOrderEventSinkTests {
 				UUID.randomUUID(), new KitchenOrderReadyMessage.Payload("READY", AT.minusSeconds(60), AT));
 	}
 
+	private final UUID requestId = UUID.randomUUID();
+
 	private KitchenCancellationRequestedMessage cancellation(String reason) {
+		return cancellation(reason, null);
+	}
+
+	private KitchenCancellationRequestedMessage cancellation(String reason, String text) {
 		return new KitchenCancellationRequestedMessage(eventId, KitchenCancellationRequestedMessage.TYPE, 1, AT,
-				restaurantId, orderId, UUID.randomUUID(), 1, "corr-2", UUID.randomUUID(),
+				restaurantId, orderId, requestId, 1, "corr-2", UUID.randomUUID(),
 				new KitchenCancellationRequestedMessage.Payload(orderId, reason,
-						"OUT_OF_STOCK".equals(reason) ? UUID.randomUUID() : null, null, null));
+						"OUT_OF_STOCK".equals(reason) ? UUID.randomUUID() : null, null, text));
 	}
 
 	private final UUID cancellationId = UUID.randomUUID();
@@ -127,7 +159,7 @@ class HttpOrderEventSinkTests {
 
 		assertEquals(DeliveryOutcome.DELIVERED, deliver(decided("APPROVED", null)).outcome());
 
-		assertEquals(List.of(restaurantId + ":" + orderId + ":" + cancellationId + ":" + status), recorded);
+		assertEquals(List.of(restaurantId + ":" + orderId + ":" + cancellationId + ":" + status), finalWords);
 	}
 
 	@ParameterizedTest
@@ -136,7 +168,7 @@ class HttpOrderEventSinkTests {
 		order.answerAlways(Answer.of(200, decisionAck("APPLIED", cancellationId, status)));
 
 		assertEquals(EventSink.Result.retry("HTTP_200_INVALID_ACK"), deliver(decided("APPROVED", null)));
-		assertTrue(recorded.isEmpty());
+		assertTrue(finalWords.isEmpty());
 	}
 
 	@Test
@@ -194,8 +226,8 @@ class HttpOrderEventSinkTests {
 	}
 
 	@Test
-	void decisionsAreNotHeldButCancellationRequestsAre() {
-		assertEquals(Set.of(KitchenCancellationRequestedMessage.TYPE), sink(credentials).heldEventTypes());
+	void nothingIsHeldAnyMoreBecauseTheAnswerToARequestIsRecorded() {
+		assertTrue(sink(credentials).heldEventTypes().isEmpty());
 	}
 
 	private static Set<String> fields(Received request) {
@@ -254,7 +286,9 @@ class HttpOrderEventSinkTests {
 	@ParameterizedTest
 	@CsvSource({"OUT_OF_STOCK,ITEM_UNAVAILABLE", "CUSTOMER_REQUEST,CUSTOMER_REQUEST", "KITCHEN_ERROR,KITCHEN_ERROR"})
 	void aCancellationRequestAsksForTheWholeOrderWithTheOrderServicesReasonCode(String kitchen, String expected) {
-		assertEquals(DeliveryOutcome.DELIVERED, deliver(cancellation(kitchen)).outcome());
+		order.answerAlways(Answer.of(200, receipt("APPLIED")));
+
+		assertEquals(DeliveryOutcome.DELIVERED, deliver(cancellation(kitchen, "never sent")).outcome());
 
 		Received sent = order.received().getFirst();
 		assertEquals("/api/v1/internal/order-events/kitchen-cancellation-request", sent.path());
@@ -264,6 +298,18 @@ class HttpOrderEventSinkTests {
 		assertEquals(1, sent.json().get("reasonCodes").size());
 		assertEquals(expected, sent.json().get("reasonCodes").get(0).asString());
 		assertEquals(eventId.toString(), field(sent, "eventId"));
+	}
+
+	@Test
+	void otherIsSentWithItsExplanationTheOnlyFreeTextThatLeavesKitchen() {
+		order.answerAlways(Answer.of(200, receipt("APPLIED")));
+
+		assertEquals(DeliveryOutcome.DELIVERED, deliver(cancellation("OTHER", "Fırın arızalı")).outcome());
+
+		Received sent = order.received().getFirst();
+		assertEquals(Set.of("eventId", "restaurantId", "orderId", "cancelAll", "reasonCodes", "reasonText"), fields(sent));
+		assertEquals("OTHER", sent.json().get("reasonCodes").get(0).asString());
+		assertEquals("Fırın arızalı", field(sent, "reasonText"));
 	}
 
 	@ParameterizedTest
@@ -285,11 +331,140 @@ class HttpOrderEventSinkTests {
 	}
 
 	@ParameterizedTest
-	@ValueSource(strings = {"APPLIED", "REJECTED"})
-	void bothAnswersToACancellationRequestOnlyAcknowledgeItsDelivery(String outcome) {
-		order.answerAlways(Answer.of(200, OrderStubServer.ack(orderId, outcome)));
+	@CsvSource({"APPLIED,APPROVED,OrderCancelled", "REJECTED,REJECTED,OrderCancellationRejected"})
+	void theAnswerToARequestIsRecordedAsTheOrderServicesDecisionBeforeTheDeliveryCounts(String outcome, String decision,
+			String type) {
+		order.answerAlways(Answer.of(200, receipt(outcome)));
 
 		assertEquals(EventSink.Result.delivered(), deliver(cancellation("KITCHEN_ERROR")));
+
+		assertEquals(1, recorded.size());
+		OrderCancellationDecisionMessage recordedDecision = recorded.getFirst();
+		assertEquals(decision, recordedDecision.decision().name());
+		assertEquals(type, recordedDecision.eventType());
+		assertEquals(eventId, recordedDecision.eventId(), "a repeated answer is the same decision");
+		assertEquals(restaurantId, recordedDecision.restaurantId());
+		assertEquals(orderId, recordedDecision.orderId());
+		assertEquals(requestId, recordedDecision.requestId(), "taken from what was sent, never from the answer");
+		assertEquals(7, recordedDecision.orderVersion());
+		assertEquals(DECIDED, recordedDecision.decidedAt());
+		assertEquals("REJECTED".equals(outcome) ? "ORDER_ALREADY_PAID" : null, recordedDecision.reasonCode());
+	}
+
+	/** A late repeat of the answer may carry the outcome without the first decision's values: nothing is made up. */
+	@Test
+	void anIncompleteAnswerIsNeverRecordedAndFailsForReconciliation() {
+		order.answerAlways(Answer.of(200, "{\"outcome\":\"APPLIED\",\"duplicate\":true,\"orderId\":\"" + orderId
+				+ "\",\"cancellationId\":null,\"scope\":null,\"rejectionCode\":null,\"fulfillmentStatus\":\"CANCELLED\","
+				+ "\"paymentStatus\":\"NOT_REQUESTED\",\"orderVersion\":null,\"decidedAt\":null}"));
+
+		assertEquals(EventSink.Result.permanentFailure("DECISION_INCOMPLETE"), deliver(cancellation("KITCHEN_ERROR")));
+		assertTrue(recorded.isEmpty());
+	}
+
+	@Test
+	void anAnswerAboutSomethingElseIsNeverRecorded() {
+		order.answerAlways(Answer.of(200, receipt("APPLIED").replace("\"FULL\"", "\"PARTIAL\"")));
+
+		assertEquals(EventSink.Result.permanentFailure("DECISION_MISMATCH"), deliver(cancellation("KITCHEN_ERROR")));
+		assertTrue(recorded.isEmpty());
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = {"\"orderVersion\":7", "\"decidedAt\":\"" + "2026-11-27T10:16:00.654321Z" + "\"",
+			"\"cancellationId\":\"@ID\""})
+	void anUnreadableAnswerIsRetried(String field) {
+		String body = receipt("APPLIED").replace(field.replace("@ID", orderCancellationId.toString()),
+				field.substring(0, field.indexOf(':') + 1) + "\"not-a-value\"");
+		order.answerAlways(Answer.of(200, body));
+
+		assertEquals(EventSink.Result.retry("HTTP_200_INVALID_ACK"), deliver(cancellation("KITCHEN_ERROR")));
+		assertTrue(recorded.isEmpty());
+	}
+
+	/**
+	 * Refused ({@code UNKNOWN}, {@code INVALID}, {@code SOURCE_NOT_TRUSTED}), or received and on record but not shown by
+	 * the kitchen's order and request ({@code STALE}, {@code NEEDS_RECONCILIATION}): neither is a delivery.
+	 */
+	@ParameterizedTest
+	@ValueSource(strings = {"UNKNOWN", "INVALID", "SOURCE_NOT_TRUSTED", "STALE", "NEEDS_RECONCILIATION"})
+	void aDecisionKitchenDoesNotApplyFailsTheDelivery(String outcome) {
+		recording = new OrderDecisionService.DecisionResult(DecisionOutcome.valueOf(outcome), false);
+		order.answerAlways(Answer.of(200, receipt("APPLIED")));
+
+		assertEquals(EventSink.Result.permanentFailure("DECISION_" + outcome), deliver(cancellation("KITCHEN_ERROR")));
+	}
+
+	@ParameterizedTest
+	@CsvSource({"CANCELLED, APPLIED", "REQUEST_REJECTED, REJECTED"})
+	void anAppliedDecisionCompletesTheDelivery(String outcome, String answer) {
+		recording = new OrderDecisionService.DecisionResult(DecisionOutcome.valueOf(outcome), true);
+		order.answerAlways(Answer.of(200, receipt(answer)));
+
+		assertEquals(EventSink.Result.delivered(), deliver(cancellation("KITCHEN_ERROR")));
+	}
+
+	@ParameterizedTest
+	@CsvSource({"APPLIED, APPROVED, true", "REJECTED, REJECTED, true", "APPLIED, REJECTED, false", "REJECTED, APPROVED, false",
+			"APPLIED, REQUESTED, false"})
+	void anAlreadyDecidedRequestIsADeliveryOnlyIfItWasDecidedTheSame(String answer, String stored, boolean agrees) {
+		recording = new OrderDecisionService.DecisionResult(DecisionOutcome.ALREADY_DECIDED, false);
+		requestStatus = CancellationRequestStatus.valueOf(stored);
+		order.answerAlways(Answer.of(200, receipt(answer)));
+
+		assertEquals(agrees ? EventSink.Result.delivered() : EventSink.Result.permanentFailure("DECISION_CONFLICT"),
+				deliver(cancellation("KITCHEN_ERROR")));
+	}
+
+	/** The Order service waits for the kitchen's answer to its own request: nothing failed, nothing was decided. */
+	@Test
+	void aRequestBehindAnOpenOrderRequestWaits() {
+		order.answerAlways(Answer.of(409, OrderStubServer.error("CANCELLATION_ALREADY_PENDING")));
+
+		assertEquals(EventSink.Result.waiting("HTTP_409_CANCELLATION_ALREADY_PENDING"), deliver(cancellation("KITCHEN_ERROR")));
+		assertTrue(recorded.isEmpty());
+	}
+
+	/** Until the cancellation itself has arrived, the open request waits; afterwards the same answer completes it. */
+	@ParameterizedTest
+	@CsvSource({"REQUESTED, WAITING", "REJECTED, DELIVERED", "APPROVED, DELIVERED"})
+	void anAlreadyCancelledOrderCompletesTheRequestOnlyOnceTheKitchenHasClosedIt(String stored, String expected) {
+		requestStatus = CancellationRequestStatus.valueOf(stored);
+		order.answerAlways(Answer.of(409, OrderStubServer.error("ORDER_ALREADY_CANCELLED")));
+
+		assertEquals(DeliveryOutcome.valueOf(expected), deliver(cancellation("KITCHEN_ERROR")).outcome());
+		assertTrue(recorded.isEmpty(), "no decision is made up from an error answer");
+	}
+
+	@Test
+	void anAlreadyCancelledAnswerForARequestKitchenDoesNotHaveIsVisible() {
+		requestStatus = null;
+		order.answerAlways(Answer.of(409, OrderStubServer.error("ORDER_ALREADY_CANCELLED")));
+
+		assertEquals(EventSink.Result.permanentFailure("REQUEST_UNKNOWN"), deliver(cancellation("KITCHEN_ERROR")));
+	}
+
+	/** Only the kitchen's own request waits on these codes; for any other event they are unknown answers. */
+	@ParameterizedTest
+	@ValueSource(strings = {"CANCELLATION_ALREADY_PENDING", "ORDER_ALREADY_CANCELLED"})
+	void aStatusReportDoesNotWaitOnTheRequestCodes(String code) {
+		order.answerAlways(Answer.of(409, OrderStubServer.error(code)));
+
+		assertEquals(EventSink.Result.retry("HTTP_409_" + code), deliver(preparing()));
+	}
+
+	@Test
+	void aFailureWhileRecordingIsNotADelivery() {
+		HttpOrderEventSink sink = new HttpOrderEventSink(
+				OrderDeliveryConfiguration.orderClient(httpClient, URI.create(order.url()), READ_TIMEOUT), JSON, credentials,
+				decision -> {
+					throw new IllegalStateException("database down");
+				}, (restaurant, orderOfAnswer, cancellation, outcome) -> true, (restaurant, id) -> Optional.empty());
+		order.answerAlways(Answer.of(200, receipt("APPLIED")));
+		KitchenCancellationRequestedMessage message = cancellation("KITCHEN_ERROR");
+
+		assertThrows(IllegalStateException.class, () -> sink.deliver(message),
+				"the delivery service turns this into a retry with the same event id");
 	}
 
 	@ParameterizedTest
@@ -346,7 +521,7 @@ class HttpOrderEventSinkTests {
 
 	@ParameterizedTest
 	@CsvSource({"400,INVALID_REQUEST", "415,UNSUPPORTED_MEDIA_TYPE", "422,VALIDATION_ERROR", "422,UNKNOWN_ORDER_ITEM",
-			"422,CANCEL_QUANTITY_EXCEEDED", "409,IDEMPOTENCY_CONFLICT", "409,ORDER_ALREADY_CANCELLED"})
+			"422,CANCEL_QUANTITY_EXCEEDED", "409,IDEMPOTENCY_CONFLICT"})
 	void aDefiniteRefusalOfThisRequestIsNotRetried(int status, String code) {
 		order.answerAlways(Answer.of(status, OrderStubServer.error(code)));
 

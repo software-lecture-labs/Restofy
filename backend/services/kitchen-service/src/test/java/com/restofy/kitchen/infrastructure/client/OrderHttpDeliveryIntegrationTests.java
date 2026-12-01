@@ -7,11 +7,14 @@ import com.restofy.kitchen.application.service.CancellationRequestService;
 import com.restofy.kitchen.application.service.KitchenPreparationService;
 import com.restofy.kitchen.application.contract.OrderCancellationRequestedMessage;
 import com.restofy.kitchen.application.service.OrderCancellationConfirmationService;
+import com.restofy.kitchen.application.service.OrderDecisionService;
 import com.restofy.kitchen.application.service.OutboxDeliveryService;
+import com.restofy.kitchen.domain.entity.CancellationRequest;
 import com.restofy.kitchen.domain.enums.CancellationReason;
 import com.restofy.kitchen.domain.enums.DeliveryStatus;
 import com.restofy.kitchen.domain.enums.OrderDecision;
 import com.restofy.kitchen.infrastructure.config.OrderDeliveryConfiguration;
+import com.restofy.kitchen.infrastructure.persistence.repository.CancellationRequestRepository;
 import com.restofy.kitchen.support.OrderStubServer;
 import com.restofy.kitchen.support.OrderStubServer.Answer;
 import com.restofy.kitchen.support.OrderStubServer.Received;
@@ -71,6 +74,10 @@ class OrderHttpDeliveryIntegrationTests {
 	@Autowired
 	private OrderCancellationConfirmationService confirmations;
 	@Autowired
+	private OrderDecisionService decisions;
+	@Autowired
+	private CancellationRequestRepository requestRows;
+	@Autowired
 	private JsonMapper json;
 	@Autowired
 	private JdbcTemplate jdbc;
@@ -94,10 +101,22 @@ class OrderHttpDeliveryIntegrationTests {
 		httpClient.close();
 	}
 
+	/** Wired like production: the Order service's answer to a Kitchen request is recorded by the real decision service. */
 	private OrderEventSink sink(String url) {
 		return new HttpOrderEventSink(
 				OrderDeliveryConfiguration.orderClient(httpClient, URI.create(url), Duration.ofSeconds(3)), json,
-				(restaurantId, path, body) -> "test-credential", confirmations::recordOrderOutcome);
+				(restaurantId, path, body) -> "test-credential",
+				decision -> decisions.apply(OrderDecisionService.SOURCE_ORDER, decision), confirmations::recordOrderOutcome,
+				(restaurantId, requestId) -> requestRows.findByRestaurantIdAndId(restaurantId, requestId)
+						.map(CancellationRequest::getStatus));
+	}
+
+	/** The Order service's answer to Kitchen's own request, with the first decision's values. */
+	private static String receipt(Ticket ticket, String outcome) {
+		String rejection = "REJECTED".equals(outcome) ? "\"ORDER_ALREADY_PAID\"" : "null";
+		return "{\"outcome\":\"" + outcome + "\",\"duplicate\":false,\"orderId\":\"" + ticket.orderId() + "\",\"cancellationId\":\""
+				+ UUID.randomUUID() + "\",\"scope\":\"FULL\",\"rejectionCode\":" + rejection + ",\"fulfillmentStatus\":\"CANCELLED\","
+				+ "\"paymentStatus\":\"NOT_REQUESTED\",\"orderVersion\":9,\"decidedAt\":\"" + Instant.now() + "\"}";
 	}
 
 	private OrderEventSink sink() {
@@ -173,7 +192,7 @@ class OrderHttpDeliveryIntegrationTests {
 		UUID readyDelivery = deliveryId(ticket, READY_EVENT);
 		Map<String, Object> before = business(ticket);
 
-		// READY is not due until its PREPARING has been delivered, so it goes in the next round.
+		// READY is held back until PREPARING is DELIVERED, so it goes in the next run, never before PREPARING.
 		assertEquals(1, delivery.deliverDue(sink(), 20));
 		assertEquals(1, delivery.deliverDue(sink(), 20));
 
@@ -294,50 +313,100 @@ class OrderHttpDeliveryIntegrationTests {
 	}
 
 	/**
-	 * The Order service refuses READY before PREPARING, so Kitchen holds READY back until its PREPARING is delivered: it
-	 * is never sent first and the wait uses up no attempt. (How a refusal would be classified is in the sink's tests.)
+	 * READY is never offered to the Order service before its PREPARING is DELIVERED: while PREPARING fails, READY uses no
+	 * attempt, and even a FAILED PREPARING keeps holding it until an operator requeues PREPARING.
 	 */
 	@Test
-	void aReadyWaitsForItsPreparingWithoutUsingAnAttemptAndIsThenSentOnce() {
+	void readyWaitsWithoutUsingAttemptsUntilPreparingIsDeliveredEvenAfterPreparingFailed() throws Exception {
 		Ticket ticket = accepted();
 		start(ticket);
 		ready(ticket);
 		UUID preparingDelivery = deliveryId(ticket, PREPARING_EVENT);
 		UUID readyDelivery = deliveryId(ticket, READY_EVENT);
-
-		assertEquals(Optional.empty(), delivery.attempt(readyDelivery, sink()));
+		order.answerAlways(Answer.of(500, OrderStubServer.error("INTERNAL_ERROR")));
+		for (int attempt = 1; attempt <= 8; attempt++) {
+			makeDue(preparingDelivery);
+			delivery.deliverDue(sink(), 20);
+			assertEquals(Optional.empty(), delivery.attempt(readyDelivery, sink()));
+		}
+		assertRow(preparingDelivery, "FAILED", 8, "MAX_ATTEMPTS_EXCEEDED");
 		assertRow(readyDelivery, "PENDING", 0, null);
-		assertEquals(0, order.received().size());
+		assertTrue(order.received().stream().allMatch(r -> "PREPARING".equals(r.json().get("kitchenStatus").stringValue())));
 
-		delivery.attempt(preparingDelivery, sink());
-		delivery.attempt(readyDelivery, sink());
+		order.answerWith(OrderStubServer::acknowledge);
+		requeue(ticket.restaurant(), UUID.fromString(eventId(preparingDelivery)));
+		// The script uses the database clock; a container clock slightly ahead of the JVM's must not make this flaky.
+		jdbc.update("UPDATE outbox_deliveries SET next_attempt_at = now() - interval '1 minute' WHERE id = ?", preparingDelivery);
+		delivery.deliverDue(sink(), 20);
+		delivery.deliverDue(sink(), 20);
 
 		assertRow(preparingDelivery, "DELIVERED", 1, null);
 		assertRow(readyDelivery, "DELIVERED", 1, null);
-		assertEquals(List.of("PREPARING", "READY"),
-				order.received().stream().map(r -> r.json().get("kitchenStatus").stringValue()).toList());
+		assertEquals("READY", order.received().getLast().json().get("kitchenStatus").stringValue());
 	}
 
 	/**
-	 * The Order service cancels as soon as it receives a Kitchen request, and Kitchen cannot apply that answer yet. So a
-	 * request is never sent: it stays PENDING with no attempt used, and it does not hold up the other deliveries.
+	 * The Order service decides Kitchen's own request at once and says so only in its answer. APPLIED: the kitchen order is
+	 * CANCELLED and the request APPROVED, in one transaction, before the delivery counts. The answer lost once and sent
+	 * again (the Order service repeats the first decision) is applied exactly once.
 	 */
 	@Test
-	void aCancellationRequestIsHeldAndNeverSentWhileItsAnswerCannotBeApplied() {
+	void anAppliedAnswerCancelsTheKitchenOrderOnceEvenWhenTheAnswerWasLostOnce() {
+		Ticket ticket = accepted();
+		UUID requestId = requestCancellation(ticket);
+		UUID id = deliveryId(ticket, CANCELLATION_EVENT);
+		String answer = receipt(ticket, "APPLIED");
+		order.answerAlways(Answer.lost());
+		assertEquals(Optional.of(DeliveryStatus.PENDING), delivery.attempt(id, sink()));
+		assertEquals("WAITING", business(ticket).get("status"), "no answer, no decision");
+		makeDue(id);
+		order.answerAlways(Answer.of(200, answer));
+
+		assertEquals(Optional.of(DeliveryStatus.DELIVERED), delivery.attempt(id, sink()));
+
+		Map<String, Object> after = business(ticket);
+		assertEquals("CANCELLED", after.get("status"));
+		assertEquals(9L, after.get("source_order_version"));
+		assertEquals(1L, after.get("inbox"));
+		assertEquals("APPROVED", jdbc.queryForObject("SELECT status FROM cancellation_requests WHERE id = ?", String.class, requestId));
+		assertEquals(order.received().get(0).body(), order.received().get(1).body());
+		// The same answer once more (a redelivery after a crash before the result was written) changes nothing.
+		jdbc.update("UPDATE outbox_deliveries SET status = 'PENDING', delivered_at = NULL, next_attempt_at = now() - interval '1 second'"
+				+ " WHERE id = ?", id);
+		assertEquals(Optional.of(DeliveryStatus.DELIVERED), delivery.attempt(id, sink()));
+		assertEquals(after, business(ticket));
+	}
+
+	@Test
+	void aRejectedAnswerClosesTheRequestAndLeavesTheOrderAsItIs() {
+		Ticket ticket = accepted();
+		UUID requestId = requestCancellation(ticket);
+		UUID id = deliveryId(ticket, CANCELLATION_EVENT);
+		order.answerAlways(Answer.of(200, receipt(ticket, "REJECTED")));
+
+		assertEquals(Optional.of(DeliveryStatus.DELIVERED), delivery.attempt(id, sink()));
+
+		assertEquals("WAITING", business(ticket).get("status"));
+		assertEquals("REJECTED", jdbc.queryForObject("SELECT status FROM cancellation_requests WHERE id = ?", String.class, requestId));
+		assertEquals("ORDER_ALREADY_PAID", jdbc.queryForObject("SELECT decision_reason_code FROM cancellation_requests WHERE id = ?",
+				String.class, requestId));
+	}
+
+	/** A late answer without the first decision's values: nothing is made up and the delivery is FAILED for reconciliation. */
+	@Test
+	void anIncompleteAnswerChangesNothingAndIsVisibleAsFailed() {
 		Ticket ticket = accepted();
 		requestCancellation(ticket);
-		UUID held = deliveryId(ticket, CANCELLATION_EVENT);
-		start(ticket);
+		UUID id = deliveryId(ticket, CANCELLATION_EVENT);
 		Map<String, Object> before = business(ticket);
+		order.answerAlways(Answer.of(200, "{\"outcome\":\"APPLIED\",\"duplicate\":true,\"orderId\":\"" + ticket.orderId()
+				+ "\",\"cancellationId\":null,\"scope\":null,\"rejectionCode\":null,\"fulfillmentStatus\":\"CANCELLED\","
+				+ "\"paymentStatus\":\"NOT_REQUESTED\",\"orderVersion\":null,\"decidedAt\":null}"));
 
-		assertEquals(Optional.empty(), delivery.attempt(held, sink()));
-		assertEquals(1, delivery.deliverDue(sink(), 1), "the held one does not take the only slot of the batch");
+		assertEquals(Optional.of(DeliveryStatus.FAILED), delivery.attempt(id, sink()));
 
-		assertEquals(List.of("/api/v1/internal/order-events/kitchen"), order.received().stream().map(Received::path).toList());
-		assertRow(held, "PENDING", 0, null);
-		assertTrue(((Timestamp) row(held).get("next_attempt_at")).toInstant().isBefore(Instant.now()), "not even claimed");
+		assertRow(id, "FAILED", 1, "DECISION_INCOMPLETE");
 		assertEquals(before, business(ticket));
-		assertEquals("REQUESTED:-", business(ticket).get("requests"));
 	}
 
 	/** The kitchen's answer to an Order service request travels the same way, to its own endpoint, and changes no order. */
@@ -368,12 +437,12 @@ class OrderHttpDeliveryIntegrationTests {
 
 		assertEquals(Optional.of(DeliveryStatus.DELIVERED), delivery.attempt(answer, sink()));
 
-		List<Received> decisions = order.received().stream()
+		List<Received> answers = order.received().stream()
 				.filter(r -> r.path().equals("/api/v1/internal/order-events/kitchen-cancellation")).toList();
-		assertEquals(2, decisions.size());
-		assertEquals(decisions.get(0).body(), decisions.get(1).body(), "the same event id and body on the retry");
-		assertEquals(eventId(answer), decisions.get(0).eventId());
-		assertEquals("APPROVED", decisions.get(0).json().get("decision").stringValue());
+		assertEquals(2, answers.size());
+		assertEquals(answers.get(0).body(), answers.get(1).body(), "the same event id and body on the retry");
+		assertEquals(eventId(answer), answers.get(0).eventId());
+		assertEquals("APPROVED", answers.get(0).json().get("decision").stringValue());
 		assertRow(answer, "DELIVERED", 2, null);
 		assertEquals(before, business(ticket));
 		assertEquals("PREPARING", business(ticket).get("status"), "only the Order service's final decision may cancel");
@@ -381,15 +450,6 @@ class OrderHttpDeliveryIntegrationTests {
 				+ " WHERE restaurant_id = ?", String.class, ticket.restaurant()), "the answer and Order's word are separate facts");
 	}
 
-	/** Another sink (here the test fake used for the port contract) still gets cancellation requests: the hold is the HTTP sink's. */
-	@Test
-	void theHoldBelongsToTheHttpSinkOnly() {
-		Ticket ticket = accepted();
-		requestCancellation(ticket);
-		UUID id = deliveryId(ticket, CANCELLATION_EVENT);
-
-		assertEquals(Optional.of(DeliveryStatus.DELIVERED), delivery.attempt(id, (OrderEventSink) message -> OrderEventSink.Result.delivered()));
-	}
 
 	/** Operator requeue script (ops/requeue-order-delivery.sql) with the psql variables bound as parameters. */
 	private List<Map<String, Object>> requeue(UUID restaurant, UUID eventId) throws Exception {

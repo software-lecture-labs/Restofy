@@ -3,9 +3,11 @@ package com.restofy.kitchen.api.exception;
 import com.restofy.kitchen.application.service.ProductAvailabilityException;
 import com.restofy.kitchen.domain.exception.CancellationAlreadyAnsweredException;
 import com.restofy.kitchen.domain.exception.CancellationAlreadyRequestedException;
+import com.restofy.kitchen.domain.exception.OrderCancellationAwaitingAnswerException;
 import com.restofy.kitchen.domain.exception.OrderCancellationNotFoundException;
 import com.restofy.kitchen.domain.exception.CommandIdConflictException;
 import com.restofy.kitchen.domain.exception.InvalidKitchenTransitionException;
+import com.restofy.kitchen.domain.exception.InvalidReasonTextException;
 import com.restofy.kitchen.domain.exception.OrderCancellationClosedException;
 import com.restofy.kitchen.domain.exception.OrderCancellationUndecidedException;
 import com.restofy.kitchen.domain.exception.InvalidReasonTextException;
@@ -42,6 +44,7 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
 	public static final String ORDER_BUSY = "ORDER_BUSY";
 	public static final String CANCELLATION_ALREADY_REQUESTED = "CANCELLATION_ALREADY_REQUESTED";
 	public static final String CANCELLATION_ALREADY_ANSWERED = "CANCELLATION_ALREADY_ANSWERED";
+	public static final String ORDER_CANCELLATION_AWAITING_ANSWER = "ORDER_CANCELLATION_AWAITING_ANSWER";
 	public static final String ORDER_CANCELLATION_CLOSED = "ORDER_CANCELLATION_CLOSED";
 	public static final String ORDER_CANCELLATION_UNDECIDED = "ORDER_CANCELLATION_UNDECIDED";
 	public static final String INVALID_STOCK_REFERENCE = "INVALID_STOCK_REFERENCE";
@@ -120,6 +123,15 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
 	@ExceptionHandler(OrderCancellationNotFoundException.class)
 	ProblemDetail orderCancellationNotFound(OrderCancellationNotFoundException e) {
 		return ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, e.getMessage());
+	}
+
+	/** The Order service's own request for this order waits for the kitchen's answer. Nothing was stored. */
+	@ExceptionHandler(OrderCancellationAwaitingAnswerException.class)
+	ProblemDetail orderCancellationAwaitingAnswer(OrderCancellationAwaitingAnswerException e) {
+		ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, e.getMessage());
+		problem.setProperty(CODE, ORDER_CANCELLATION_AWAITING_ANSWER);
+		problem.setProperty(RETRYABLE, false);
+		return problem;
 	}
 
 	/** The kitchen has already answered this request. Nothing was changed. */
