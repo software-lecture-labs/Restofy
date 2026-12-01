@@ -173,7 +173,9 @@ class OrderHttpDeliveryIntegrationTests {
 		UUID readyDelivery = deliveryId(ticket, READY_EVENT);
 		Map<String, Object> before = business(ticket);
 
-		assertEquals(2, delivery.deliverDue(sink(), 20));
+		// READY is not due until its PREPARING has been delivered, so it goes in the next round.
+		assertEquals(1, delivery.deliverDue(sink(), 20));
+		assertEquals(1, delivery.deliverDue(sink(), 20));
 
 		List<Received> sent = order.received();
 		assertEquals(2, sent.size(), "the Notification delivery of READY is not the Order sink's business");
@@ -292,29 +294,28 @@ class OrderHttpDeliveryIntegrationTests {
 	}
 
 	/**
-	 * What the Order service answers when READY arrives first. Kitchen does not yet hold READY back itself (the delivery
-	 * simply waits for its next attempt and uses up one), so this shows only that the refusal loses and delivers nothing.
+	 * The Order service refuses READY before PREPARING, so Kitchen holds READY back until its PREPARING is delivered: it
+	 * is never sent first and the wait uses up no attempt. (How a refusal would be classified is in the sink's tests.)
 	 */
 	@Test
-	void aReadyRefusedBecausePreparingIsMissingIsNotDeliveredAndIsSentAgainUnchanged() {
+	void aReadyWaitsForItsPreparingWithoutUsingAnAttemptAndIsThenSentOnce() {
 		Ticket ticket = accepted();
 		start(ticket);
 		ready(ticket);
 		UUID preparingDelivery = deliveryId(ticket, PREPARING_EVENT);
 		UUID readyDelivery = deliveryId(ticket, READY_EVENT);
-		order.answerAlways(Answer.of(409, OrderStubServer.error("INVALID_STATUS_TRANSITION")));
 
-		assertEquals(Optional.of(DeliveryStatus.PENDING), delivery.attempt(readyDelivery, sink()));
-		assertRow(readyDelivery, "PENDING", 1, "HTTP_409_INVALID_STATUS_TRANSITION");
+		assertEquals(Optional.empty(), delivery.attempt(readyDelivery, sink()));
+		assertRow(readyDelivery, "PENDING", 0, null);
+		assertEquals(0, order.received().size());
 
-		order.answerWith(OrderStubServer::acknowledge);
 		delivery.attempt(preparingDelivery, sink());
-		makeDue(readyDelivery);
 		delivery.attempt(readyDelivery, sink());
 
 		assertRow(preparingDelivery, "DELIVERED", 1, null);
-		assertRow(readyDelivery, "DELIVERED", 2, null);
-		assertEquals(order.received().get(0).body(), order.received().get(2).body());
+		assertRow(readyDelivery, "DELIVERED", 1, null);
+		assertEquals(List.of("PREPARING", "READY"),
+				order.received().stream().map(r -> r.json().get("kitchenStatus").stringValue()).toList());
 	}
 
 	/**
