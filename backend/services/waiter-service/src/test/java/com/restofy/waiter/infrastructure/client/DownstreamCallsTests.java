@@ -121,4 +121,42 @@ class DownstreamCallsTests {
         assertEquals("order", error.dependency());
         assertTrue(!error.getMessage().contains("10.0.0.5") && !error.getMessage().contains("secret"));
     }
+
+    private static DependencyException tooManyRequests(String retryAfter) {
+        HttpHeaders headers = new HttpHeaders();
+        if (retryAfter != null) headers.set(HttpHeaders.RETRY_AFTER, retryAfter);
+        return assertThrows(DependencyException.class, () -> DownstreamCalls.execute("order", () -> {
+            throw HttpClientErrorException.create(HttpStatus.TOO_MANY_REQUESTS, "Too Many Requests", headers,
+                    new byte[0], null);
+        }));
+    }
+
+    @Test
+    void aDownstream429IsItsOwnFailureWithTheServicesRetryAfter() {
+        DependencyException limited = tooManyRequests("23");
+        assertEquals(DependencyFailure.RATE_LIMITED, limited.failure());
+        assertEquals(23, limited.retryAfterSeconds());
+        assertTrue(limited.getMessage().contains("limiting"));
+    }
+
+    @ParameterizedTest
+    @CsvSource(nullValues = "NONE", value = {
+            "NONE, 5",
+            "'Wed, 21 Oct 2026 07:28:00 GMT', 5",
+            "-3, 5",
+            "abc, 5",
+            "0, 1",
+            "999999, 3600",
+            "' 42 ', 42"})
+    void retryAfterIsReadAsBoundedSecondsWithADefault(String header, long expected) {
+        assertEquals(expected, tooManyRequests(header).retryAfterSeconds());
+    }
+
+    @Test
+    void onlyA429CarriesARetryAfter() {
+        assertEquals(0, assertThrows(DependencyException.class, () -> DownstreamCalls.execute("qr", () -> {
+            throw HttpServerErrorException.create(HttpStatus.SERVICE_UNAVAILABLE, "Unavailable", new HttpHeaders(),
+                    new byte[0], null);
+        })).retryAfterSeconds());
+    }
 }

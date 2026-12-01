@@ -1,6 +1,8 @@
 package com.restofy.menu.api;
 
 import com.restofy.menu.application.security.CurrentActorProvider;
+import com.restofy.menu.support.StaffRequests;
+import com.restofy.menu.support.TestStaffTokens;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -11,7 +13,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static com.restofy.menu.support.StaffRequests.csrf;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
@@ -25,6 +27,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  */
 @SpringBootTest
 @AutoConfigureMockMvc
+// Its own Spring context (a property value no other class uses): the assertions below hold only while this class is the first
+// to send MockMvc requests through the staff chain, and any other class sharing the default context that ran before it (the
+// class order differs between machines) changed the answer from 401 to 403. A private context makes the result independent of that.
+@org.springframework.test.context.TestPropertySource(properties = "restofy.test.context-owner=fail-closed-production-wiring")
 class FailClosedProductionWiringTests {
 
     @Autowired MockMvc mvc;
@@ -107,6 +113,20 @@ class FailClosedProductionWiringTests {
         mvc.perform(get("/api/v1/menu/products?size=0&sort=password").with(user("staff"))).andExpect(status().isUnauthorized());
         mvc.perform(patch("/api/v1/menu/products/" + id + "/availability").with(user("staff")).with(csrf())
                 .contentType(MediaType.APPLICATION_JSON).content("{\"status\":\"SOLD\"}")).andExpect(status().isUnauthorized());
+    }
+
+    /**
+     * No verification key is configured in this context (no Auth public key was provisioned), so even a token that
+     * is perfectly formed and signed is refused: nothing is guessed, bundled or trusted by default.
+     */
+    @Test
+    void aPerfectStaffTokenIsRefusedWhileNoVerificationKeyIsConfigured() throws Exception {
+        String token = TestStaffTokens.admin(UUID.randomUUID()).build();
+        mvc.perform(get("/api/v1/menu/categories").with(StaffRequests.accessCookie(token))).andExpect(status().isUnauthorized());
+        mvc.perform(post("/api/v1/menu/categories").with(StaffRequests.accessCookie(token)).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"x\"}")).andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/v1/menu/products").with(StaffRequests.accessCookie(token))).andExpect(status().isUnauthorized());
+        assertTrue(provider.current().isEmpty());
     }
 
     @Test

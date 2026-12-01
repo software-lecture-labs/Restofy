@@ -8,6 +8,8 @@ import com.restofy.order.domain.exception.ErrorCode;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.env.Environment;
@@ -19,6 +21,7 @@ import org.springframework.security.config.annotation.web.configurers.AbstractHt
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.AnonymousAuthenticationFilter;
+import org.springframework.security.web.access.intercept.AuthorizationFilter;
 import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
 import org.springframework.security.web.util.matcher.OrRequestMatcher;
 import org.springframework.security.web.util.matcher.RequestMatcher;
@@ -38,6 +41,7 @@ import java.io.IOException;
  * headers and their own filter.
  */
 @Configuration(proxyBeanMethods = false)
+@EnableConfigurationProperties(OrderRateLimitProperties.class)
 public class SecurityConfiguration {
     private static final String ORDERS = "/api/v1/orders";
     private static final String ORDER = ORDERS + "/*";
@@ -55,13 +59,16 @@ public class SecurityConfiguration {
             PATHS.matcher(HttpMethod.GET, CANCELLATIONS), PATHS.matcher(HttpMethod.POST, CANCELLATIONS),
             PATHS.matcher(HttpMethod.HEAD, ORDERS), PATHS.matcher(HttpMethod.HEAD, ORDER),
             PATHS.matcher(HttpMethod.HEAD, HISTORY), PATHS.matcher(HttpMethod.HEAD, CANCELLATIONS));
-    private static final RequestMatcher STAFF_ROUTES = new OrRequestMatcher(STAFF_ONLY, STAFF_OR_GUEST);
+    private static final RequestMatcher STAFF_ROUTES = new OrRequestMatcher(STAFF_ONLY, STAFF_OR_GUEST,
+            WaiterAuthenticationFilter::isReadRoute);
 
     @Bean
     SecurityFilterChain apiSecurity(HttpSecurity http, QrSessionPort qrSessions, AuthContextPort authContext,
                                     ServiceIdentityPort serviceIdentity, ApiErrorWriter errors,
+                                    ObjectProvider<KitchenServiceIdentityVerifier> kitchenIdentity,
+                                    WaiterSignatureVerifier waiterSignatures,
                                     @Value("${CORS_ALLOWED_ORIGINS:}") String guestOrigins, Environment environment,
-                                    Clock clock) {
+                                    Clock clock, OrderRateLimitProperties rateLimits, OrderRateLimitStore rateLimitStore) {
         boolean authEnabled = environment.matchesProfiles("order-auth");
         if (authEnabled && environment.matchesProfiles("dev", "test", "local")) {
             throw new IllegalStateException("order-auth cannot use development or test profiles");
@@ -85,6 +92,9 @@ public class SecurityConfiguration {
                         .requestMatchers("/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll()
                         .requestMatchers("/api/v1/carts/**").hasAuthority(GuestAuthentication.ROLE)
                         .requestMatchers(HttpMethod.POST, ORDERS).hasAuthority(GuestAuthentication.ROLE)
+                        // The query service checks the role and restaurant of the authenticated staff principal.
+                        .requestMatchers(WaiterAuthenticationFilter::isReadRoute)
+                        .hasAnyAuthority(StaffAuthentication.ROLE, WaiterAuthenticationFilter.READ_AUTHORITY)
                         // Reading one order: its own guest or staff; who exactly may see which order is decided
                         // (with tenant and ownership checks) in OrderQueryService, not only here.
                         // GET and HEAD of orders, their history and cancellations, and cancelling an order (POST): its own
@@ -107,6 +117,8 @@ public class SecurityConfiguration {
                         .hasAuthority(ServiceAuthentication.authority(ServiceName.KITCHEN))
                         .requestMatchers(HttpMethod.POST, "/api/v1/internal/order-events/payment")
                         .hasAuthority(ServiceAuthentication.authority(ServiceName.PAYMENT))
+                        .requestMatchers(WaiterAuthenticationFilter::isServeRoute)
+                        .hasAuthority(WaiterAuthenticationFilter.SERVE_AUTHORITY)
                         // Table-session closure (ADR-QR-001): only the QR Service, which owns tables and their sessions.
                         .requestMatchers(HttpMethod.POST, "/api/v1/internal/table-sessions/*/closure-preparations")
                         .hasAuthority(ServiceAuthentication.authority(ServiceName.QR))
@@ -121,8 +133,11 @@ public class SecurityConfiguration {
                 .addFilterBefore(new GuestSessionAuthenticationFilter(qrSessions, errors, guestOrigins),
                         AnonymousAuthenticationFilter.class)
                 .addFilterBefore(new AuthorizationHeaderFilter(errors), GuestSessionAuthenticationFilter.class)
-                .addFilterBefore(new ServiceAuthenticationFilter(serviceIdentity, errors),
+                .addFilterAfter(new WaiterAuthenticationFilter(waiterSignatures, authContext, errors),
+                        AuthorizationHeaderFilter.class)
+                .addFilterBefore(new ServiceAuthenticationFilter(serviceIdentity, errors, kitchenIdentity.getIfAvailable()),
                         AnonymousAuthenticationFilter.class)
+                .addFilterAfter(new OrderRateLimitFilter(rateLimits, rateLimitStore, errors), AuthorizationFilter.class)
                 .exceptionHandling(handling -> handling
                         .authenticationEntryPoint((request, response, ex) ->
                                 requireAuthentication(request, response, errors, authEnabled))
@@ -150,9 +165,22 @@ public class SecurityConfiguration {
         read.setAllowedHeaders(List.of(HttpHeaders.AUTHORIZATION, HttpHeaders.CONTENT_TYPE,
                 StaffCsrfProtection.CSRF_HEADER, "Idempotency-Key"));
         read.setAllowedMethods(List.of("GET"));
-        for (String path : List.of(ORDERS, ORDER, HISTORY, ADMIN_REPORT)) {
+        // Match the two exact POST paths before the wildcard order detail path.
+        var queries = new CorsConfiguration(read);
+        queries.setAllowedMethods(List.of("POST"));
+        source.registerCorsConfiguration(WaiterAuthenticationFilter.SEARCH_PATH, queries);
+        source.registerCorsConfiguration(WaiterAuthenticationFilter.SUMMARIES_PATH, queries);
+        for (String path : List.of(ORDER, HISTORY, ADMIN_REPORT)) {
             source.registerCorsConfiguration(path, read);
         }
+        // The orders collection lists orders for staff (GET) and is where a guest checks out (POST). Without POST here
+        // the CORS filter rejects every browser checkout before the guest filter can verify its Origin and CSRF proof.
+        // Only the method is added. X-Guest-CSRF is deliberately not allowed in a preflight: guest requests are not
+        // CORS-enabled elsewhere (carts have no CORS configuration, cancellations do not allow that header), so a
+        // cross-origin guest flow is not supported. A same-origin proxy sends no preflight and needs only the method.
+        var orders = new CorsConfiguration(read);
+        orders.setAllowedMethods(List.of("GET", "POST"));
+        source.registerCorsConfiguration(ORDERS, orders);
         var patch = new CorsConfiguration(read);
         patch.setAllowedMethods(List.of("PATCH"));
         source.registerCorsConfiguration(FULFILLMENT, patch);

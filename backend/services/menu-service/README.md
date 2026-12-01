@@ -1,18 +1,23 @@
 # Menu Service — MENU-01 … MENU-04
 
 Menu Service, restoranın kategori, ürün, içerik, seçenek ve satışa uygunluk bilgisinin **tek sahibidir** ve müşteri menüsünü salt
-okunur sunar. Java 25, Spring Boot 4, PostgreSQL 17 (Flyway V61–V67), kendi veritabanı `DB_MENU_NAME`.
+okunur sunar. Java 25, Spring Boot 4, PostgreSQL 17 (Flyway V61–V69), kendi veritabanı `DB_MENU_NAME`.
 
 ## Durum özeti (gerçek durum)
 
 | Alan | Durum |
 |---|---|
-| Kategori, ürün, içerik metni, görsel referansı, seçenekler, kalori/gramaj/hazırlık süresi, availability (ADMIN uçları) | Uygulandı ve testli. **Üretimde 401**: Auth entegrasyonu (D-09) gelene kadar ADMIN uçları fail-closed |
+| Kategori, ürün, içerik metni, görsel referansı, seçenekler, kalori/gramaj/hazırlık süresi, availability (ADMIN uçları) | Uygulandı ve testli. Kimlik: Auth `staff-v1` cookie'si **yerel** doğrulanır. **MENU-INT-01 tamamlanmadı (KISMİ)**: gereksinim bazlı durum [ADR-MENU-005](../../../docs/decisions/ADR-MENU-005-auth-personel-kimligi.md)'te. **Auth açık anahtarı (`MENU_AUTH_STAFF_PUBLIC_KEY`) yapılandırılana kadar 401**; anahtar eklemek onaylı ENV değişikliğidir |
 | Müşteri menüsü (kategori ağacı, ürün listesi, filtre, arama, ürün detayı) | Uygulandı ve testli. **Üretimde 404**: QR/Admin restoran doğrulaması yok, çözümleyici fail-closed |
-| Kitchen availability komutları (kalıcı idempotency, V67) | **Sözleşme ve işleyici hazır, HTTP ucu ve gerçek Kitchen bağlantısı yok** |
+| Kitchen availability komutları ve kapalı ürün listesi (kalıcı idempotency V67, tek kullanımlık kimlik V69) | **Uygulandı ve testli**: iki iç HTTP ucu ve Kitchen servis kimliği doğrulaması ([sözleşme](../../../docs/menu-service/kitchen-http-contract.md), [ADR-MENU-010](../../../docs/decisions/ADR-MENU-010-kitchen-http-uclari-ve-servis-kimligi.md)). Kitchen anahtarı (`MENU_KITCHEN_CALLER_PUBLIC_KEYS`) tanımlanana kadar 401. Gerçek Kitchen ile uçtan uca test **yapılmadı** |
 | Rating özeti | **Yalnız port ve varsayılan**. Rating Service yok, üretimde puan her zaman `UNAVAILABLE` |
 
-"Uygulandı" burada Menu'nun kendi kodunu kapsar. QR, Admin, Auth, Kitchen veya Rating ile **gerçek bir bağlantı kurulmamıştır**.
+"Uygulandı" burada Menu'nun kendi kodunu kapsar. QR, Admin veya Rating ile **gerçek bir bağlantı kurulmamıştır**; Kitchen uçları hazırdır ama gerçek Kitchen ile denenmemiştir. Auth ile
+bağlantı **izole bir ortamda gerçek Auth koduyla doğrulanmıştır** (24 Kasım 2026, ayrıntı ve sınırları
+[ADR-MENU-005](../../../docs/decisions/ADR-MENU-005-auth-personel-kimligi.md)'te): `origin/dev`'deki Auth ve QR kodu geçici bir
+veritabanıyla çalıştırıldı, gerçek girişten alınan cookie ile Menu yönetim uçları denendi. **Ekibin paylaşılan Docker ortamında
+doğrulanmadı** (orada Menu'ya anahtar aktarılmamış; çalışan Auth imajı eski ve MFA zorunlu). Birim ve entegrasyon testleri ise JVM
+içinde üretilmiş bir anahtar çiftiyle Auth'un token biçimini taklit eder.
 
 ## Katmanlar
 
@@ -53,20 +58,44 @@ Güncellemeler `version` ile optimistic locking kullanır (eski sürüm 409). PA
 
 ## Güvenlik sınırı
 
-Menu'da dört **fail-closed port** vardır. Üretim varsayılanlarının hiçbiri bir şeyi doğrulamaz; gerçek uygulamalar ilgili servis
-hazır olunca ayrı görevlerde eklenir. `X-Restaurant-Id`, `X-Role`, `X-User-Id` gibi istemci başlıkları hiçbir yerde yetki kaynağı
-değildir.
+Menu'da dört **port** vardır. Üçünün üretim varsayılanı hiçbir şeyi doğrulamaz (fail-closed); yönetim aktörü ise Auth'un imzaladığı
+token'dan gelir (aşağıda). `X-Restaurant-Id`, `X-Role`, `X-User-Id` gibi istemci başlıkları, `Authorization` başlığı, sorgu ve gövde
+alanları hiçbir yerde yetki kaynağı değildir.
 
 | Port | Üretim varsayılanı | Gerçek kaynak |
 |---|---|---|
-| `CurrentActorProvider` (yönetim aktörü) | Aktör yok → 401 | Auth personel JWT'si (D-09) |
+| `CurrentActorProvider` (yönetim aktörü) | Auth'un imzaladığı doğrulanmış token yoksa 401; anahtar yapılandırılmamışsa **her zaman** 401 | Auth `staff-v1` `restofy_access` cookie'si, yerel RS256 doğrulama ([ADR-MENU-005](../../../docs/decisions/ADR-MENU-005-auth-personel-kimligi.md)) |
 | `PublicRestaurantScopeResolver` (müşteri restoranı) | Doğrulanan restoran yok → 404 | QR / Admin doğrulaması |
-| `TrustedKitchenCallerProvider` (Kitchen komutu) | Çağıran yok → komut işlenmez | Servisten servise kimlik (D-09) |
+| `TrustedKitchenCallerProvider` (Kitchen komutu ve kapalı ürün listesi) | `RequestKitchenCallerProvider`: yalnız imzası doğrulanmış Kitchen isteğindeki çağıran; yoksa 401 | Kitchen'ın kendi RSA anahtarıyla imzaladığı istek-bağlı servis JWT'si ([ADR-MENU-010](../../../docs/decisions/ADR-MENU-010-kitchen-http-uclari-ve-servis-kimligi.md)); D-09'un resmi onayı hocada |
 | `RatingSummaryPort` (puan özeti) | `UNAVAILABLE`, ağ çağrısı yok | Rating Service |
 
-Test çözümleyicileri ve test çağıranları yalnız `src/test` içindedir ve paketlenmez. `SecurityFilterChain` iki parçadır: yalnız
-`GET /api/v1/menu/public/**` açıktır; diğer her yol Spring Boot'un önceki varsayılanıyla aynıdır (kimlik zorunlu, CSRF açık, yalnız
-`health` açık). Hata yanıtları sabit metin taşır; beklenmeyen hata 500 ve bir `incidentId` döner, sunucu logu yalnız istisna sınıfı,
+Test çözümleyicileri, test çağıranları, test token üreticisi ve test anahtarları yalnız `src/test` içindedir ve paketlenmez.
+`SecurityFilterChain` dört parçadır, ilk eşleşen uygulanır (hiçbirinde form/Basic giriş ve yerel kullanıcı yoktur):
+
+| Zincir | Kapsam | Davranış |
+|---|---|---|
+| Kitchen (iç, `@Order(-1)`) | `/api/v1/internal/menu/kitchen/**` | Yalnız imzalı Kitchen servis JWT'si (`Authorization: Service …`); çerez, `Origin` ve `Content-Encoding` reddedilir; durumsuz, CSRF yok (tarayıcı kimliği yok). Gateway bu öneki yönlendirmez |
+| Müşteri | `/api/v1/menu/public/**` | Yalnız `GET` açık, diğer metotlar reddedilir; hiçbir kimlik veya personel yetkisi tanımaz |
+| Personel | Diğer tüm `/api/v1/menu/**` | Yalnız geçerli `restofy_access` cookie'si kimlik doğrular; mutasyonlar CSRF + `Origin` kanıtı ister; rol ve restoran endpoint'te doğrulanmış aktörden yeniden denetlenir (yalnız ADMIN) |
+| Varsayılan | Diğer her yol | Yalnız `health` açık, gerisi 401 |
+
+**Personel kimliği (Auth `staff-v1`).** Token, Auth'un açık anahtarıyla yerel doğrulanır: yalnız RS256, issuer, tek `restofy-staff-api`
+audience, `token_type=access`, `auth_state=AUTHENTICATED`, `auth_policy=q5-idle-v1`, `iat/nbf/exp/jti/sid`, en çok 300 sn ömür,
+UUID biçimli `sub/sid/jti/restaurant_id` ve bilinen rol. Restoran ve kullanıcı yalnız imzalı claim'lerden gelir. Mutasyonda `Origin`
+(tam bir adet, izin listesinde) + JSON içerik türü + `restofy_csrf` cookie'sinin `X-CSRF-TOKEN` başlığıyla eşitliği aranır; CSRF
+kanıtının HMAC'i Auth'ta kaldığından Menu biçim ve süreyi denetler, imzayı değil. Ayrıntı, sınırlar ve engellenmiş maddeler:
+[ADR-MENU-005](../../../docs/decisions/ADR-MENU-005-auth-personel-kimligi.md).
+
+| Ayar (ENV) | Anlam |
+|---|---|
+| `MENU_AUTH_STAFF_PUBLIC_KEY` | Auth'un `AUTH_JWT_PRIVATE_KEY`'ine karşılık gelen Base64 X.509 RSA **açık** anahtar (≥ 2048 bit). Boş = personel kimliği kapalı, her yönetim isteği 401. `.env.example` ve Compose'un `menu-service` bloğunda (Auth PR #46) |
+| `JWT_ISSUER` | Auth'un issuer'ıyla aynı olmalı (varsayılan `restofy-auth`) |
+| `CORS_ALLOWED_ORIGINS` | Mutasyon `Origin` izin listesi; boş = hiçbir tarayıcı mutasyonu geçmez. Joker/yol/sorgu içeren değer uygulamayı başlatmaz |
+
+**Bilinen sınırlar:** (1) Doğrulama yereldir; logout, pasifleştirme veya rol değişikliği Menu'ye en geç token süresi (300 sn) dolunca
+yansır, anlık iptal yoktur (Auth introspection sunmaz, Q5 iptali yalnız QR'a gider). (2) Menu CORS açmaz; farklı origin'li
+tarayıcı arayüzü için ön-uçuş (preflight) ayrı onaylı bir iştir. (3) Kitchen → Menu servis kimliği bu dalda uygulandı (ADR-MENU-010); her servis kendi anahtarıyla imzalar, merkezi bir servis kimliği yoktur. D-09'un resmi onayı hocadadır.
+Hata yanıtları sabit metin taşır; beklenmeyen hata 500 ve bir `incidentId` döner, sunucu logu yalnız istisna sınıfı,
 rota şablonu ve uygulama kare bilgisi içerir (mesaj veya gerçek yol yok).
 
 ## Görünürlük ve sipariş uygunluğu
@@ -84,10 +113,10 @@ doğrulamak zorundadır. Müşteri okumaları tek salt okunur `REPEATABLE READ` 
 ## Kitchen availability komutları
 
 **Sözleşme sahibi ve availability verisinin tek otoritesi Menu Service'tir; Kitchen tüketicidir.**
-`KitchenAvailabilityCommandService` mevcut Menu işleyicisidir. Kitchen PR #16'da istemci portu ve uygulama akışı vardır,
-ancak iki tarafın gerçek üretim bağlantısı yoktur. Aşağıdaki v1 veri sözleşmesi mevcut Menu modellerini belgeler;
-Kitchen tarafında uyarlanması beklenen sağlayıcı sözleşmesidir, iki ekibin tamamlanmış entegrasyon onayı değildir.
-**Yeni internal HTTP endpoint veya HTTP adaptörü uygulanmamıştır.** JSON örnekleri bir HTTP method/path ilan etmez.
+`KitchenAvailabilityCommandService` Menu işleyicisidir. HTTP ucu `POST /api/v1/internal/menu/kitchen/availability-commands`,
+kapalı ürün listesi `GET /api/v1/internal/menu/kitchen/closed-products`'tır; tel biçimi, hata kodları ve servis kimliği
+[`kitchen-http-contract.md`](../../../docs/menu-service/kitchen-http-contract.md)'dedir. Kitchen'ın HTTP adaptörü ve imzalayıcısı
+Kitchen PR #85'tedir; iki servis birlikte uçtan uca **denenmedi**. Aşağıdaki v1 veri sözleşmesi Menu modellerini belgeler.
 
 ### Canonical request v1
 
@@ -111,9 +140,10 @@ Kitchen tarafında uyarlanması beklenen sağlayıcı sözleşmesidir, iki ekibi
 | `reasonText` | İsteğe bağlı, normalize edilince en çok 500 karakter; mevcut güvenli metin doğrulaması uygulanır |
 | `expectedVersion` | İsteğe bağlı (`null` olabilir), verilirse negatif olmayan **availability** sürümü; ürün sürümü değildir |
 
-Restoran ve `onBehalfOfUserId`, `TrustedKitchenCallerProvider` tarafından doğrulanmış servis bağlamından gelir; request
-alanları değildir. İstemcinin restoran/kullanıcı/rol bildirmesi yetki sağlamaz. Kitchen bu bağlamı gerçek D-09 servis kimliği
-ile aktaracak adaptörü henüz geliştirmemiştir; Menu'nun üretim varsayılanı çağıran döndürmez ve işlem reddedilir.
+Restoran ve `onBehalfOfUserId`, doğrulanmış Kitchen servis JWT'sindeki `restaurant_id` ve `on_behalf_of` claim'lerinden gelir;
+request alanları değildir. İstemcinin restoran/kullanıcı/rol bildirmesi yetki sağlamaz. Her imzalı komut isteği **bir kez**
+kullanılabilir (JWT `jti` kalıcı olarak kaydedilir, V69): reddedilen bir komut aynı imzalı istekle sonradan uygulanamaz. Kitchen'ın
+olağan yeniden denemesi yeni imzalı istektir ve aynı `commandId` ile ilk makbuzu alır.
 Eksik kapatma nedeni adaptörde uydurulmaz. Availability komutu fiyatı, aktifliği veya yayın durumunu değiştirmez.
 
 ### Canonical response v1 — işlem makbuzu
@@ -145,8 +175,7 @@ kilidi elde etme sırasına göre serileştirir; **sürümsüz gecikmiş eski ko
 
 ### Hata ve tüketici eşlemesi
 
-Bu tablo işleyicinin mevcut sonuç/exception davranışını gösterir. Parantezdeki HTTP kodları yalnız mevcut genel
-`ApiExceptionHandler` eşlemesidir; henüz bulunmayan internal HTTP transport'un uygulanmış sözleşmesi değildir.
+Bu tablo komut ucunun uygulanmış HTTP sözleşmesidir (`code` alanı; ayrıntı `kitchen-http-contract.md` §3).
 
 | Senaryo | Mevcut Menu sonucu | Kitchen uyarlaması / önerilen anlam |
 |---|---|---|
@@ -156,20 +185,18 @@ Bu tablo işleyicinin mevcut sonuç/exception davranışını gösterir. Parante
 | Aynı kimlik, farklı içerik | `CommandIdConflictException` (409) | `COMMAND_CONFLICT` |
 | Beklenen sürüm farklı | `ProductAvailabilityVersionConflictException` (409) | `VERSION_CONFLICT` |
 | Ürün yok veya başka restoranda | `ProductNotFoundException` (404) | Aynı `PRODUCT_NOT_FOUND`; tenant bilgisi sızdırılmaz |
-| Availability kaydı yok | `ProductAvailabilityMissingException` (409) | Ayrı `AVAILABILITY_MISSING` önerisi; sürüm çakışması değildir |
-| Geçersiz komut / eksik kapatma nedeni | `InvalidProductException` (400) | `INVALID_COMMAND` |
-| Doğrulanmış çağıran yok | `UnauthenticatedException` (401), işlem yapılmaz | Kimlik hatası; Kitchen eşlemesi ortaklaştırılacak |
-| Servise erişilemiyor / timeout | Mevcut ağ adaptörü yok | Gelecek adaptörde `UNAVAILABLE`; sonuç belirsiz olabilir, başarı sayılmaz |
+| Availability kaydı yok | `ProductAvailabilityMissingException` (409) | `AVAILABILITY_MISSING`; sürüm çakışması değildir |
+| Geçersiz komut / eksik kapatma nedeni / aralık dışı veya tam sayı olmayan `expectedVersion` | `InvalidProductException` veya geçersiz değer (400) | `INVALID_COMMAND` |
+| JSON olmayan gövde | 400 | `MALFORMED_REQUEST` (kesin ret değil) |
+| Doğrulanmış çağıran yok, kimlik reddi veya **aynı imzalı isteğin ikinci kullanımı** | 401/403, işlem yapılmaz | `CALLER_REFUSED` |
+| Tek kullanımlık kimlik kaydı yazılamadı | 503, işlem yapılmaz | `CALLER_CHECK_UNAVAILABLE` (sonuç belirsiz değil, uygulanmadı; yeni imzayla tekrar) |
+| Servise erişilemiyor / timeout / 5xx | Kitchen adaptöründe `UNAVAILABLE` | Sonuç belirsiz; aynı `commandId` ile yeni imzalı istekle tekrar |
 
-### Kitchen tarafında bekleyen uyarlamalar
+### Açık konular
 
-PR #16'nın `MenuAvailabilityPort`'u bir istemci portudur; Menu domain sınıflarının paylaşılması gerekmez.
-`MenuAvailabilityCommand`'da `expectedVersion` yoktur; isteğe bağlı alan eklenmesi tüketici uyarlamasıdır. Kitchen'ın
-kapatmayı nedensiz kabul etmesi, ayrıntılı `ProductAvailabilityState` beklemesi ve `NO_CHANGE`/replay ayrımını taşımaması
-bu sözleşmeyle henüz uyumlu değildir. Kitchen `PRODUCT_INACTIVE` reddi öngörürken mevcut Menu komut işleyicisinde pasif
-veya yayınsız ürün için ayrı ret yoktur; availability ile yayın/aktiflik bağımsızdır. Ek yasak kendiliğinden uygulanmaz.
-Gerçek servis kimliği, sıralama/tazelik, canlı durum okuması ve hata eşlemeleri Kitchen/Auth ile ortaklaştırılacaktır.
-Yeni HTTP adaptörü bu dokümantasyon görevinin dışındadır. Kapalı ürün yalnız açık bir `AVAILABLE` komutuyla açılır.
+Kitchen `expectedVersion` göndermez (K-2 açık); kapatma nedeni Menu'de zorunludur, Kitchen'da açık karardır (K-1).
+Availability ile yayın/aktiflik bağımsızdır; `PRODUCT_INACTIVE` gibi ek bir ret kendiliğinden uygulanmaz. Kapalı ürün yalnız
+açık bir `AVAILABLE` komutuyla açılır.
 
 Ayrıntılı karşılaştırma, alternatifler ve açık kararlar:
 [ADR-MENU-002](../../../docs/decisions/ADR-MENU-002-kitchen-availability-komutlari.md).
@@ -177,19 +204,39 @@ Ayrıntılı karşılaştırma, alternatifler ve açık kararlar:
 ## Veri
 
 `V61` kategoriler, `V62` ürünler, `V63` availability ve geçmiş, `V64` içerik metni, `V65` seçenekler, `V66` kalori/gramaj/süre
-sınırları, `V67` komut kayıtları. Sıradaki boş sürüm V68 (Menu aralığı V61–V70). `ddl-auto=validate`; uygulanmış migration
+sınırları, `V67` komut kayıtları, `V68` hız sınırı sayaçları (`api_rate_limit_windows`), `V69` kullanılmış Kitchen kimlikleri
+(`kitchen_used_credentials`). Menu aralığı V61–V70. `ddl-auto=validate`; uygulanmış migration
 değiştirilmez.
 
 ## Yapılandırma
 
-Standart veritabanı ENV'lerinin (`POSTGRES_*`, `DB_MENU_NAME`) yanında tek Menu'ya özel anahtar vardır:
+Standart veritabanı ENV'lerinin (`POSTGRES_*`, `DB_MENU_NAME`) ve yukarıdaki personel kimliği ayarlarının yanında Menu'ya özel
+anahtarlar:
 
 | Anahtar | Anlam |
 |---|---|
+| `MENU_KITCHEN_CALLER_PUBLIC_KEYS` | Tek satır JSON `{"<kid>":"<Base64 X.509 RSA açık anahtar, ≥2048 bit>"}`: Kitchen'ın isteklerini imzaladığı anahtarların **açık** yarıları. Boş = kimseye güvenilmez, her Kitchen isteği 401. Aynı `kid` iki kez yazılırsa uygulama başlamaz |
+| `MENU_KITCHEN_CALLER_RESTAURANTS` | Tek satır JSON `{"<kid>":["<restoran uuid>", …]}`: anahtarın adına iş yapabileceği restoranlar. Girdisi olmayan anahtar hiçbir restoranda yetkili değildir (403); joker yoktur |
+| `MENU_TRUSTED_PROXY_CIDRS` | API Gateway'in Menu'nün gördüğü adresi (virgülle adres/CIDR; sıfır önek reddedilir). `X-Forwarded-For` yalnız bağlantı bu adresten gelirse ve sağdan okunur; Menu'ye Gateway'siz gelen bağlantıda soket adresi kullanılır. Compose varsayılanı Gateway'in sabit adresi `10.213.0.10/32`; Compose dışındaki ortamda o ortamın yalnız Gateway adresi yazılmalıdır. Boş = başlık yok sayılır. **Yeni ENV, ekip onayı bekliyor** |
 | `MENU_IMAGE_ALLOWED_ORIGINS` | Ürün görseli URL'sinin işaret edebileceği tam HTTPS origin'leri (virgülle). **Boş = görseller kapalı**: URL kaldırılabilir, ayarlanamaz. Geçersiz giriş uygulamayı başlatmaz ve hata iletisi anahtar adını verir (değeri vermez) |
 
-Menu görseli indirmez, saklamaz, yönlendirmez; yalnız doğrulanmış bir referans tutar. Anahtarı `.env.example` ve `docker-compose.yml`
-içinde bulabilirsiniz (isteğe bağlı, boş varsayılan).
+Menu görseli indirmez, saklamaz, yönlendirmez; yalnız doğrulanmış bir referans tutar. Anahtarları `.env.example` ve `docker-compose.yml`
+içinde bulabilirsiniz.
+
+**Hız sınırı** ([ADR-MENU-011](../../../docs/decisions/ADR-MENU-011-api-hiz-siniri.md)). Bütçeler `restofy.menu.rate-limit.*`
+özellikleridir (ENV değil; gerekirse `RESTOFY_MENU_RATELIMIT_…` ile ezilir). Koda gömülü varsayılan ve kapatma anahtarı yoktur: eksik veya
+aralık dışı değer uygulamayı başlatmaz. Önerilen değerler `application.properties`'tedir ve ekip onayı bekler:
+
+| Kapsam | Anahtar (sayaç konusu) | Öneri |
+|---|---|---|
+| Müşteri, tek istemci | `public-guest`: QR'ın doğruladığı guest kimliğinin tek yönlü özeti | 120 / 60 sn |
+| Müşteri, restoran | `public-restaurant`: doğrulanmış restoran (tüm müşterileri) | 600 / 60 sn |
+| Müşteri, doğrulanmamış | `public-unverified`: istemci adresi | 30 / 60 sn |
+| Yönetim, kullanıcı | `admin-read` / `admin-write`: doğrulanmış kullanıcı (her rol) | 120 / 30 |
+| Yönetim, restoran | `admin-restaurant-read` / `admin-restaurant-write`: **yalnız ADMIN istekleri** | 600 / 150 |
+| Yönetim, doğrulanmamış | `admin-unverified`: istemci adresi | 20 |
+
+Aşımda `429` + `Retry-After`, sayaç sayılamazsa `503` + `Retry-After` (istek geçirilmez).
 
 ## Java 25 ile test
 
@@ -204,9 +251,12 @@ anahtarını (aynı `@Import` kümesi) paylaşmalıdır, aksi hâlde `too many c
 
 ## Bilinen sınırlar ve bekleyen bağımlılıklar
 
-- Gerçek QR/Admin doğrulaması ve Auth servis kimliği yok; Kitchen'da istemci portu/akışı var fakat gerçek Menu adaptörü
-  yok; Menu'nun gerçek Rating bağlantısı da yok (yukarıdaki tablo).
-- **Hız sınırı yok** (müşteri uçları açılmadan önce gerekir); restoran açık/kapalı kontrolü yok (Admin yok).
+- Gerçek QR/Admin doğrulaması bu dalda yok; Kitchen → Menu servis kimliği uygulandı ama gerçek Kitchen adaptörüyle uçtan uca
+  denenmedi; Menu'nun gerçek Rating bağlantısı yok (yukarıdaki tablo). D-09'un resmi onayı hocadadır.
+- Personel kimliği yerel doğrulanır: hesap pasifleştirme/rol değişikliği/logout Menu'ye en çok 300 sn gecikmeyle yansır. Gerçek
+  Auth'la ölçüldü: logout'tan sonra Auth eski cookie'yi hemen reddetti, Menu süre dolana kadar kabul etti. Anlık iptal yoktur
+  ([ADR-MENU-005](../../../docs/decisions/ADR-MENU-005-auth-personel-kimligi.md)).
+- Hız sınırı Menu'nün kendi PostgreSQL'inde sabit pencereyle tutulur ([ADR-MENU-011](../../../docs/decisions/ADR-MENU-011-api-hiz-siniri.md)); değerler ekip onayı bekler. Restoran açık/kapalı kontrolü yok (Admin yok).
 - `expectedVersion` olmayan gecikmiş Kitchen komutu yeni durumu ezebilir; gerçek entegrasyonda sıralama/tazelik gerekir.
 - Rating puan ölçeği (1–5) geçici bir varsayımdır; tazelik bilgisi sözleşmede yoktur.
 - Seçenek fiyat farkı ürünün para birimiyle okunur; ürün para birimi değişirse aynı sayı yeni birimde okunur (belgelenmiş açık karar).
@@ -215,7 +265,10 @@ anahtarını (aynı `@Import` kümesi) paylaşmalıdır, aksi hâlde `too many c
 
 ## Kararlar
 
+[ADR-MENU-005](../../../docs/decisions/ADR-MENU-005-auth-personel-kimligi.md) Auth personel kimliği ·
 [ADR-MENU-001](../../../docs/decisions/ADR-MENU-001-musteri-menusu-guven-modeli.md) müşteri menüsü güven modeli ·
 [ADR-MENU-002](../../../docs/decisions/ADR-MENU-002-kitchen-availability-komutlari.md) Kitchen komutları ·
+[ADR-MENU-010](../../../docs/decisions/ADR-MENU-010-kitchen-http-uclari-ve-servis-kimligi.md) Kitchen HTTP uçları ve servis kimliği ·
 [ADR-MENU-003](../../../docs/decisions/ADR-MENU-003-rating-ozeti-sozlesmesi.md) Rating özeti ·
-[ADR-MENU-004](../../../docs/decisions/ADR-MENU-004-kalicilik-erisimi-ve-arama.md) kalıcılık erişimi ve arama.
+[ADR-MENU-004](../../../docs/decisions/ADR-MENU-004-kalicilik-erisimi-ve-arama.md) kalıcılık erişimi ve arama ·
+[ADR-MENU-011](../../../docs/decisions/ADR-MENU-011-api-hiz-siniri.md) API hız sınırı.

@@ -31,6 +31,16 @@ public class CallLedger {
         this.jdbc = jdbc;
     }
 
+    /**
+     * Serializes the call commands of one guest session until the caller's transaction ends, on every instance:
+     * the rate-limit count and the insert of a new call then happen one request at a time, so two simultaneous
+     * requests cannot both pass the last free slot.
+     */
+    public void lockGuestSession(UUID restaurantId, UUID guestSessionId) {
+        jdbc.query("SELECT pg_advisory_xact_lock(hashtextextended(?, 0))", rs -> { },
+                "waiter:guest-calls:" + restaurantId + ":" + guestSessionId);
+    }
+
     public Optional<IdempotencyRecord> findIdempotency(UUID restaurantId, String actorScope, String operation, String key) {
         List<IdempotencyRecord> found = jdbc.query("""
                         SELECT service_request_id, request_digest, response_status FROM idempotency_records

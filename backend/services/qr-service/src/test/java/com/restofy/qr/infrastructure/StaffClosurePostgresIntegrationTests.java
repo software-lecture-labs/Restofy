@@ -10,9 +10,12 @@ import com.restofy.qr.domain.OrderSessionState.Knowledge;
 import com.restofy.qr.domain.SessionClosure.Staff;
 import com.restofy.qr.domain.SessionTransition.*;
 import com.restofy.qr.domain.StaffClosure.*;
+import com.restofy.qr.domain.entity.SessionTransitionOperation;
+import com.restofy.qr.domain.entity.TableCleanCommand;
 import com.restofy.qr.domain.enums.*;
 import com.restofy.qr.domain.exception.*;
 import com.restofy.qr.infrastructure.security.WaiterLifecycleAccess;
+import com.restofy.qr.infrastructure.persistence.repository.TableCleanCommandRepository;
 import java.util.*;
 import java.util.concurrent.*;
 import org.junit.jupiter.api.BeforeEach;
@@ -21,6 +24,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.AuthenticationCredentialsNotFoundException;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -41,10 +45,12 @@ class StaffClosurePostgresIntegrationTests extends TransitionIntegrationSupport 
     @Autowired StaffClosureService staffClosure;
     @Autowired JsonMapper json;
     @Autowired RequestMappingHandlerAdapter adapter;
+    @Autowired TableCleanCommandRepository cleanCommands;
     @MockitoBean WaiterLifecycleAccess waiterAccess;
 
     @BeforeEach void verifiedWaiterFixture() {
         when(waiterAccess.requireStaff()).thenAnswer(invocation -> new Staff(tenant, staffId));
+        when(waiterAccess.requireServiceRestaurant()).thenAnswer(invocation -> tenant);
     }
 
     private Request request(Fixture fixture) {
@@ -55,6 +61,56 @@ class StaffClosurePostgresIntegrationTests extends TransitionIntegrationSupport 
     private Request changed(Request request, String reason, long version) {
         return new Request(request.commandId(), request.restaurantId(), request.tableId(), request.tableSessionId(),
                 version, request.requestedByUserId(), reason, request.requestedAt());
+    }
+
+    @Test void aNewClosureIntentCannotMergeIntoAnExistingReceipt() {
+        var fixture = create();
+        state(fixture, Knowledge.SETTLED, Set.of());
+        var request = request(fixture);
+        var evidence = source.inspect(tenant, main(fixture));
+        transitions.beginStaff(request, Origin.STAFF, evidence);
+
+        var stored = operations.findById(request.commandId()).orElseThrow();
+        var command = transitions.findCommand(tenant, request.commandId()).orElseThrow();
+        var duplicate = new SessionTransitionOperation(command, stored.getRequestJson());
+
+        assertThatThrownBy(() -> operations.saveAndFlush(duplicate)).isInstanceOf(DataIntegrityViolationException.class);
+        assertThat(operations.findById(request.commandId()).orElseThrow().getRequestDigest()).isEqualTo(stored.getRequestDigest());
+    }
+
+    @Test void aNewCleanReceiptCannotMergeIntoAnExistingReceipt() {
+        var fixture = create();
+        var tableId = fixture.code().tableId();
+        var commandId = UUID.randomUUID();
+        String digest = "a".repeat(64);
+        var rejection = TableCleanException.Code.TABLE_NOT_CLEANING;
+        cleanCommands.saveAndFlush(TableCleanCommand.rejected(commandId, tenant, tableId, digest, staffId, time.get(), rejection));
+        var duplicate = TableCleanCommand.rejected(commandId, tenant, tableId, "b".repeat(64), staffId, time.get(), rejection);
+
+        assertThatThrownBy(() -> cleanCommands.saveAndFlush(duplicate)).isInstanceOf(DataIntegrityViolationException.class);
+        assertThat(cleanCommands.findById(commandId).orElseThrow().getRequestDigest()).isEqualTo(digest);
+    }
+
+    @Test void aForeignCommandIdConflictLeavesTheRequestedSessionOpen() throws Exception {
+        var first = create();
+        state(first, Knowledge.SETTLED, Set.of());
+        var original = request(first);
+        assertThat(staffClosure.close(original, Origin.STAFF).state()).isEqualTo(State.CLOSED);
+
+        tenant = UUID.randomUUID();
+        var second = create();
+        state(second, Knowledge.SETTLED, Set.of());
+        var target = request(second);
+        var conflict = new Request(original.commandId(), target.restaurantId(), target.tableId(), target.tableSessionId(),
+                target.expectedVersion(), target.requestedByUserId(), target.reason(), target.requestedAt());
+
+        api().perform(post(path(conflict, false) + "/close").header("Idempotency-Key", conflict.commandId().toString())
+                .contentType(MediaType.APPLICATION_JSON).content(body(conflict)))
+                .andExpect(status().isConflict());
+        assertThat(sessions.findById(main(second)).orElseThrow().getStatus()).isEqualTo(TableSessionStatus.OPEN);
+        assertThat(transitions.findCommand(tenant, original.commandId())).isEmpty();
+        assertThat(operations.findById(original.commandId()).orElseThrow().getRestaurantId())
+                .isEqualTo(original.restaurantId());
     }
 
     @ParameterizedTest @EnumSource(Origin.class)

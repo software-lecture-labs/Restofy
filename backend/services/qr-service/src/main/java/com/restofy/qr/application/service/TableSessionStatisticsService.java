@@ -9,7 +9,6 @@ import com.restofy.qr.infrastructure.security.TableManagementAccess;
 import java.time.Clock;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
-import java.util.Set;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -59,15 +58,8 @@ public class TableSessionStatisticsService {
         var main = live.orElseThrow();
         boolean usable = table.isActive() && table.getOperationalStatus() == TableOperationalStatus.OCCUPIED
                 && main.isOpenAt(now, protection.protectsMain(state, main, now) || protection.mainCancellationWindow(state, main, now));
-        Set<UUID> protectedIds = new java.util.HashSet<>();
-        if (protection.current(state, restaurantId, main.getId(), now)) {
-            protectedIds.addAll(state.protectedGuests());
-            for (var guest : guests.findByRestaurantIdAndTableSessionIdAndStatus(restaurantId, main.getId(), GuestSessionStatus.ACTIVE)) {
-                if (protection.guestCancellationWindow(state, main, guest, now)) { protectedIds.add(guest.getId()); }
-            }
-        }
         long active = usable ? guests.countUsable(restaurantId, main.getId(), GuestSessionStatus.ACTIVE,
-                now.truncatedTo(ChronoUnit.MICROS), protectedIds) : 0;
+                now.truncatedTo(ChronoUnit.MICROS), protection.protectedGuestIds(state, restaurantId, main.getId(), now)) : 0;
         return new TableSessionStatisticsResponse(restaurantId, tableId, main.getId(), main.getStatus(), active,
                 scans.countByRestaurantIdAndTableSessionId(restaurantId, main.getId()), tableScans, now);
     }

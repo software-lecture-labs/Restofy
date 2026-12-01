@@ -60,13 +60,15 @@ abstract class AbstractCartApiTest {
         qr.reset();
         menu.reset();
         auth.reset();
+        jdbc.update("DELETE FROM order_rate_limits");
         // append-only table: rows cannot be DELETEd, TRUNCATE is the test-only way to clear it
         jdbc.execute("TRUNCATE order_status_history");
         jdbc.execute("TRUNCATE payment_reconciliation_cases, payment_captures");
         jdbc.execute("TRUNCATE order_cancellation_reasons, order_cancellation_items, order_cancellations");
         jdbc.execute("TRUNCATE table_session_closure_drifts, table_session_closures");
         for (String table : new String[]{"inbox_events", "outbox_deliveries", "outbox_events", "idempotency_records",
-                "order_item_options", "order_items", "orders", "order_number_counters", "carts"}) {
+                "order_serve_commands", "order_item_options", "order_items", "orders", "order_number_counters",
+                "carts"}) {
             jdbc.update("DELETE FROM " + table);
         }
     }

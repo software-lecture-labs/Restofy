@@ -21,7 +21,8 @@ public class SessionTransitionOperation {
     @Column(name = "requested_at", nullable = false, updatable = false) private Instant requestedAt;
     @Column(name = "last_attempt_at") private Instant lastAttemptAt;
     @Column(nullable = false) private int attempts;
-    @Version private long version;
+    // An unassigned version marks a new intent even when the caller supplied its primary key.
+    @Version private Long version;
 
     protected SessionTransitionOperation() { }
 
@@ -68,5 +69,5 @@ public class SessionTransitionOperation {
     public Instant getRequestedAt() { return requestedAt; }
     public Instant getLastAttemptAt() { return lastAttemptAt; }
     public int getAttempts() { return attempts; }
-    public long getVersion() { return version; }
+    public long getVersion() { return version == null ? 0L : version; }
 }

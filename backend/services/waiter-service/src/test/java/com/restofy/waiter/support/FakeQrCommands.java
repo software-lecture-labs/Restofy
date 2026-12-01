@@ -40,7 +40,9 @@ public final class FakeQrCommands {
         /** QR applies the command and answers 200 with an unreadable body. */
         GARBAGE_ANSWER,
         /** A close only gets as far as CLOSING: accepted, main session not yet closed. */
-        CLOSING_ONLY
+        CLOSING_ONLY,
+        /** QR's own rate limit refuses the command (429, Retry-After 17) without applying it. */
+        RATE_LIMITED
     }
 
     /** What QR recorded for a close command id. */
@@ -120,6 +122,7 @@ public final class FakeQrCommands {
 
     private synchronized Response close(Request request) {
         Fault fault = closeFaults.poll();
+        if (fault == Fault.RATE_LIMITED) return Response.tooManyRequests("17");
         if (fault == Fault.SERVER_ERROR) return Response.json(503, "{}");
         if (fault == Fault.UNAUTHORIZED) return Response.json(401, "{}");
         if (fault == Fault.HANG_BEFORE_APPLY) return Response.json(504, "{}").delayed(1500);
@@ -206,6 +209,7 @@ public final class FakeQrCommands {
 
     private synchronized Response clean(Request request) {
         Fault fault = cleanFaults.poll();
+        if (fault == Fault.RATE_LIMITED) return Response.tooManyRequests("17");
         if (fault == Fault.SERVER_ERROR) return Response.json(503, "{}");
         if (fault == Fault.UNAUTHORIZED) return Response.json(401, "{}");
         if (fault == Fault.HANG_BEFORE_APPLY) return Response.json(504, "{}").delayed(1500);

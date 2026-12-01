@@ -46,7 +46,11 @@ public final class DownstreamStub implements AutoCloseable {
         }
     }
 
-    public record Response(int status, String contentType, String body, long delayMillis) {
+    public record Response(int status, String contentType, String body, long delayMillis, String retryAfter) {
+
+        public Response(int status, String contentType, String body, long delayMillis) {
+            this(status, contentType, body, delayMillis, null);
+        }
 
         public static Response json(int status, String body) {
             return new Response(status, "application/json", body, 0);
@@ -57,8 +61,14 @@ public final class DownstreamStub implements AutoCloseable {
             return new Response(status, "application/problem+json", body, 0);
         }
 
+        /** A 429 of the downstream's own rate limit, with the given Retry-After value (null sends none). */
+        public static Response tooManyRequests(String retryAfter) {
+            return new Response(429, "application/problem+json",
+                    "{\"status\":429,\"code\":\"RATE_LIMIT_EXCEEDED\"}", 0, retryAfter);
+        }
+
         public Response delayed(long millis) {
-            return new Response(status, contentType, body, millis);
+            return new Response(status, contentType, body, millis, retryAfter);
         }
     }
 
@@ -138,6 +148,7 @@ public final class DownstreamStub implements AutoCloseable {
             }
             byte[] body = response.body().getBytes(StandardCharsets.UTF_8);
             exchange.getResponseHeaders().set("Content-Type", response.contentType());
+            if (response.retryAfter() != null) exchange.getResponseHeaders().set("Retry-After", response.retryAfter());
             exchange.sendResponseHeaders(response.status(), body.length == 0 ? -1 : body.length);
             if (body.length > 0) exchange.getResponseBody().write(body);
         } catch (IOException _) {
