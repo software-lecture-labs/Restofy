@@ -48,7 +48,7 @@ class WaiterSignatureVerifier {
         try {
             restaurants = Arrays.stream(restaurantIds.split(",", -1)).map(String::trim)
                     .map(WaiterSignatureVerifier::canonicalUuid).collect(Collectors.toUnmodifiableSet());
-        } catch (IllegalArgumentException ex) {
+        } catch (IllegalArgumentException _) {
             throw new IllegalStateException("ORDER_WAITER_SERVICE_RESTAURANTS must list authorised restaurant UUIDs");
         }
         parser = Jwts.parser().keyLocator(header -> {
@@ -83,7 +83,7 @@ class WaiterSignatureVerifier {
                 return Optional.empty();
             }
             return Optional.of(new Request(restaurant, method, target, body, staff));
-        } catch (JwtException | IllegalArgumentException ex) {
+        } catch (JwtException | IllegalArgumentException _) {
             return Optional.empty();
         }
     }

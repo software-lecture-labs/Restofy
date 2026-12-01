@@ -9,11 +9,9 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.http.HttpHeaders;
-import org.springframework.http.HttpMethod;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.AuthorityUtils;
 import org.springframework.security.core.context.SecurityContextHolder;
-import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
@@ -24,21 +22,12 @@ final class WaiterAuthenticationFilter extends OncePerRequestFilter {
 
     static final String READ_AUTHORITY = "WAITER_READ_DELEGATED";
     static final String SERVE_AUTHORITY = "WAITER_SERVE_DELEGATED";
-    static final String SERVE_PATH = "/api/v1/internal/orders/{orderId}/serve";
-    static final String STATUS_PATH = "/api/v1/internal/orders/{orderId}/serve-commands/{commandId}";
-    static final String SEARCH_PATH = "/api/v1/orders/search";
-    static final String SUMMARIES_PATH = "/api/v1/orders/session-summaries";
+    static final String SERVE_PATH = WaiterRoute.SERVE.path();
+    static final String SEARCH_PATH = WaiterRoute.SEARCH.path();
+    static final String SUMMARIES_PATH = WaiterRoute.SUMMARIES.path();
     static final String STAFF_HEADER = "X-Restofy-Staff-Delegation";
 
     private static final String SERVICE_PREFIX = "Service ";
-    private static final PathPatternRequestMatcher SERVE =
-            PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.POST, SERVE_PATH);
-    private static final PathPatternRequestMatcher STATUS =
-            PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.GET, STATUS_PATH);
-    private static final PathPatternRequestMatcher SEARCH =
-            PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.POST, SEARCH_PATH);
-    private static final PathPatternRequestMatcher SUMMARIES =
-            PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.POST, SUMMARIES_PATH);
 
     private final WaiterSignatureVerifier signatures;
     private final AuthContextPort auth;
@@ -51,11 +40,11 @@ final class WaiterAuthenticationFilter extends OncePerRequestFilter {
     }
 
     static boolean isServeRoute(HttpServletRequest request) {
-        return SERVE.matches(request) || STATUS.matches(request);
+        return WaiterRoute.SERVE.matches(request) || WaiterRoute.STATUS.matches(request);
     }
 
     static boolean isReadRoute(HttpServletRequest request) {
-        return SEARCH.matches(request) || SUMMARIES.matches(request);
+        return WaiterRoute.SEARCH.matches(request) || WaiterRoute.SUMMARIES.matches(request);
     }
 
     static boolean handles(HttpServletRequest request) {
@@ -74,25 +63,19 @@ final class WaiterAuthenticationFilter extends OncePerRequestFilter {
             throws IOException, ServletException {
         String authorization = singleHeader(request, HttpHeaders.AUTHORIZATION);
         String delegated = singleHeader(request, STAFF_HEADER);
-        if (!ServiceAuthenticationFilter.isServiceScheme(authorization) || delegated == null || delegated.isBlank()
+        String token = serviceToken(authorization);
+        if (token == null || delegated == null || delegated.isBlank()
                 || delegated.length() > WaiterSignatureVerifier.MAX_TOKEN_LENGTH) {
             requireIdentity(response);
             return;
         }
         boolean read = isReadRoute(request);
-        var signed = signatures.verify(authorization.substring(SERVICE_PREFIX.length()).trim(),
-                read ? "order:read" : "order:serve").orElse(null);
+        var signed = signatures.verify(token, read ? "order:read" : "order:serve").orElse(null);
         if (signed == null) {
             requireIdentity(response);
             return;
         }
-
-        String query = request.getQueryString();
-        String target = request.getRequestURI() + (query == null ? "" : "?" + query);
-        if (!request.isSecure() || request.getHeader("Origin") != null || request.getHeader("Cookie") != null
-                || request.getHeader(HttpHeaders.CONTENT_ENCODING) != null
-                || !request.getMethod().equals(signed.method()) || !target.equals(signed.target())
-                || !SignedServiceRequest.digest(delegated.getBytes(StandardCharsets.UTF_8)).equals(signed.staffDigest())) {
+        if (!bindsRequest(request, signed, delegated)) {
             rejectScope(response);
             return;
         }
@@ -102,8 +85,7 @@ final class WaiterAuthenticationFilter extends OncePerRequestFilter {
             errors.write(response, ErrorCode.INVALID_REQUEST, "The signed request body is too large");
             return;
         }
-        if ((STATUS.matches(request) && body.length != 0)
-                || !SignedServiceRequest.digest(body).equals(signed.bodyDigest())) {
+        if (!bindsBody(request, signed, body)) {
             rejectScope(response);
             return;
         }
@@ -114,7 +96,7 @@ final class WaiterAuthenticationFilter extends OncePerRequestFilter {
         } catch (BusinessException ex) {
             errors.write(response, ex.code(), "Delegated staff validation failed");
             return;
-        } catch (RuntimeException ex) {
+        } catch (RuntimeException _) {
             errors.write(response, ErrorCode.DEPENDENCY_UNAVAILABLE, "Delegated staff validation is unavailable");
             return;
         }
@@ -130,6 +112,30 @@ final class WaiterAuthenticationFilter extends OncePerRequestFilter {
         SecurityContextHolder.getContext().setAuthentication(UsernamePasswordAuthenticationToken.authenticated(
                 actor, null, AuthorityUtils.createAuthorityList(read ? READ_AUTHORITY : SERVE_AUTHORITY)));
         chain.doFilter(new SignedServiceRequest(request, body), response);
+    }
+
+    /** Returns the compact token of a single {@code Service} credential, or {@code null} for any other scheme. */
+    private static String serviceToken(String authorization) {
+        if (authorization == null || !ServiceAuthenticationFilter.isServiceScheme(authorization)) {
+            return null;
+        }
+        return authorization.substring(SERVICE_PREFIX.length()).trim();
+    }
+
+    /** The signature must name this exact request, a secure transport, and the delegated staff credential. */
+    private static boolean bindsRequest(HttpServletRequest request, WaiterSignatureVerifier.Request signed,
+                                        String delegated) {
+        String query = request.getQueryString();
+        String target = request.getRequestURI() + (query == null ? "" : "?" + query);
+        return request.isSecure() && request.getHeader("Origin") == null && request.getHeader("Cookie") == null
+                && request.getHeader(HttpHeaders.CONTENT_ENCODING) == null
+                && request.getMethod().equals(signed.method()) && target.equals(signed.target())
+                && SignedServiceRequest.digest(delegated.getBytes(StandardCharsets.UTF_8)).equals(signed.staffDigest());
+    }
+
+    private static boolean bindsBody(HttpServletRequest request, WaiterSignatureVerifier.Request signed, byte[] body) {
+        boolean statusWithBody = WaiterRoute.STATUS.matches(request) && body.length != 0;
+        return !statusWithBody && SignedServiceRequest.digest(body).equals(signed.bodyDigest());
     }
 
     private void requireIdentity(HttpServletResponse response) throws IOException {

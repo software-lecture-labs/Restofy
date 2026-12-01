@@ -59,7 +59,7 @@ public class KitchenOutboxDispatcher {
         byte[] body;
         try {
             body = projection.project(attempt);
-        } catch (RuntimeException ex) {
+        } catch (RuntimeException _) {
             completeFailure(attempt, "KITCHEN_INVALID_OUTBOX_EVENT", null);
             return;
         }
@@ -75,7 +75,7 @@ public class KitchenOutboxDispatcher {
     private int send(Attempt attempt, byte[] body) {
         try {
             return kitchen.send(attempt.restaurantId(), body);
-        } catch (RestClientException ex) {
+        } catch (RestClientException _) {
             return TRANSPORT_UNAVAILABLE;
         }
     }

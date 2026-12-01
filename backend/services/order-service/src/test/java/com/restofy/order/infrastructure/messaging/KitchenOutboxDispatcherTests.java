@@ -14,6 +14,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.io.IOException;
@@ -51,7 +52,7 @@ class KitchenOutboxDispatcherTests {
         UUID table = UUID.randomUUID();
         UUID line = UUID.randomUUID();
         UUID accepted = recordPlaced(tenant, order, table, line, "12");
-        UUID cancelled = record(tenant, order, 1, "OrderCancelled", Map.of(
+        UUID cancelled = recordEvent(tenant, order, 1, "OrderCancelled", Map.of(
                 "cancellationId", UUID.randomUUID(), "decidedAt", Instant.now(),
                 "paymentStatus", "PAID", "refundRequiredMinor", 500,
                 "reasons", List.of(Map.of("code", "CHANGED_MIND", "text", "private note", "source", "GUEST"),
@@ -77,20 +78,29 @@ class KitchenOutboxDispatcherTests {
 
         assertEquals(3, sent.size());
         assertArrayEquals(sent.get(0), sent.get(1));
-        var orderMessage = json.readTree(sent.get(0));
-        assertEquals(accepted.toString(), orderMessage.path("eventId").asString());
-        assertEquals("OrderAccepted", orderMessage.path("eventType").asString());
-        assertEquals(table.toString(), orderMessage.path("tableId").asString());
-        assertEquals("12", orderMessage.path("tableNumber").asString());
-        assertFalse(orderMessage.has("guestSessionId"));
-        assertFalse(orderMessage.has("amounts"));
-        var item = orderMessage.path("items").get(0);
+        assertAcceptedMessage(json.readTree(sent.get(0)), accepted, table);
+        assertCancellationMessage(json.readTree(sent.get(2)), cancelled);
+        assertEquals("DELIVERED", state(accepted));
+        assertEquals("DELIVERED", state(cancelled));
+        assertEquals("PENDING", state(foreign));
+    }
+
+    private static void assertAcceptedMessage(JsonNode message, UUID accepted, UUID table) {
+        assertEquals(accepted.toString(), message.path("eventId").asString());
+        assertEquals("OrderAccepted", message.path("eventType").asString());
+        assertEquals(table.toString(), message.path("tableId").asString());
+        assertEquals("12", message.path("tableNumber").asString());
+        assertFalse(message.has("guestSessionId"));
+        assertFalse(message.has("amounts"));
+        var item = message.path("items").get(0);
         assertEquals("Salad", item.path("productName").asString());
         assertEquals("NO SALT", item.path("note").asString());
         assertFalse(item.has("unitGrossMinor"));
         assertEquals("REMOVE", item.path("options").get(0).path("action").asString());
         assertEquals(2, item.path("options").get(1).path("quantity").asInt());
-        var decision = json.readTree(sent.get(2));
+    }
+
+    private static void assertCancellationMessage(JsonNode decision, UUID cancelled) {
         assertEquals(cancelled.toString(), decision.path("eventId").asString());
         assertEquals(1, decision.path("orderVersion").asLong());
         assertEquals(0, decision.path("items").get(0).path("remainingQuantity").asInt());
@@ -99,9 +109,6 @@ class KitchenOutboxDispatcherTests {
         assertEquals(1, decision.path("reasons").size());
         assertEquals("CHANGED_MIND", decision.path("reasons").get(0).path("code").asString());
         assertEquals(1, decision.path("reasons").get(0).size());
-        assertEquals("DELIVERED", state(accepted));
-        assertEquals("DELIVERED", state(cancelled));
-        assertEquals("PENDING", state(foreign));
     }
 
     @Test
@@ -117,7 +124,7 @@ class KitchenOutboxDispatcherTests {
         var replacement = store.claim(tenant, 5, lease).orElseThrow();
         assertFalse(store.complete(first, null, null));
         assertTrue(store.complete(replacement, "KITCHEN_HTTP_422", null));
-        UUID followUp = record(tenant, order, 1, "OrderCancelled", Map.of());
+        UUID followUp = recordEvent(tenant, order, 1, "OrderCancelled", Map.of());
         UUID free = recordPlaced(tenant, UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID());
         assertEquals(free, store.claim(tenant, 5, lease).orElseThrow().eventId());
         assertTrue(store.claim(tenant, 5, lease).isEmpty());
@@ -131,7 +138,7 @@ class KitchenOutboxDispatcherTests {
         UUID order = UUID.randomUUID();
         UUID cancellation = UUID.randomUUID();
         UUID line = UUID.randomUUID();
-        UUID event = record(tenant, order, 1, OrderCancellationRequestedEvent.TYPE, Map.of(
+        UUID event = recordEvent(tenant, order, 1, OrderCancellationRequestedEvent.TYPE, Map.of(
                 "cancellationId", cancellation, "scope", "PARTIAL", "kitchenConfirmationRequired", true,
                 "items", List.of(Map.of("orderItemId", line, "quantity", 1, "remainingQuantity", 2)),
                 "reasons", List.of(Map.of("code", "OTHER", "text", "internal reason")), "projectedDueMinor", 250));
@@ -174,10 +181,10 @@ class KitchenOutboxDispatcherTests {
         UUID order = UUID.randomUUID();
         UUID line = UUID.randomUUID();
         UUID accepted = recordPlaced(tenant, order, UUID.randomUUID(), line);
-        UUID partial = record(tenant, order, 1, "OrderItemsCancelled", Map.of(
+        UUID partial = recordEvent(tenant, order, 1, "OrderItemsCancelled", Map.of(
                 "cancellationId", UUID.randomUUID(), "decidedAt", Instant.now(),
                 "items", List.of(Map.of("orderItemId", line, "quantity", 1, "remainingQuantity", 1))));
-        UUID full = record(tenant, order, 2, "OrderCancelled", Map.of(
+        UUID full = recordEvent(tenant, order, 2, "OrderCancelled", Map.of(
                 "cancellationId", UUID.randomUUID(), "decidedAt", Instant.now(),
                 "items", List.of(Map.of("orderItemId", line, "quantity", 1, "remainingQuantity", 0))));
         UUID independent = recordPlaced(tenant, UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID());
@@ -204,7 +211,7 @@ class KitchenOutboxDispatcherTests {
         UUID tenant = UUID.randomUUID();
         UUID order = UUID.randomUUID();
         UUID accepted = recordPlaced(tenant, order, UUID.randomUUID(), UUID.randomUUID(), "12");
-        UUID followUp = record(tenant, order, 1, "OrderCancelled", Map.of());
+        UUID followUp = recordEvent(tenant, order, 1, "OrderCancelled", Map.of());
         Duration lease = Duration.ofSeconds(10);
         var stale = store.claim(tenant, 1, lease).orElseThrow();
         makeDue(accepted);
@@ -249,10 +256,10 @@ class KitchenOutboxDispatcherTests {
         var payload = new OrderPlacedEvent(UUID.randomUUID(), OrderPlacedEvent.TYPE, 1, Instant.now(), "correlation",
                 tenant, table, UUID.randomUUID(), UUID.randomUUID(), order, "A-1", "RECEIVED", "TRY",
                 new OrderPlacedEvent.Amounts(500, 100, 600), null, Instant.now(), List.of(item), tableNumber);
-        return record(tenant, order, 0, OrderPlacedEvent.TYPE, payload);
+        return recordEvent(tenant, order, 0, OrderPlacedEvent.TYPE, payload);
     }
 
-    private UUID record(UUID tenant, UUID order, long version, String type, Object payload) {
+    private UUID recordEvent(UUID tenant, UUID order, long version, String type, Object payload) {
         UUID id = UUID.randomUUID();
         new TransactionTemplate(manager).executeWithoutResult(status -> writer.write(
                 new OutboxEventWriter.Event(id, tenant, "ORDER", order, version, type, 1,

@@ -13,7 +13,6 @@ import org.springframework.stereotype.Component;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.time.Clock;
-import java.util.Date;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -45,7 +44,7 @@ class KitchenServiceIdentityVerifier {
                     }
                     return key;
                 }).sig().clear().add(Jwts.SIG.RS256).and()
-                .clock(() -> Date.from(clock.instant()))
+                .clock(() -> java.util.Date.from(clock.instant()))
                 .requireIssuer("restofy-kitchen").requireSubject("kitchen-service").requireAudience("restofy-order")
                 .require("token_type", "service").require("scope", "order:kitchen-events").build();
     }
@@ -76,7 +75,7 @@ class KitchenServiceIdentityVerifier {
             }
             return Optional.of(new ServiceActor(ServiceName.KITCHEN,
                     new ServiceActor.SignedRequest(restaurant, method, target, digest)));
-        } catch (JwtException | IllegalArgumentException ex) {
+        } catch (JwtException | IllegalArgumentException _) {
             return Optional.empty();
         }
     }

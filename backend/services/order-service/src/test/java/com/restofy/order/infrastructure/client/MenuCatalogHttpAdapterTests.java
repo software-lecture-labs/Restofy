@@ -1,6 +1,7 @@
 package com.restofy.order.infrastructure.client;
 
 import com.restofy.order.application.port.MenuCatalogPort;
+import com.restofy.order.application.port.ProductSnapshot;
 import com.restofy.order.domain.exception.BusinessException;
 import com.restofy.order.domain.exception.ErrorCode;
 import com.restofy.order.infrastructure.client.mock.InMemoryMenuCatalogAdapter;
@@ -190,7 +191,7 @@ class MenuCatalogHttpAdapterTests {
         var product = adapter().findProducts(RESTAURANT, List.of(PRODUCT)).get(PRODUCT);
         assertTrue(product.sellable());
         assertNull(product.priceVersion());
-        assertEquals(List.of(extra, ingredient), product.options().stream().map(option -> option.optionId()).toList());
+        assertEquals(List.of(extra, ingredient), product.options().stream().map(ProductSnapshot.ProductOption::optionId).toList());
         assertEquals(200L, product.options().getFirst().priceDeltaMinor());
         assertEquals(2, product.options().getFirst().maxQuantity());
         assertTrue(product.options().getFirst().active());
@@ -202,9 +203,10 @@ class MenuCatalogHttpAdapterTests {
     void protectsRestaurantAndBatchLimitBeforeContactingMenu() {
         var adapter = adapter();
         assertTrue(adapter.findProducts(RESTAURANT, List.of()).isEmpty());
+        UUID otherRestaurant = UUID.randomUUID();
+        List<UUID> ids = List.of(PRODUCT);
         assertEquals(ErrorCode.DEPENDENCY_UNAVAILABLE,
-                assertThrows(BusinessException.class, () -> adapter.findProducts(UUID.randomUUID(),
-                        List.of(PRODUCT))).code());
+                assertThrows(BusinessException.class, () -> adapter.findProducts(otherRestaurant, ids)).code());
         assertUnavailable(adapter, IntStream.range(0, 51).mapToObj(i -> UUID.randomUUID()).toList());
         peer.verify();
     }
@@ -274,13 +276,17 @@ class MenuCatalogHttpAdapterTests {
 
     @Test
     void invalidCatalogSettingsPreventStartup() {
-        assertThrows(IllegalStateException.class, () -> new MenuCatalogHttpAdapter(BASE, "catalog-key", PRIVATE_KEY,
-                RESTAURANT.toString(), new CartProperties(50, 51), Clock.systemUTC(), client, json));
-        assertThrows(IllegalStateException.class, () -> new MenuCatalogHttpAdapter("http://menu.example",
-                "catalog-key", PRIVATE_KEY, RESTAURANT.toString(), new CartProperties(50, 50), Clock.systemUTC(),
-                client, json));
-        assertThrows(IllegalStateException.class, () -> new MenuCatalogHttpAdapter(BASE, "catalog-key", PRIVATE_KEY,
-                "not-a-uuid", new CartProperties(50, 50), Clock.systemUTC(), client, json));
+        String restaurant = RESTAURANT.toString();
+        var oversizedBatch = new CartProperties(50, 51);
+        var validCart = new CartProperties(50, 50);
+        assertThrows(IllegalStateException.class, () -> adapter(BASE, restaurant, oversizedBatch));
+        assertThrows(IllegalStateException.class, () -> adapter("http://menu.example", restaurant, validCart));
+        assertThrows(IllegalStateException.class, () -> adapter(BASE, "not-a-uuid", validCart));
+    }
+
+    private MenuCatalogHttpAdapter adapter(String baseUrl, String restaurantId, CartProperties cart) {
+        return new MenuCatalogHttpAdapter(baseUrl, "catalog-key", PRIVATE_KEY, restaurantId, cart, Clock.systemUTC(),
+                client, json);
     }
 
     private void respond(String body) {
