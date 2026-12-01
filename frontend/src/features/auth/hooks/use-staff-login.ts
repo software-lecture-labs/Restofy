@@ -3,7 +3,7 @@ import { useLocale } from "next-intl";
 import { useRouter } from "next/navigation";
 import { ApiError } from "@/shared/lib/api";
 import * as authApi from "../api/auth-api";
-import type { StaffRole } from "../config/staff-roles";
+import { staffStartPaths, type StaffRole } from "../config/staff-roles";
 import type { LoginValues } from "../model/login-schema";
 import type { MfaEnrollment, StaffSession } from "../model/session";
 
@@ -19,8 +19,6 @@ export type LoginProblem =
   | "passwordRejected"
   | "expired"
   | "unavailable";
-
-const SIGNED_IN_PATH = "/";
 
 function problemFor(error: unknown, unauthorized: LoginProblem): LoginProblem {
   if (!(error instanceof ApiError)) return "unavailable";
@@ -86,7 +84,7 @@ export function useStaffLogin(role: StaffRole) {
       setStep("passwordChange");
       return;
     }
-    router.replace(SIGNED_IN_PATH);
+    router.replace(staffStartPaths[role]);
   }
 
   /** 400 is a refused password; 401 or 403 means the short pending session is gone, so the login starts over. */
@@ -139,7 +137,7 @@ export function useStaffLogin(role: StaffRole) {
     finish: () => {
       setRecoveryCodes([]);
       if (passwordAfterCodes) setStep("passwordChange");
-      else router.replace(SIGNED_IN_PATH);
+      else router.replace(staffStartPaths[role]);
     },
     /** A message about the previous attempt no longer applies once the person picks another role. */
     clearProblem: () => setProblem(null),

@@ -53,7 +53,20 @@ describe("useStaffLogin", () => {
     await act(() => result.current.submitCredentials(credentials));
 
     expect(api.login).toHaveBeenCalledWith("admin@restofy.com", "secret-password");
-    expect(replace).toHaveBeenCalledWith("/");
+    expect(replace).toHaveBeenCalledWith("/admin/tables");
+  });
+
+  it.each<[StaffRole, string]>([
+    ["ADMIN", "/admin/tables"],
+    ["WAITER", "/admin/waiter"],
+    ["KITCHEN", "/admin/kitchen"],
+  ])("opens the page of the role %s", async (role, path) => {
+    api.login.mockResolvedValue(session({ role }));
+    const { result } = setup(role);
+
+    await act(() => result.current.submitCredentials(credentials));
+
+    expect(replace).toHaveBeenCalledExactlyOnceWith(path);
   });
 
   it("is pending while the call is in flight", async () => {
@@ -163,7 +176,7 @@ describe("useStaffLogin", () => {
     await act(() => result.current.submitCode("123456"));
 
     expect(api.verifyTotp).toHaveBeenCalledWith("123456");
-    expect(replace).toHaveBeenCalledWith("/");
+    expect(replace).toHaveBeenCalledWith("/admin/tables");
   });
 
   it("names a wrong authenticator code", async () => {
@@ -182,7 +195,7 @@ describe("useStaffLogin", () => {
     await act(() => result.current.submitRecoveryCode("abcd-efgh-ijkl-mnop-qrst"));
 
     expect(api.recoverWithCode).toHaveBeenCalledWith("abcd-efgh-ijkl-mnop-qrst");
-    expect(replace).toHaveBeenCalledWith("/");
+    expect(replace).toHaveBeenCalledWith("/admin/tables");
   });
 
   it("names a used or wrong recovery code", async () => {
@@ -213,7 +226,7 @@ describe("useStaffLogin", () => {
     act(() => result.current.finish());
 
     expect(result.current.recoveryCodes).toEqual([]);
-    expect(replace).toHaveBeenCalledWith("/");
+    expect(replace).toHaveBeenCalledWith("/admin/tables");
   });
 
   it("keeps the enrolment step and names the problem when the confirming code is wrong", async () => {
@@ -267,7 +280,7 @@ describe("useStaffLogin", () => {
     await act(() => result.current.submitPasswordChange("Temporary-pass-0042", "Chosen-by-member-0042"));
 
     expect(api.changePassword).toHaveBeenCalledWith("Temporary-pass-0042", "Chosen-by-member-0042", "tr");
-    expect(replace).toHaveBeenCalledWith("/");
+    expect(replace).toHaveBeenCalledWith("/admin/waiter");
   });
 
   it("names a refused password and stays on the step", async () => {

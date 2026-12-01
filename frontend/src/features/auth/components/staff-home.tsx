@@ -1,72 +1,29 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import Link from "next/link";
 import { useFormatter, useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
 import { Button } from "@/shared/components/ui/button";
-import { ApiError } from "@/shared/lib/api";
-import * as authApi from "../api/auth-api";
-import type { StaffSession } from "../model/session";
+import { staffStartPaths } from "../config/staff-roles";
+import { useSignOut } from "../hooks/use-sign-out";
+import { useStaffSession } from "../hooks/use-staff-session";
 import { AuthShell } from "./auth-shell";
 import { PasswordChangeSection } from "./password-change-section";
 import { RecoveryRenewal } from "./recovery-renewal";
 
 const LOGIN_PATH = "/login";
 
-/** A refused request (not an unreachable service): without a valid cookie Auth answers 401, or 403 from its CSRF check. */
-function isSignedOut(error: unknown): boolean {
-  return error instanceof ApiError && (error.status === 401 || error.status === 403);
-}
-
-type State =
-  | { kind: "loading" }
-  | { kind: "ready"; session: StaffSession }
-  | { kind: "unavailable" };
-
 /**
- * The page a signed-in person lands on. It asks the Auth service for the session instead of trusting anything
- * the browser holds: no session (or one still waiting for its second factor) sends the person back to the login.
- * It only proves the sign-in works and offers the sign-out; the role panels come with their own features.
+ * The account page of a signed-in person: the session, the password, the recovery codes of an admin, the sign-out
+ * and the way to the panel.
  */
 export function StaffHome() {
   const t = useTranslations("auth.home");
   const tRoles = useTranslations("auth.roles");
   const format = useFormatter();
   const router = useRouter();
-  const [state, setState] = useState<State>({ kind: "loading" });
-  const [signingOut, setSigningOut] = useState(false);
-
-  useEffect(() => {
-    let active = true;
-    // The access cookie lives only a few minutes while the session itself lasts longer, so an answer of 401 or 403 first
-    // tries the refresh cookie; only when that is refused as well is the person really signed out.
-    authApi
-      .getSession()
-      .catch((error: unknown) => {
-        if (isSignedOut(error)) return authApi.refresh();
-        throw error;
-      })
-      .then((session) => {
-        if (!active) return;
-        if (session.status !== "AUTHENTICATED") router.replace(LOGIN_PATH);
-        else setState({ kind: "ready", session });
-      })
-      .catch((error: unknown) => {
-        if (!active) return;
-        if (isSignedOut(error)) router.replace(LOGIN_PATH);
-        else setState({ kind: "unavailable" });
-      });
-    return () => {
-      active = false;
-    };
-  }, [router]);
-
-  async function signOut() {
-    setSigningOut(true);
-    // The login screen is the right place to land even when the Auth service cannot be reached just now.
-    await authApi.logout().catch(() => undefined);
-    router.replace(LOGIN_PATH);
-  }
+  const state = useStaffSession();
+  const { signOut, signingOut } = useSignOut();
 
   const when = (iso: string) => format.dateTime(new Date(iso), { dateStyle: "medium", timeStyle: "short" });
 
@@ -99,7 +56,12 @@ export function StaffHome() {
                 <dd className="font-medium text-fg">{when(state.session.absoluteExpiresAt)}</dd>
               </div>
             </dl>
-            <p className="text-sm text-fg-muted">{t("next")}</p>
+            <Link
+              href={staffStartPaths[state.session.role]}
+              className="flex min-h-11 items-center justify-center rounded-lg border border-line px-4 text-sm font-medium text-fg hover:bg-surface-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-text"
+            >
+              {t("panel")}
+            </Link>
             <PasswordChangeSection onSignedOut={() => router.replace(LOGIN_PATH)} />
             {state.session.role === "ADMIN" ? <RecoveryRenewal onSignedOut={() => router.replace(LOGIN_PATH)} /> : null}
           </>

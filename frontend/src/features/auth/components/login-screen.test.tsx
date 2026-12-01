@@ -93,7 +93,7 @@ describe("login screen", () => {
     api.login.mockResolvedValue(session());
     renderWithIntl(<LoginScreen />);
     signIn();
-    await waitFor(() => expect(replace).toHaveBeenCalledWith("/"));
+    await waitFor(() => expect(replace).toHaveBeenCalledWith("/admin/tables"));
     expect(api.login).toHaveBeenCalledWith("admin@restofy.com", "secret-password");
   });
 
@@ -127,7 +127,7 @@ describe("login screen", () => {
     api.verifyTotp.mockResolvedValue(session());
     fireEvent.change(screen.getByLabelText("Doğrulama kodu"), { target: { value: "123456" } });
     fireEvent.click(screen.getByRole("button", { name: "Doğrula" }));
-    await waitFor(() => expect(replace).toHaveBeenCalledWith("/"));
+    await waitFor(() => expect(replace).toHaveBeenCalledWith("/admin/tables"));
     expect(api.verifyTotp).toHaveBeenCalledWith("123456");
   });
 
@@ -155,7 +155,7 @@ describe("login screen", () => {
     expect(replace).not.toHaveBeenCalled();
 
     fireEvent.click(screen.getByRole("button", { name: "Kaydettim, devam et" }));
-    expect(replace).toHaveBeenCalledWith("/");
+    expect(replace).toHaveBeenCalledWith("/admin/tables");
   });
 
   it("ends the half-finished session when the person goes back from the code step", async () => {
