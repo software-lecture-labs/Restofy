@@ -1,6 +1,6 @@
 # Kitchen entegrasyon rehberi
 
-Kitchen'ı çağıracak veya Kitchen'dan veri bekleyecek ekipler için. **Güncelleme:** 1 Aralık 2026 (KITCHEN-INT-01 personel doğrulaması; KITCHEN-INT-02 Order olay alımı, [§11](#11-order--kitchen-olay-alımı-ve-order-talepleri); KITCHEN-INT-03 Order'a olay teslimatı, [§12](#12-kitchen--order-olay-teslimatı-kitchen-int-03); KITCHEN-INT-04 Menu, [§13](#13-menu-entegrasyonu-kitchen-int-04)). Etiketler: **UYGULANDI**, **UYGULANMADI**, **DOĞRULANMADI**.
+Kitchen'ı çağıracak veya Kitchen'dan veri bekleyecek ekipler için. **Güncelleme:** 2 Aralık 2026 (KITCHEN-INT-01 personel doğrulaması; KITCHEN-INT-02 Order olay alımı, [§11](#11-order--kitchen-olay-alımı-ve-order-talepleri); KITCHEN-INT-03 Order'a olay teslimatı, [§12](#12-kitchen--order-olay-teslimatı-kitchen-int-03); KITCHEN-INT-04 Menu, [§13](#13-menu-entegrasyonu-kitchen-int-04)). Etiketler: **UYGULANDI**, **UYGULANMADI**, **DOĞRULANMADI**.
 
 Kimlik doğrulama konusunda [kitchen-01](../../backend/services/kitchen-service/docs/kitchen-01-contract.md) ve [kitchen-02](../../backend/services/kitchen-service/docs/kitchen-02-contract.md) sözleşme notlarındaki eski "kimlik doğrulayan bileşen yok" ifadelerinin yerine bu belge geçer. İş kuralları o notlardadır.
 
@@ -12,7 +12,7 @@ Kimlik doğrulama konusunda [kitchen-01](../../backend/services/kitchen-service/
 | Order olay alımı `POST /api/v1/internal/kitchen/order-events` | Order Service (imzalı servis kimliği, yalnız HTTPS) | **UYGULANDI**: sipariş kabulü ve üç iptal olayı; kısmi iptal uygulanmaz (D-02); varsayılan kapalı (§11) |
 | Diğer servisten servise HTTP uçları | Menu veya başka servis | **UYGULANMADI**. Bu tek yol dışında `/api/v1/internal/**` dahil her yol reddedilir |
 | Giden olaylar (Order, Notification) | Kitchen → diğerleri | Outbox'a yazılır. Order'a teslim yalnız `kitchen-order` profiliyle (varsayılan kapalı, §12). Notification'a **teslim edilmez** |
-| Menu komutları ve kapalı ürün sorgusu | Kitchen → Menu | İmzalı servis kimliğiyle gerçek HTTP adaptörü **UYGULANDI**; anahtar tanımlanmadıkça kapalı. Menu uçları birleşmemiş #50'de; ortak ortamda **DOĞRULANMADI** (§13) |
+| Menu komutları ve kapalı ürün sorgusu | Kitchen → Menu | İmzalı servis kimliğiyle gerçek HTTP adaptörü **UYGULANDI**; anahtar tanımlanmadıkça kapalı. Menu uçları `dev`'de (#50); kapatmada neden kodu zorunlu (K-1); `expectedVersion` **UYGULANMADI** (K-2); ortak ortamda **DOĞRULANMADI** (§13) |
 
 **Bir servis Kitchen personel API'sini kendi kimliğiyle çağıramaz.** Servis kimliği hiçbir personel yetkisi vermez; personel cookie'sini başka bir servisin saklayıp kullanması da desteklenen bir sözleşme değildir.
 
@@ -182,7 +182,7 @@ Bunlar Kitchen'ın outbox zarfıdır. Order'a gönderilen gövde bundan farklıd
 
 **Sonraki işler (bu taskın tamamlanma şartı değil):**
 - Order: Kitchen–Order iptal yaşam döngüsü bu PR'da tamam (§11, §12); kalanlar ortam hazırlığı ve D-02 (§12.10).
-- Menu: Kitchen tarafı tamam (§13). Kalanlar: #50'nin birleşmesi, ortamda anahtar ve restoran izni, K-1 ve K-2 kararları ([kitchen-menu-requests-01](integration/kitchen-menu-requests-01.md)).
+- Menu: Kitchen tarafı tamam, K-1 uygulandı (§13). Kalanlar: K-2 (Kitchen migration tahsisi ve açık ürünün sürümünün kaynağı, §13.6), ortamda anahtar ve restoran izni ([kitchen-menu-requests-01](integration/kitchen-menu-requests-01.md)).
 - Frontend: mutfak ekranı. Ortak etkinlik hook'u `dev`'de hazır ([PR #70](https://github.com/software-lecture-labs/Restofy/pull/70)); ekran henüz yok. Yazılınca hook'u kullanacak ve kendi veri isteklerinde yenilemeyi ele alacak (AUTH-04).
 
 ## 9. Yapılandırma
@@ -667,7 +667,7 @@ Gözlemler (karar bekleyen, Kitchen hatası değil):
 
 ## 13. Menu entegrasyonu (KITCHEN-INT-04)
 
-> Kitchen'ın Menu adaptörü **UYGULANDI**, ama Kitchen'ın Menu imza anahtarı tanımlanmadıkça **kapalıdır**: o durumda Menu'ya hiçbir şey gönderilmez; kapalı ürün sorgusu ve daha önce Menu'ya ulaşmamış her komut `503 MENU_NOT_INTEGRATED` alır (önceki denemesi sonucu belirsiz bir komut `503 MENU_UNAVAILABLE` alır, §13.4). Menu'nun karşılık gelen uçları ve servis kimliği doğrulayıcısı [PR #50](https://github.com/software-lecture-labs/Restofy/pull/50)'dedir; bu belge yazılırken #50 **`dev`'e birleşmemişti**. #50 birleşmeden Kitchen'ın adaptörü açılırsa Menu uçları bulunmaz ve her çağrı sonucu bilinmeyen (`503`) olur. Menu sözleşmesi: `docs/menu-service/kitchen-http-contract.md` (#50).
+> Kitchen'ın Menu adaptörü **UYGULANDI**, ama Kitchen'ın Menu imza anahtarı tanımlanmadıkça **kapalıdır**: o durumda Menu'ya hiçbir şey gönderilmez; kapalı ürün sorgusu ve daha önce Menu'ya ulaşmamış her komut `503 MENU_NOT_INTEGRATED` alır (önceki denemesi sonucu belirsiz bir komut `503 MENU_UNAVAILABLE` alır, §13.4). Menu'nun karşılık gelen uçları ve servis kimliği doğrulayıcısı [PR #50](https://github.com/software-lecture-labs/Restofy/pull/50) ile `dev`'dedir. Menu sözleşmesi: `docs/menu-service/kitchen-http-contract.md`.
 
 Menu, ürün availability bilgisinin **tek yazarıdır** ([ADR-MENU-002](../decisions/ADR-MENU-002-kitchen-availability-komutlari.md)). Kitchen kopya tutmaz; yalnız kimin neyi istediğini ve Menu'nun ne yanıtladığını kaydeder.
 
@@ -680,7 +680,9 @@ Menu, ürün availability bilgisinin **tek yazarıdır** ([ADR-MENU-002](../deci
 
 Gerçek adaptör `HttpMenuClient` (Spring `RestClient`, JDK HTTP istemcisi) ve imzalayıcı `MenuRequestSigner`'dır.
 
-- **Komut gövdesi** canonical v1: `commandId` (personelin `Idempotency-Key`'i), `productId`, `targetStatus`, `reasonCode`, `reasonText`. Neden personelin verdiği gibi, boşsa `null` olarak gider; hiçbir şey uydurulmaz. Restoran ve personel gövdede **yoktur**. Menu'nun isteğe bağlı `expectedVersion` alanı **gönderilmez** (§13.6).
+- **Komut gövdesi** canonical v1: `commandId` (personelin `Idempotency-Key`'i), `productId`, `targetStatus`, `reasonCode`, `reasonText`. Restoran ve personel gövdede **yoktur**.
+- **Neden (K-1, UYGULANDI):** `OUT_OF_STOCK` ve `TEMPORARILY_CLOSED` için `reasonCode` zorunludur; Menu'nun kuralıyla aynıdır. Kod yoksa (alan eksik, `null`, boş ya da yalnız `reasonText` verilmiş) Kitchen `400 REASON_REQUIRED` döner (`retryable=false`); komut kaydedilmez ve Menu'ya gönderilmez. `AVAILABLE` için kod ve açıklama isteğe bağlıdır. Neden personelin verdiği gibi gider, verilmeyen alan `null` olur; Kitchen neden uydurmaz. Biçim: kod `[A-Z][A-Z0-9_]{1,39}`, açıklama en çok 500 karakter, kontrol karakteri ve satır sonu yok. Bu, Menu'nun kabul ettiğinin alt kümesidir (Menu tek harfli kodu ve satır sonunu da kabul eder).
+- **Sürüm (K-2, UYGULANMADI):** Menu'nun isteğe bağlı `expectedVersion` alanı henüz **gönderilmez** (§13.6).
 - **Kapalı liste sorgusu:** `?status=…&page=…&size=…`. Durumlar alfabetik sırayla tekrarlanan `status` parametresi olarak gider; sorgu dizesi imzalanır.
 
 ### 13.2 Güvenlik ve restoran kapsamı
@@ -723,13 +725,15 @@ Menu'nun `200` gövdesinde dört alandan biri eksik, yanlış türde ya da tanı
 
 ### 13.4 Hata ve erişilemezlik davranışı
 
+**Menu'ya gitmeden:** kapatmada `reasonCode` yoksa `400 REASON_REQUIRED` (`retryable=false`); komut kaydı yazılmaz (§13.1).
+
 `retryable`, **aynı anahtarla aynı isteğin** tekrarını anlatır. Kitchen yalnız aşağıdaki **durum kodu ve `code` ikililerini** Menu'nun kendi cevabı sayar. Kod ile durum uyuşmuyorsa cevap tanınmayan sayılır.
 
 | Menu cevabı | Kitchen yanıtı | `retryable` | Komut kaydı |
 |---|---|---|---|
 | `404 PRODUCT_NOT_FOUND`: ürün yok veya başka restoranın | `404 PRODUCT_NOT_FOUND` | `false` | `REJECTED` |
 | `409 AVAILABILITY_MISSING` | `409 AVAILABILITY_MISSING` | `false` | `REJECTED` |
-| `400 INVALID_COMMAND` (ör. nedensiz kapatma) | `400 INVALID_COMMAND` | `false` | `REJECTED` |
+| `400 INVALID_COMMAND` (Menu'nun kabul etmediği içerik) | `400 INVALID_COMMAND` | `false` | `REJECTED` |
 | `409 COMMAND_CONFLICT` | `409 COMMAND_ID_CONFLICT` | `false` | `REJECTED` |
 | `409 VERSION_CONFLICT` | `409 AVAILABILITY_CONFLICT` | `false`: ürünü kontrol edip yeni anahtarla yeni karar verin | `REJECTED` |
 | `401`/`403 CALLER_REFUSED` | `503 MENU_CALLER_REFUSED` | `true` | `UNCONFIRMED` |
@@ -764,32 +768,40 @@ Liste öğesi: `productId, productName, status, reasonCode, reasonText, changedA
 
 ### 13.6 Bilinen sınırlar ve açık kararlar
 
-- **Kapatma nedeni (K-1, ürün kararı):** Kitchen nedeni isteğe bağlı tutar (KITCHEN-03 kararı); Menu kapatmada kod ister (#50'de de değişmedi). Nedensiz kapatma Menu'da `400 INVALID_COMMAND` ile reddedilir ve Kitchen'da ret olarak görünür; ürün kapatılmış gösterilmez.
-- **Sıra (K-2, ekip kararı):** `expectedVersion` gönderilmediği için Menu'ya **geç ulaşan** eski bir komut yeni durumu ezebilir. Menu alanı isteğe bağlı tuttu. Alanın Kitchen'da saklanması migration ister; Kitchen aralığında boş numara yoktur (V90, birleşmemiş #80'de).
-- **Ortam:** Menu'nun uçları #50'de. Ortak ortamda anahtar çifti, restoran izni ve TLS ya da iç ağ HTTP kararı uygulanmadı.
+- **Kapatma nedeni (K-1, karar 2 Aralık 2026, UYGULANDI):** kapatmada neden kodu zorunludur; KITCHEN-03'teki "neden isteğe bağlı" kararının yerini aldı. Kural uygulamadadır; veritabanında ek kısıt yoktur (V85 sütunu boş bırakmaya izin verir, yeni kısıt migration isterdi). Mevcut istemcilere etkisi:
+  - Nedensiz kapatma gönderen istemci artık `400 REASON_REQUIRED` alır. Önceden Menu'dan `400 INVALID_COMMAND` dönüyor ve kayıtta `REJECTED` görünüyordu; iki durumda da hiçbir zaman başarı değildi.
+  - K-1'den önce nedensiz kaydedilmiş bir kapatmanın aynı anahtarla tekrarı da `400 REASON_REQUIRED` alır; kayıt değişmez, deneme sayılmaz ve Menu'ya gönderilmez. Aynı anahtar nedenle gelirse başka bir komuttur (`409 COMMAND_ID_CONFLICT`); personel yeni anahtar kullanır.
+  - Açma (`AVAILABLE`) değişmedi.
+- **Sıra (K-2, karar 2 Aralık 2026, UYGULANMADI):** karar şudur: Kitchen komutu, personelin işlem yaptığı availability sürümünü (`expectedVersion`) taşır. Sürüm aynı komutun bütün tekrarlarında (zaman aşımı, yeniden deneme, yeniden başlatma) ilk değeriyle korunur. Aynı `Idempotency-Key` farklı sürümle gelirse komut çakışmasıdır. Menu `VERSION_CONFLICT` dönerse Kitchen güncel sürümü alıp yeniden denemez; personel güncel veriyi görüp yeni anahtarla karar verir. **Engeller:**
+  1. İlk sürümün komut kaydında saklanması `product_availability_commands`'a sütun ister. Kitchen aralığı V81–V90 doludur ve `docs/decisions/migrations.md`'de yeni bir Kitchen tahsisi yoktur. Saklamadan uygulamak, aynı anahtarla farklı sürüm tekrarını yakalayamaz (Menu reddedilmiş komutu kaydetmediği için Kitchen bunu Menu'ya da soramaz); bu yüzden kısmi uygulama yapılmadı.
+  2. Açık (`AVAILABLE`) bir ürünün sürümünün personele nereden geleceği belli değil: Menu, Kitchen'a yalnız kapalı ürünleri ve sürümlerini veriyor (`AVAILABLE` listelenemez); Menu'nun personel ürün okumaları yalnız ADMIN'e açık.
+  - Bugünkü davranış: alan gönderilmez; Menu'ya **geç ulaşan** eski bir komut yeni durumu ezebilir. `VERSION_CONFLICT` eşlemesi zaten vardır (`409 AVAILABILITY_CONFLICT`, kayıt `REJECTED`, otomatik tekrar yok). Mevcut istemciler bugün etkilenmez. K-2 uygulandığında `expectedVersion` göndermeyen kapatma/açma isteği reddedilecek; Kitchen sürümü kendisi okuyup tahmin ederek doldurmayacak.
+- **Ortam:** Menu'nun uçları `dev`'de. Ortak ortamda anahtar çifti, restoran izni ve TLS ya da iç ağ HTTP kararı uygulanmadı.
 - Sonucu bilinmeyen bir komut varken personelin **yeni** anahtarla yeni karar vermesi engellenmez; bu ayrı bir iş kuralı olurdu. Arayüz aynı işlemi tekrarlarken anahtarı korumalıdır.
 - Kitchen onaylanmış komutun makbuzunu saklamaz; aynı anahtarla tekrar sorulduğunda Menu'dan alınır.
 - Bu adaptör yalnız Menu adresine ADR-ORTAK-001'i uygular. Auth `/session` adresi #61'deki HTTPS kuralını korur; o uyarlama ayrı bir değişikliktir.
 
 ### 13.7 Doğrulama
 
-**Yerel testler (1 Aralık 2026, güncel `dev` ile birleşik dal, Kitchen `clean verify`: 897 test geçti):**
+**Yerel testler (2 Aralık 2026, güncel `dev` `bb63515` ile birleşik dal, K-1 commit'i `ffc8386`, Kitchen `clean verify`: 1172 test geçti):**
 - Taşıma testleri (`HttpMenuClientTests`) yerel bir HTTP sunucusuna karşı gerçek adaptörü çalıştırır. Gönderilen gövde, header ve JWT alanları, makbuz ayrıştırma, ret tablosu, yönlendirmenin izlenmemesi, zaman aşımı, kapalı port, büyük yanıt ve bozuk sayfalar sınanır.
 - ADR-ORTAK-001 testleri (`InternalHttpPolicyTests`) ve yapılandırma testleri (`KitchenMenuPropertiesTests`) bu kurala uyumu sınar.
 - `KitchenMenuHttpWiringTests` tam Kitchen uygulamasını gerçek adaptörle, imzayı açık anahtarla doğrulayan bir test sunucusuna bağlar.
 - Yaşam döngüsü testleri gerçek PostgreSQL ve Menu portunun test karşılığıyla (`FakeMenuCatalogue`) çalışır.
 - `KitchenProductAvailabilityAfterUnknownAttemptTests`: sonucu belirsiz bir denemeden sonra adaptör kapalıyken cevap `MENU_UNAVAILABLE` olur ve önceki kod korunur; hiç gönderilmemiş komutun cevabı değişmez.
+- K-1 (`KitchenProductAvailabilityApiTests`, `KitchenProductAvailabilityFlowTests`): nedensiz kapatmanın bütün biçimleri (alan yok, `null`, boş, yalnız açıklama) kayıt yazılmadan ve Menu çağrılmadan reddedilir; kodla kapatma, nedensiz ve açıklamalı açma geçer; aynı anahtarla nedenli ve nedensiz açma çakışmadır; K-1 öncesi nedensiz kaydın tekrarı reddedilir ve kayıt değişmez.
 
-**Gerçek Menu ile geçici deneme (1 Aralık 2026, 18/18 senaryo geçti):**
+**Gerçek Menu ile geçici deneme (2 Aralık 2026, 18/18 senaryo geçti):**
 - **Kurulum:**
-  - Kitchen bu branch'in güncel `dev` ile birleşik kodunu (`c1cfc7a`), Menu #50'nin güncel kodunu (`57922a7`) çalıştırdı. #50'nin tek kullanımlık komut kimliği (`jti`) yanıt kaybı ve aynı anahtarla yeniden denemede sorun çıkarmadı: Kitchen her denemeyi yeni kimlikle imzalar.
+  - İki uygulama da bu branch'in K-1 commit'inden (`ffc8386`) derlendi; Menu kodu orada `dev` `bb63515` ile aynıdır (#50 ve #57 birleşik). Menu'nun tek kullanımlık imza kimliği (`jti`) yanıt kaybı ve aynı anahtarla yeniden denemede sorun çıkarmadı: Kitchen her denemeyi yeni kimlikle imzalar.
   - İki uygulama ayrı süreçlerde, ayrı PostgreSQL veritabanlarıyla çalıştı.
   - Kitchen'ın gerçek adaptörü Menu'nun gerçek uçlarına ve servis kimliği doğrulayıcısına bağlandı.
   - Yalnız o denemede üretilen anahtarlar kullanıldı.
   - Bağlantı loopback üzerinden düz HTTP'ydi (ADR-ORTAK-001). Bir senaryo HTTPS ile çalıştı; sertifika ve host adı doğrulaması açıktı.
 - **Sınananlar:**
   - Komut ve sonuç: üç durum, `NO_CHANGE`, replay, aynı anahtarla farklı içerik, aynı komutun 8 eşzamanlı teslimi, kaybolan yanıt ve aradaki başka personel kararı.
-  - Ret ve hata: reddedilmiş komutun yeniden gönderilmemesi; Menu'nun hata kodları (nedensiz kapatma, başka restoranın ürünü, olmayan ürün, availability kaydı yokluğu, `VERSION_CONFLICT`); izinli olmayan restoranda `CALLER_REFUSED`.
+  - Neden (K-1): nedensiz ve boş kodlu kapatma Kitchen'da `400 REASON_REQUIRED` aldı; Menu'ya istek gitmedi, Kitchen'da kayıt yazılmadı, ürün değişmedi. Aynı içerik Menu'ya doğrudan imzalı çağrıyla gönderildiğinde Menu de `400 INVALID_COMMAND` verdi.
+  - Ret ve hata: reddedilmiş komutun yeniden gönderilmemesi; Menu'nun hata kodları (başka restoranın ürünü, olmayan ürün, availability kaydı yokluğu, `VERSION_CONFLICT`); izinli olmayan restoranda `CALLER_REFUSED`.
   - İmza: Menu, imzalanan gövde veya sayfa değiştirilince isteği reddetti.
   - Kapalı liste Menu tablosuyla karşılaştırıldı.
   - Kesinti ve yeniden başlatma: Menu kapalıyken hiçbir sonuç gösterilmedi; iki uygulamanın yeniden başlatılmasında kalıcılık korundu.
@@ -801,4 +813,5 @@ Liste öğesi: `productId, productName, status, reasonCode, reasonText, changedA
   - Ürün verisi: SQL ile eklendi.
   - Yanıt kaybı: Kitchen ile Menu arasına konan ve bir yanıtı bilerek düşüren aracı.
   - `VERSION_CONFLICT`: Kitchen `expectedVersion` göndermediği için Menu'ya doğrudan imzalı çağrıyla üretildi; Kitchen'daki eşlemesi taşıma testlerindedir.
-- **DOĞRULANMADI:** ortak ortam (anahtar dağıtımı, restoran izni, Compose ağında HTTP ya da gerçek TLS), gerçek Auth ile bu akış, mutfak ekranı. #50 birleşmeden `dev`'de çalışan bir Menu ucu yoktur.
+- **DOĞRULANMADI:** ortak ortam (anahtar dağıtımı, restoran izni, Compose ağında HTTP ya da gerçek TLS), gerçek Auth ile bu akış, mutfak ekranı.
+- **UYGULANMADI, bu yüzden sınanmadı (K-2):** eski sürümle gelen komutun reddi, eşzamanlı değişikliğin sürümle yakalanması ve aynı anahtarın farklı sürümle tekrarı. Bugün Menu'ya geç ulaşan eski bir komut yeni durumu ezebilir (§13.6).
