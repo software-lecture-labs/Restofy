@@ -22,10 +22,10 @@ class MenuIntegrationConfigurationTests {
 	@Test
 	void theDefaultPortReportsMenuNotIntegratedAndNeverASuccess() {
 		MenuAvailabilityPort.Result result = port.change(new MenuAvailabilityCommand(UUID.randomUUID(), UUID.randomUUID(),
-				UUID.randomUUID(), ProductAvailabilityStatus.OUT_OF_STOCK, "OUT_OF_STOCK", null, UUID.randomUUID()));
+				UUID.randomUUID(), ProductAvailabilityStatus.OUT_OF_STOCK, "OUT_OF_STOCK", null, UUID.randomUUID(), 0L));
 
 		assertEquals(MenuAvailabilityPort.Kind.UNAVAILABLE, result.kind());
 		assertEquals("MENU_NOT_INTEGRATED", result.errorCode());
-		assertNull(result.state(), "no confirmation is ever invented");
+		assertNull(result.receipt(), "no confirmation is ever invented");
 	}
 }

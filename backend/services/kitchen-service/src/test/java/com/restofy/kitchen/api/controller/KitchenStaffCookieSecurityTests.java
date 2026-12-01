@@ -151,7 +151,7 @@ class KitchenStaffCookieSecurityTests extends StaffCookieTestBase {
 
 		mvc.perform(withCookie(withForgedIdentity(patch("/api/v1/kitchen/products/" + product + "/availability"), forgedUser),
 				cook).with(csrf()).header(KEY, commandId.toString()).contentType("application/json")
-				.content("{\"status\":\"OUT_OF_STOCK\",\"restaurantId\":\"" + other + "\",\"requestedByUserId\":\""
+				.content("{\"expectedVersion\":0,\"status\":\"OUT_OF_STOCK\",\"reasonCode\":\"STOCK\",\"restaurantId\":\"" + other + "\",\"requestedByUserId\":\""
 						+ forgedUser + "\"}"))
 				.andExpect(status().isServiceUnavailable()).andExpect(jsonPath("$.code").value("MENU_UNAVAILABLE"));
 
@@ -271,7 +271,7 @@ class KitchenStaffCookieSecurityTests extends StaffCookieTestBase {
 				.andExpect(header().string(HttpHeaders.RETRY_AFTER, "2"));
 		mvc.perform(withCookie(patch("/api/v1/kitchen/products/" + UUID.randomUUID() + "/availability"), cook).with(csrf())
 				.header(KEY, UUID.randomUUID().toString()).contentType("application/json")
-				.content("{\"status\":\"OUT_OF_STOCK\"}")).andExpect(status().isServiceUnavailable())
+				.content("{\"expectedVersion\":0,\"status\":\"OUT_OF_STOCK\",\"reasonCode\":\"STOCK\"}")).andExpect(status().isServiceUnavailable())
 				.andExpect(jsonPath("$.code").value("AUTH_UNAVAILABLE"));
 		mvc.perform(get("/actuator/health")).andExpect(status().isOk());
 

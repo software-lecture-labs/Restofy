@@ -31,8 +31,9 @@ import java.util.Set;
 import java.util.UUID;
 
 /**
- * Verifies the request-bound service credential of the Kitchen service on its two internal routes (KITCHEN-REQUEST-01):
- * the availability command ({@code POST}) and the closed-products list ({@code GET}). It knows no other caller and nothing a
+ * Verifies the request-bound service credential of the Kitchen service on its three internal routes (KITCHEN-REQUEST-01):
+ * the availability command ({@code POST}), the closed-products list ({@code GET}) and the one-product availability read
+ * ({@code GET}, MENU-06). It knows no other caller and nothing a
  * browser sends: a request with a {@code Cookie}, {@code Origin} or {@code Content-Encoding} header is refused, and the staff
  * and guest identities of Menu never reach this chain.
  *
@@ -44,7 +45,8 @@ import java.util.UUID;
  *       {@code token_type=service}; {@code iat==nbf}, a lifetime of at most 30 seconds from {@code iat}, not valid in the
  *       future and not expired (a 5 second clock skew is allowed either way); a canonical UUID {@code jti}.</li>
  *   <li>A known route (method and exact path), its own {@code scope} ({@code menu:availability-command} for the command,
- *       {@code menu:closed-products-read} for the list), a canonical {@code restaurant_id}, {@code method} and {@code target}
+ *       {@code menu:closed-products-read} for the list, {@code menu:product-availability-read} for the one-product read), a
+ *       canonical {@code restaurant_id}, {@code method} and {@code target}
  *       (path plus the exact query string) bound to this request, and the SHA-256 of the exact body. For a command a
  *       canonical {@code on_behalf_of} user id is required too; for a read it is optional. It is audit information and
  *       grants nothing; a malformed one is refused.</li>
@@ -59,7 +61,7 @@ import java.util.UUID;
  * {@code CALLER_REFUSED} ("this attempt did nothing"). Without this, a command refused the first time (for example
  * {@code VERSION_CONFLICT}, which leaves no record) could be applied by re-sending the same signed request once the state had
  * changed, although Kitchen treats every refusal as final. If the record cannot be written the request is refused with 503
- * (an unknown outcome for Kitchen), never let through. The read-only list does not consume its credential.
+ * (an unknown outcome for Kitchen), never let through. The two reads do not consume their credential.
  */
 final class KitchenCallerFilter extends OncePerRequestFilter {
 
@@ -67,10 +69,14 @@ final class KitchenCallerFilter extends OncePerRequestFilter {
     static final String COMMAND_PATH = "/api/v1/internal/menu/kitchen/availability-commands";
     @SuppressWarnings("java:S1075") // a fixed route of the signed contract (ADR-MENU-010), never configurable: the security matchers and the signature bind it
     static final String CLOSED_PRODUCTS_PATH = "/api/v1/internal/menu/kitchen/closed-products";
+    @SuppressWarnings("java:S1075") // a fixed route of the signed contract (MENU-06), never configurable: the security matchers and the signature bind it
+    static final String PRODUCT_AVAILABILITY_PATH = "/api/v1/internal/menu/kitchen/product-availability";
     static final String COMMAND_SCOPE = "menu:availability-command";
     static final String CLOSED_PRODUCTS_SCOPE = "menu:closed-products-read";
+    static final String PRODUCT_AVAILABILITY_SCOPE = "menu:product-availability-read";
     static final String COMMAND_AUTHORITY = "KITCHEN_AVAILABILITY_COMMAND";
     static final String CLOSED_PRODUCTS_AUTHORITY = "KITCHEN_CLOSED_PRODUCTS_READ";
+    static final String PRODUCT_AVAILABILITY_AUTHORITY = "KITCHEN_PRODUCT_AVAILABILITY_READ";
     static final String ISSUER = "restofy-kitchen";
     static final String SUBJECT = "kitchen-service";
     static final String AUDIENCE = "restofy-menu";
@@ -107,6 +113,8 @@ final class KitchenCallerFilter extends OncePerRequestFilter {
     private static final Route COMMAND = new Route("POST", COMMAND_PATH, COMMAND_SCOPE, COMMAND_AUTHORITY, true);
     private static final Route CLOSED_PRODUCTS = new Route("GET", CLOSED_PRODUCTS_PATH, CLOSED_PRODUCTS_SCOPE,
             CLOSED_PRODUCTS_AUTHORITY, false);
+    private static final Route PRODUCT_AVAILABILITY = new Route("GET", PRODUCT_AVAILABILITY_PATH, PRODUCT_AVAILABILITY_SCOPE,
+            PRODUCT_AVAILABILITY_AUTHORITY, false);
 
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
@@ -165,7 +173,10 @@ final class KitchenCallerFilter extends OncePerRequestFilter {
         if (COMMAND.is(request)) {
             return COMMAND;
         }
-        return CLOSED_PRODUCTS.is(request) ? CLOSED_PRODUCTS : null;
+        if (CLOSED_PRODUCTS.is(request)) {
+            return CLOSED_PRODUCTS;
+        }
+        return PRODUCT_AVAILABILITY.is(request) ? PRODUCT_AVAILABILITY : null;
     }
 
     private Verified authenticate(String header) {

@@ -16,7 +16,7 @@ neyin bir karar beklediğini ayrı yazar.
 |---|---|---|---|---|
 | **Auth → Menu** (personel kimliği) | `restofy_access` çerezi yerelde doğrulanır; mutasyonda CSRF + `Origin`; yönetim yalnız ADMIN ([ADR-MENU-005](../decisions/ADR-MENU-005-auth-personel-kimligi.md)) | Auth `staff-v1` | `menu-e2e.mjs` A1, M1–M4 | — |
 | **Order → Menu** (ürün, fiyat, KDV) | `POST /api/v1/internal/menu/catalog/products:lookup`, Order'ın imzalı servis JWT'si ([ADR-MENU-009](../decisions/ADR-MENU-009-order-katalog-http-ucu.md)) | Order Menu istemcisi (#79) | `menu-e2e.mjs` O1–O2, `order-e2e.mjs` | D-09 resmi onayı |
-| **Kitchen → Menu** (availability komutu ve kapalı ürün listesi) | İki iç uç, Kitchen'ın imzalı servis JWT'si, tek kullanımlık kimlik ([ADR-MENU-010](../decisions/ADR-MENU-010-kitchen-http-uclari-ve-servis-kimligi.md)) | Kitchen Menu istemcisi **PR #85'te, `dev`'de değil** | `menu-e2e.mjs` K1–K7, Kitchen #85 dalının jar'ıyla | D-09; K-1/K-2 |
+| **Kitchen → Menu** (availability komutu, kapalı ürün listesi ve tek ürün okuması) | Üç iç uç (komut, kapalı liste, MENU-06 tek ürün okuması), Kitchen'ın imzalı servis JWT'si, komutta tek kullanımlık kimlik ([ADR-MENU-010](../decisions/ADR-MENU-010-kitchen-http-uclari-ve-servis-kimligi.md), [sözleşme](kitchen-http-contract.md)) | Kitchen Menu istemcisi **PR #85'te, `dev`'de değil** | `menu-e2e.mjs` K1–K7, #85'in K-2 öncesi bir jar'ıyla. Betik henüz `expectedVersion` göndermediği için güncel #85 jar'ıyla komut adımları geçmez. Güncel hâl Kitchen'ın geçici düzeneğinde denendi (21/21; Auth teyidi test karşılığı) | D-09 |
 | **Menu → QR** (müşteri restoranı) | Gerçek QR istemcisi; restoran yalnız QR'ın doğruladığı guest oturumundan ([ADR-MENU-008](../decisions/ADR-MENU-008-public-menu-guest-oturum-baglami.md)) | QR'ın Menu'ye özel iç ucu (#65), müşteri yolları (#71) | `menu-e2e.mjs` G1, P1–P3 | D-09 |
 | **Hız sınırı** | PostgreSQL sayaçları (V68), guest ve kullanıcı başına, restoran bütçesine yalnız ADMIN ([ADR-MENU-011](../decisions/ADR-MENU-011-api-hiz-siniri.md)) | — | `menu-e2e.mjs` M3, P3 | Değerler ve `MENU_TRUSTED_PROXY_CIDRS` ekip onayı |
 
@@ -71,13 +71,15 @@ hanesinde tam ifade ediliyorsa; aksi hâlde `null` + `priceIssue`. Desteklenmeye
 ## 5. Kitchen → Menu: availability komutları ve kapalı ürün listesi
 
 - `POST /api/v1/internal/menu/kitchen/availability-commands` → `{outcome, replayed, status, version}`;
-  `GET /api/v1/internal/menu/kitchen/closed-products?status=&page=&size=`. Tel biçimi ve hata kodları:
+  `GET /api/v1/internal/menu/kitchen/closed-products?status=&page=&size=`;
+  `GET /api/v1/internal/menu/kitchen/product-availability?productId=` → `{productId, status, version}` (MENU-06). Tel biçimi ve hata kodları:
   [`kitchen-http-contract.md`](kitchen-http-contract.md).
 - **İdempotency:** `(restaurantId, commandId)`; aynı içerik ilk makbuzu döndürür (replay tarihsel makbuzdur), farklı içerik 409
   `COMMAND_CONFLICT`. Reddedilen komut kayıt bırakmaz.
 - **Tek kullanımlık kimlik:** her imzalı komut isteğinin `jti`'si komut çalışmadan önce kalıcı kaydedilir (V69); aynı imzalı istek ikinci
   kez kabul edilmez (401 `CALLER_REFUSED`). Kitchen'ın yeniden denemesi yeni imzalı istektir.
-- **Sınır:** `expectedVersion` göndermeyen gecikmiş eski komut yeni durumu ezebilir (K-2 açık); kapatma nedeni Menu'de zorunludur (K-1 açık).
+- **Sınır:** `expectedVersion` Menu'de isteğe bağlıdır; göndermeyen gecikmiş eski komut yeni durumu ezebilir. Kitchen K-2 (Alper onayı, 2 Aralık 2026)
+  gereği her komutta gönderir. Kapatma nedeni Menu'de zorunludur; Kitchen K-1 (Alper onayı, 2 Aralık 2026) ile aynı kuralı uygular.
 - **Kitchen tarafı:** Menu istemcisi ve imzalayıcı Kitchen PR #85'tedir, `dev`'de değildir. E2E'de o dalın jar'ı kullanıldı; PR #85'e dokunulmadı.
 
 ## 6. Menu → QR: müşteri restoranı
@@ -148,7 +150,7 @@ Kitchen jar'ı verilmezse Kitchen adımları `SKIP` (bloke) olarak raporlanır, 
 |---|---|---|
 | 1 | D-09 servis kimliğinin resmi onayı | Hoca |
 | 2 | Kitchen'ın Menu istemcisinin `dev`'e alınması (PR #85) | Kitchen (Nisa) |
-| 3 | K-1 kapatma nedeni zorunluluğu, K-2 `expectedVersion` | Kitchen + ürün |
+| 3 | K-1 kapatma nedeni zorunluluğu, K-2 `expectedVersion`: **kararlandı** (Alper onayı, 2 Aralık 2026); Kitchen'da uygulandı (#85), Menu sözleşmesi değişmedi | Kitchen + ürün |
 | 4 | Hız sınırı değerleri ve `MENU_TRUSTED_PROXY_CIDRS` ENV'i | Ekip |
 | 5 | Ortak ortamda anahtar dağıtımı, TLS (Compose iç adresleri düz HTTP) ve rotasyon | Ekip (Alper) |
 | 6 | QR'sız menü, restoran açık/kapalı durumu (Admin) | Ürün + Admin |
