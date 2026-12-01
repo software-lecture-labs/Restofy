@@ -52,12 +52,7 @@ class KitchenOutboxDispatcherTests {
         UUID table = UUID.randomUUID();
         UUID line = UUID.randomUUID();
         UUID accepted = recordPlaced(tenant, order, table, line, "12");
-        UUID cancelled = recordEvent(tenant, order, 1, "OrderCancelled", Map.of(
-                "cancellationId", UUID.randomUUID(), "decidedAt", Instant.now(),
-                "paymentStatus", "PAID", "refundRequiredMinor", 500,
-                "reasons", List.of(Map.of("code", "CHANGED_MIND", "text", "private note", "source", "GUEST"),
-                        Map.of("text", "text without a code")),
-                "items", List.of(Map.of("orderItemId", line, "quantity", 2, "remainingQuantity", 0))));
+        UUID cancelled = recordCancellation(tenant, order, line);
         UUID foreign = recordPlaced(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID());
 
         var peer = mock(KitchenEventsHttpClient.class);
@@ -78,11 +73,42 @@ class KitchenOutboxDispatcherTests {
 
         assertEquals(3, sent.size());
         assertArrayEquals(sent.get(0), sent.get(1));
-        assertAcceptedMessage(json.readTree(sent.get(0)), accepted, table);
-        assertCancellationMessage(json.readTree(sent.get(2)), cancelled);
         assertEquals("DELIVERED", state(accepted));
         assertEquals("DELIVERED", state(cancelled));
         assertEquals("PENDING", state(foreign));
+    }
+
+    @Test
+    void projectsTheAcceptedAndCancelledMessagesWithoutAmountsGuestIdentityOrPaymentDetails() {
+        UUID tenant = UUID.randomUUID();
+        UUID order = UUID.randomUUID();
+        UUID table = UUID.randomUUID();
+        UUID line = UUID.randomUUID();
+        UUID accepted = recordPlaced(tenant, order, table, line, "12");
+        UUID cancelled = recordCancellation(tenant, order, line);
+
+        var peer = mock(KitchenEventsHttpClient.class);
+        List<byte[]> sent = new ArrayList<>();
+        when(peer.send(any(), any())).thenAnswer(invocation -> {
+            sent.add(invocation.getArgument(1));
+            return 204;
+        });
+        var dispatcher = dispatcher(tenant, peer);
+        dispatcher.dispatch();
+        dispatcher.dispatch();
+
+        assertEquals(2, sent.size());
+        assertAcceptedMessage(json.readTree(sent.get(0)), accepted, table);
+        assertCancellationMessage(json.readTree(sent.get(1)), cancelled);
+    }
+
+    private UUID recordCancellation(UUID tenant, UUID order, UUID line) {
+        return recordEvent(tenant, order, 1, "OrderCancelled", Map.of(
+                "cancellationId", UUID.randomUUID(), "decidedAt", Instant.now(),
+                "paymentStatus", "PAID", "refundRequiredMinor", 500,
+                "reasons", List.of(Map.of("code", "CHANGED_MIND", "text", "private note", "source", "GUEST"),
+                        Map.of("text", "text without a code")),
+                "items", List.of(Map.of("orderItemId", line, "quantity", 2, "remainingQuantity", 0))));
     }
 
     private static void assertAcceptedMessage(JsonNode message, UUID accepted, UUID table) {

@@ -28,6 +28,7 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -291,6 +292,35 @@ class StaffCookieAuthenticationApiTests {
     void guestCheckoutWithoutGuestCsrfProofIsStillRejected() throws Exception {
         mvc.perform(guestCheckout()).andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.message").value("Guest CSRF proof or Origin is invalid"));
+        verifyNoInteractions(auth, qr);
+    }
+
+    @Test
+    void browserCookiesNeverAuthenticateInternalServiceRoutes() throws Exception {
+        for (String path : List.of("/api/v1/internal/order-events/kitchen", "/api/v1/internal/order-events/payment")) {
+            mvc.perform(post(path)
+                            .cookie(access(), proof(), new Cookie("restofy_guest", GUEST_TOKEN),
+                                    new Cookie("restofy_guest_csrf", GUEST_CSRF))
+                            .header(HttpHeaders.ORIGIN, ORIGIN).header(CSRF_HEADER, PROOF)
+                            .header("X-Guest-CSRF", GUEST_CSRF)
+                            .contentType(MediaType.APPLICATION_JSON).content("{}"))
+                    .andExpect(status().isUnauthorized());
+        }
+        verifyNoInteractions(auth, qr);
+    }
+
+    @Test
+    void aStaffCookieWithAValidBrowserProofCannotUseGuestOnlyWrites() throws Exception {
+        mvc.perform(post("/api/v1/orders").cookie(access(), proof()).header(HttpHeaders.ORIGIN, ORIGIN)
+                        .header(CSRF_HEADER, PROOF).header("Idempotency-Key", "staff-checkout-1")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"expectedCartVersion\":1,\"expectedTotalMinor\":100}"))
+                .andExpect(status().isUnauthorized());
+        mvc.perform(post("/api/v1/carts/current/items").cookie(access(), proof())
+                        .header(HttpHeaders.ORIGIN, ORIGIN).header(CSRF_HEADER, PROOF)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"productId\":\"" + UUID.randomUUID() + "\",\"quantity\":1}"))
+                .andExpect(status().isUnauthorized());
         verifyNoInteractions(auth, qr);
     }
 

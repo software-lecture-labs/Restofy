@@ -176,6 +176,19 @@ class MenuCatalogHttpAdapterTests {
         peer.verify();
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"\"active\":null", "\"unrelated\":1"})
+    void anOptionWithoutAnActiveFlagMakesTheLookupUnavailable(String activeField) {
+        String option = """
+                {"optionId":"%s","name":"Cheese","type":"ADD","priceDeltaMinor":200,
+                "minQuantity":0,"maxQuantity":2,%s}
+                """.formatted(UUID.randomUUID(), activeField);
+        respond(products(product(PRODUCT, "1300", "1000", "")
+                .replace("\"options\":[]", "\"options\":[" + option + "]")));
+        assertUnavailable(adapter(), List.of(PRODUCT));
+        peer.verify();
+    }
+
     @Test
     void mapsMenusMinimalV1ResponseWithOptionsAndExplicitNulls() {
         UUID extra = UUID.randomUUID();
