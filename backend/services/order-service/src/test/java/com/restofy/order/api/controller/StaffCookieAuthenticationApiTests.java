@@ -253,6 +253,44 @@ class StaffCookieAuthenticationApiTests {
     }
 
     @Test
+    void guestCheckoutWithAnOriginIsNotRejectedByTheCorsPolicy() throws Exception {
+        var guest = new GuestSessionContext(TENANT, UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(),
+                GuestSessionContext.SessionState.ACTIVE);
+        when(qr.validateGuestSession(GUEST_TOKEN)).thenReturn(Optional.of(guest));
+
+        // There is no cart, so the application answers with a business error. A CORS rejection would be a plain 403.
+        mvc.perform(guestCheckout().header("X-Guest-CSRF", GUEST_CSRF))
+                .andExpect(status().isUnprocessableEntity()).andExpect(jsonPath("$.code").exists());
+        verify(qr).validateGuestSession(GUEST_TOKEN);
+        verifyNoInteractions(auth);
+    }
+
+    @Test
+    void guestCheckoutPreflightAllowsOnlyTheConfiguredOriginAndTheGuestHeaders() throws Exception {
+        var request = options("/api/v1/orders").header(HttpHeaders.ORIGIN, ORIGIN)
+                .header(HttpHeaders.ACCESS_CONTROL_REQUEST_METHOD, "POST")
+                .header(HttpHeaders.ACCESS_CONTROL_REQUEST_HEADERS, "content-type, idempotency-key, x-guest-csrf");
+        mvc.perform(request).andExpect(status().isOk())
+                .andExpect(header().string(HttpHeaders.ACCESS_CONTROL_ALLOW_ORIGIN, ORIGIN))
+                .andExpect(header().string(HttpHeaders.ACCESS_CONTROL_ALLOW_CREDENTIALS, "true"));
+        mvc.perform(options("/api/v1/orders").header(HttpHeaders.ORIGIN, "https://other.example.test")
+                .header(HttpHeaders.ACCESS_CONTROL_REQUEST_METHOD, "POST")).andExpect(status().isForbidden());
+        mvc.perform(options("/api/v1/orders").header(HttpHeaders.ORIGIN, ORIGIN)
+                .header(HttpHeaders.ACCESS_CONTROL_REQUEST_METHOD, "POST")
+                .header(HttpHeaders.ACCESS_CONTROL_REQUEST_HEADERS, "x-unlisted-header")).andExpect(status().isForbidden());
+        mvc.perform(options("/api/v1/orders").header(HttpHeaders.ORIGIN, ORIGIN)
+                .header(HttpHeaders.ACCESS_CONTROL_REQUEST_METHOD, "DELETE")).andExpect(status().isForbidden());
+        verifyNoInteractions(auth, qr);
+    }
+
+    @Test
+    void guestCheckoutWithoutGuestCsrfProofIsStillRejected() throws Exception {
+        mvc.perform(guestCheckout()).andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.message").value("Guest CSRF proof or Origin is invalid"));
+        verifyNoInteractions(auth, qr);
+    }
+
+    @Test
     void guestCancellationWithBothCookiesStillRequiresGuestCsrfProof() throws Exception {
         mvc.perform(guestCancellation(UUID.randomUUID()).cookie(proof()).header(CSRF_HEADER, PROOF))
                 .andExpect(status().isForbidden())
@@ -265,6 +303,13 @@ class StaffCookieAuthenticationApiTests {
                 .cookie(access(), new Cookie("restofy_guest", GUEST_TOKEN), new Cookie("restofy_guest_csrf", GUEST_CSRF))
                 .header(HttpHeaders.ORIGIN, ORIGIN).header("Idempotency-Key", "guest-cancellation-1")
                 .contentType(MediaType.APPLICATION_JSON).content("{\"cancelAll\":true}");
+    }
+
+    private static MockHttpServletRequestBuilder guestCheckout() {
+        return post("/api/v1/orders")
+                .cookie(new Cookie("restofy_guest", GUEST_TOKEN), new Cookie("restofy_guest_csrf", GUEST_CSRF))
+                .header(HttpHeaders.ORIGIN, ORIGIN).header("Idempotency-Key", "guest-checkout-1")
+                .contentType(MediaType.APPLICATION_JSON).content("{\"expectedCartVersion\":1,\"expectedTotalMinor\":100}");
     }
 
     private static MockHttpServletRequestBuilder fulfillment() {
