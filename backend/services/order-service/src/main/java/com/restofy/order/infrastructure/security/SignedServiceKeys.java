@@ -35,7 +35,7 @@ final class SignedServiceKeys {
                 keys.put(entry.getKey(), key);
             }
             return Map.copyOf(keys);
-        } catch (Exception ex) {
+        } catch (Exception _) {
             throw new IllegalStateException(property + " must contain RSA public keys of at least 2048 bits");
         }
     }

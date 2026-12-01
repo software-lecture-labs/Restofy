@@ -18,7 +18,7 @@ public class KitchenRestaurantScope {
         try {
             restaurants = Arrays.stream(configured.split(",", -1)).map(String::trim)
                     .map(KitchenRestaurantScope::restaurantId).distinct().toList();
-        } catch (IllegalArgumentException ex) {
+        } catch (IllegalArgumentException _) {
             throw new IllegalStateException("ORDER_KITCHEN_SERVICE_RESTAURANTS must list authorised restaurant UUIDs");
         }
     }

@@ -29,9 +29,11 @@ import java.util.concurrent.Executors;
 import static com.restofy.order.infrastructure.client.mock.DevFixtures.RESTAURANT_A;
 import static com.restofy.order.infrastructure.client.mock.DevFixtures.TABLE_SESSION_A1;
 import static com.restofy.order.infrastructure.client.mock.DevFixtures.USER_WAITER_A;
+import static org.hamcrest.Matchers.containsString;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -269,6 +271,37 @@ class OrderServeCommandApiTests extends AbstractCancellationApiTest {
         mvc.perform(signed(post(search), "POST", search, body, WAITER, RESTAURANT_A, "order:read")
                         .header(HttpHeaders.COOKIE, "restofy_access=browser"))
                 .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void waiterRoutesWithoutAUsableServiceCredentialAreUnauthorizedAndChangeNothing() throws Exception {
+        UUID order = readyOrder();
+        long version = versionOf(order);
+        var command = command(TABLE_SESSION_A1, version);
+        String serve = BASE + order + "/serve";
+        String statusRoute = BASE + order + "/serve-commands/" + command.commandId() + "?restaurantId=" + RESTAURANT_A;
+
+        // No Authorization header at all: the request is refused with the Service challenge.
+        mvc.perform(post(serve).secure(true).header(DELEGATION, WAITER).header("Idempotency-Key", command.commandId())
+                        .contentType(MediaType.APPLICATION_JSON).content(toJson(command)))
+                .andExpect(status().isUnauthorized())
+                .andExpect(header().string(HttpHeaders.WWW_AUTHENTICATE, containsString("Service")));
+        mvc.perform(get(URI.create(statusRoute)).secure(true).header(DELEGATION, WAITER))
+                .andExpect(status().isUnauthorized())
+                .andExpect(header().string(HttpHeaders.WWW_AUTHENTICATE, containsString("Service")));
+        // A Service credential without the delegated staff header, and with a blank one.
+        mvc.perform(post(serve).secure(true).header(HttpHeaders.AUTHORIZATION, "Service not-a-token")
+                        .contentType(MediaType.APPLICATION_JSON).content(toJson(command)))
+                .andExpect(status().isUnauthorized());
+        mvc.perform(post(serve).secure(true).header(HttpHeaders.AUTHORIZATION, "Service not-a-token")
+                        .header(DELEGATION, " ").contentType(MediaType.APPLICATION_JSON).content(toJson(command)))
+                .andExpect(status().isUnauthorized());
+        // A shared query route without any Authorization header is unauthenticated, not a server error.
+        mvc.perform(post("/api/v1/orders/search").secure(true).header(DELEGATION, WAITER)
+                        .contentType(MediaType.APPLICATION_JSON).content("{}"))
+                .andExpect(status().isUnauthorized());
+
+        assertEquals(version, versionOf(order));
     }
 
     private UUID readyOrder() throws Exception {

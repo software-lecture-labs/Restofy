@@ -92,7 +92,10 @@ public class KitchenOutboxDeliveryStore {
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public boolean complete(Attempt attempt, String error, Duration retryDelay) {
         boolean delivered = error == null;
-        String status = delivered ? "DELIVERED" : retryDelay == null ? "FAILED" : "PENDING";
+        String status = "DELIVERED";
+        if (!delivered) {
+            status = retryDelay == null ? "FAILED" : "PENDING";
+        }
         Long delay = retryDelay == null ? null : retryDelay.toMillis();
         return jdbc.update("""
                 UPDATE outbox_deliveries d SET status = ?, last_error_code = ?,
