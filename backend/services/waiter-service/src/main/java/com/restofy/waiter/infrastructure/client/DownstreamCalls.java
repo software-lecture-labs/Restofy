@@ -4,6 +4,7 @@ import com.restofy.waiter.domain.exception.DependencyException;
 import com.restofy.waiter.domain.exception.DependencyFailure;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.client.ResourceAccessException;
@@ -23,6 +24,8 @@ import java.util.function.Supplier;
 public final class DownstreamCalls {
 
     private static final Logger log = LoggerFactory.getLogger(DownstreamCalls.class);
+    static final long DEFAULT_RETRY_AFTER_SECONDS = 5;
+    static final long MAX_RETRY_AFTER_SECONDS = 3600;
 
     private DownstreamCalls() {
     }
@@ -73,9 +76,25 @@ public final class DownstreamCalls {
             case TIMEOUT -> dependency + " service did not answer in time";
             case UNAVAILABLE -> dependency + " service is unavailable";
             case REJECTED -> dependency + " service rejected the request from the waiter service";
+            case RATE_LIMITED -> dependency + " service is limiting requests; try again later";
             case BAD_RESPONSE -> dependency + " service returned an unusable response";
         };
-        return new DependencyException(dependency, failure, message, error);
+        return new DependencyException(dependency, failure, message, error,
+                failure == DependencyFailure.RATE_LIMITED ? retryAfter(error) : 0);
+    }
+
+    /**
+     * The delta-seconds Retry-After of a 429, bounded to one hour; a missing, dated or unreadable value gives the
+     * default. Waiter never resends on its own: the value only tells the waiter when to try again.
+     */
+    static long retryAfter(RestClientException error) {
+        if (error instanceof RestClientResponseException response && response.getResponseHeaders() != null) {
+            String value = response.getResponseHeaders().getFirst(HttpHeaders.RETRY_AFTER);
+            if (value != null && value.strip().matches("\\d{1,9}")) {
+                return Math.clamp(Long.parseLong(value.strip()), 1, MAX_RETRY_AFTER_SECONDS);
+            }
+        }
+        return DEFAULT_RETRY_AFTER_SECONDS;
     }
 
     private static DependencyFailure classify(RestClientException error) {
@@ -84,6 +103,7 @@ public final class DownstreamCalls {
             if (status == HttpStatus.UNAUTHORIZED.value() || status == HttpStatus.FORBIDDEN.value()) {
                 return DependencyFailure.REJECTED;
             }
+            if (status == HttpStatus.TOO_MANY_REQUESTS.value()) return DependencyFailure.RATE_LIMITED;
             return status >= HttpStatus.INTERNAL_SERVER_ERROR.value()
                     ? DependencyFailure.UNAVAILABLE : DependencyFailure.BAD_RESPONSE;
         }

@@ -94,7 +94,9 @@ public final class FakeBackends {
         /** Order rejects Waiter itself (no service identity). */
         UNAUTHORIZED,
         /** Order applies the command and answers 200 with an unreadable body. */
-        GARBAGE_ANSWER
+        GARBAGE_ANSWER,
+        /** Order's own rate limit refuses the request (429, Retry-After 23) without applying it. */
+        RATE_LIMITED
     }
 
     /** D-02 is open: whether a partially cancelled order may be served is Order's decision, not Waiter's. */
@@ -321,6 +323,7 @@ public final class FakeBackends {
      */
     private synchronized Response serveOrder(Request request) {
         ServeFault fault = serveFaults.poll();
+        if (fault == ServeFault.RATE_LIMITED) return Response.tooManyRequests("23");
         if (fault == ServeFault.SERVER_ERROR) return Response.json(503, "{}");
         if (fault == ServeFault.UNAUTHORIZED) return Response.json(401, "{}");
         if (fault == ServeFault.HANG_BEFORE_APPLY) return Response.json(504, "{}").delayed(1500);
@@ -401,6 +404,7 @@ public final class FakeBackends {
         Response denied = verifyDelegatedIdentity(request, UUID.fromString(request.query().get("restaurantId")), "order:serve");
         if (denied != null) return denied;
         ServeFault fault = statusFaults.poll();
+        if (fault == ServeFault.RATE_LIMITED) return Response.tooManyRequests("23");
         if (fault == ServeFault.SERVER_ERROR) return Response.json(503, "{}");
         if (fault == ServeFault.UNAUTHORIZED) return Response.json(401, "{}");
         ServeRecord known = serveRecords.get(commandId);

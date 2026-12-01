@@ -1,10 +1,11 @@
 package com.restofy.waiter.api.exception;
 
 import com.restofy.waiter.domain.exception.CallConflictException;
-import com.restofy.waiter.domain.exception.CallRateLimitedException;
 import com.restofy.waiter.domain.exception.DependencyException;
 import com.restofy.waiter.domain.exception.DependencyFailure;
 import com.restofy.waiter.domain.exception.InvalidRequestException;
+import com.restofy.waiter.domain.exception.RateLimitUnavailableException;
+import com.restofy.waiter.domain.exception.RateLimitedException;
 import com.restofy.waiter.domain.exception.ResourceNotFoundException;
 import com.restofy.waiter.domain.exception.ServeRejectedException;
 import com.restofy.waiter.domain.exception.ServeResultUnknownException;
@@ -73,7 +74,8 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
         ProblemDetail body = ProblemDetail.forStatusAndDetail(status, error.getMessage());
         body.setProperty("code", "DEPENDENCY_" + error.failure());
         body.setProperty(DEPENDENCY_PROPERTY, error.dependency());
-        return handleExceptionInternal(error, body, new HttpHeaders(), status, request);
+        return handleExceptionInternal(error, body, dependencyHeaders(error.failure(), error.retryAfterSeconds()),
+                status, request);
     }
 
     @ExceptionHandler(CallConflictException.class)
@@ -81,13 +83,24 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
         return problem(HttpStatus.CONFLICT, error.code(), error.getMessage(), request);
     }
 
-    @ExceptionHandler(CallRateLimitedException.class)
-    ResponseEntity<Object> rateLimited(CallRateLimitedException error, WebRequest request) {
-        HttpHeaders headers = new HttpHeaders();
-        headers.set(HttpHeaders.RETRY_AFTER, String.valueOf(error.retryAfterSeconds()));
+    /**
+     * Every request budget of this API: 429 with {@code Retry-After} in seconds and a stable code
+     * ({@code CALL_RATE_LIMITED} for the guest call limit of ADR-WAITER-002, {@code RATE_LIMITED} otherwise).
+     */
+    @ExceptionHandler(RateLimitedException.class)
+    ResponseEntity<Object> rateLimited(RateLimitedException error, WebRequest request) {
         ProblemDetail body = ProblemDetail.forStatusAndDetail(HttpStatus.TOO_MANY_REQUESTS, error.getMessage());
-        body.setProperty("code", "CALL_RATE_LIMITED");
-        return handleExceptionInternal(error, body, headers, HttpStatus.TOO_MANY_REQUESTS, request);
+        body.setProperty("code", error.code());
+        return handleExceptionInternal(error, body, retryAfter(error.retryAfterSeconds()),
+                HttpStatus.TOO_MANY_REQUESTS, request);
+    }
+
+    /** The counters cannot be used: the limits fail closed instead of letting the request through uncounted. */
+    @ExceptionHandler(RateLimitUnavailableException.class)
+    ResponseEntity<Object> rateLimitUnavailable(RateLimitUnavailableException error, WebRequest request) {
+        log.warn("Request rate limits are unavailable: {}", error.getCause() == null ? "unknown"
+                : error.getCause().getClass().getSimpleName());
+        return problem(HttpStatus.SERVICE_UNAVAILABLE, "RATE_LIMIT_UNAVAILABLE", error.getMessage(), request);
     }
 
     @ExceptionHandler(ServeRejectedException.class)
@@ -107,7 +120,8 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
         body.setProperty("code", "SERVE_RESULT_UNKNOWN");
         body.setProperty(COMMAND_ID_PROPERTY, error.commandId());
         body.setProperty(DEPENDENCY_PROPERTY, "order");
-        return handleExceptionInternal(error, body, new HttpHeaders(), status, request);
+        return handleExceptionInternal(error, body, dependencyHeaders(error.failure(), error.retryAfterSeconds()),
+                status, request);
     }
 
     @ExceptionHandler(TableCommandRejectedException.class)
@@ -128,7 +142,8 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
         body.setProperty("code", error.type().name() + "_RESULT_UNKNOWN");
         body.setProperty(COMMAND_ID_PROPERTY, error.commandId());
         body.setProperty(DEPENDENCY_PROPERTY, "qr");
-        return handleExceptionInternal(error, body, new HttpHeaders(), status, request);
+        return handleExceptionInternal(error, body, dependencyHeaders(error.failure(), error.retryAfterSeconds()),
+                status, request);
     }
 
     @ExceptionHandler(SnapshotLimitExceededException.class)
@@ -164,9 +179,20 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
     private static HttpStatus statusOf(DependencyFailure failure) {
         return switch (failure) {
             case TIMEOUT -> HttpStatus.GATEWAY_TIMEOUT;
-            case UNAVAILABLE -> HttpStatus.SERVICE_UNAVAILABLE;
+            case UNAVAILABLE, RATE_LIMITED -> HttpStatus.SERVICE_UNAVAILABLE;
             case REJECTED, BAD_RESPONSE -> HttpStatus.BAD_GATEWAY;
         };
+    }
+
+    private static HttpHeaders retryAfter(long seconds) {
+        HttpHeaders headers = new HttpHeaders();
+        headers.set(HttpHeaders.RETRY_AFTER, String.valueOf(Math.max(1, seconds)));
+        return headers;
+    }
+
+    /** A dependency that limited Waiter said when to try again; the waiter gets the same hint. */
+    private static HttpHeaders dependencyHeaders(DependencyFailure failure, long retryAfterSeconds) {
+        return failure == DependencyFailure.RATE_LIMITED ? retryAfter(retryAfterSeconds) : new HttpHeaders();
     }
 
     private ResponseEntity<Object> problem(HttpStatus status, String code, String detail, WebRequest request) {

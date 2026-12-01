@@ -18,6 +18,7 @@ import com.restofy.waiter.infrastructure.client.qr.QrCloseResultDto;
 import com.restofy.waiter.infrastructure.client.qr.QrRejectedException;
 import com.restofy.waiter.infrastructure.config.RestClientProperties;
 import com.restofy.waiter.infrastructure.persistence.repository.TableCommandRepository;
+import com.restofy.waiter.infrastructure.ratelimit.RateLimiter;
 import com.restofy.waiter.infrastructure.security.AuthenticatedStaff;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.PageRequest;
@@ -98,15 +99,18 @@ public class TableCommandService {
     private final SessionCallCloser callCloser;
     private final TransactionTemplate transaction;
     private final RestClientProperties timeouts;
+    private final RateLimiter rateLimits;
     private final Clock clock;
 
     public TableCommandService(QrClient qr, TableCommandRepository commands, SessionCallCloser callCloser,
-                               TransactionTemplate transaction, RestClientProperties timeouts, Clock clock) {
+                               TransactionTemplate transaction, RestClientProperties timeouts, RateLimiter rateLimits,
+                               Clock clock) {
         this.qr = qr;
         this.commands = commands;
         this.callCloser = callCloser;
         this.transaction = transaction;
         this.timeouts = timeouts;
+        this.rateLimits = rateLimits;
         this.clock = clock;
     }
 
@@ -130,7 +134,7 @@ public class TableCommandService {
         String digest = IdempotencyKeys.digest("CLOSE", tableId, tableSessionId, expectedSessionVersion, reason);
         TableCommand.Origin origin = new TableCommand.Origin(UUID.randomUUID(), restaurantId, tableId,
                 expectedSessionVersion, staff.staffUserId(), key, digest, now());
-        return submit(TableCommand.close(origin, tableSessionId, reason));
+        return submit(TableCommand.close(origin, tableSessionId, reason), staff);
     }
 
     /**
@@ -148,7 +152,7 @@ public class TableCommandService {
         }
         TableCommand.Origin origin = new TableCommand.Origin(UUID.randomUUID(), restaurantId, tableId,
                 expectedTableVersion, staff.staffUserId(), key, digest, now());
-        return submit(TableCommand.clean(origin));
+        return submit(TableCommand.clean(origin), staff);
     }
 
     /**
@@ -211,7 +215,15 @@ public class TableCommandService {
 
     // ----- internals -----
 
-    private Result submit(TableCommand fresh) {
+    /**
+     * Records and sends a new command. A repeat of a known command (same Idempotency-Key) is replayed before any
+     * limit is counted, so a close or cleaned whose answer was lost can always be completed by repeating it.
+     */
+    private Result submit(TableCommand fresh, AuthenticatedStaff staff) {
+        Optional<TableCommand> known = commands.findByRestaurantIdAndRequestedByUserIdAndIdempotencyKey(
+                fresh.getRestaurantId(), fresh.getRequestedByUserId(), fresh.getIdempotencyKey());
+        if (known.isPresent()) return replay(known.get(), fresh.getRequestDigest());
+        rateLimits.newTableCommand(staff);
         TableCommand command;
         try {
             command = commands.saveAndFlush(fresh);
@@ -261,7 +273,7 @@ public class TableCommandService {
         try {
             recorded = recorded(command);
         } catch (DependencyException failure) {
-            return unknown(command, failure.failure());
+            return unknown(command, failure);
         }
         if (recorded.isEmpty()) return send(command, false);
         Result settled = apply(command, recorded.get());
@@ -272,7 +284,9 @@ public class TableCommandService {
     /**
      * Sends the command once. QR refusing Waiter itself (401/403) proves only that this request was not processed;
      * it is final only for the first attempt. After an earlier attempt whose outcome is unknown, that attempt may
-     * still have been applied, so the command stays unknown.
+     * still have been applied, so the command stays unknown. A 429 on the first attempt likewise proves that QR
+     * processed nothing: the record is removed, so it neither stays unknown (the reconciler only asks, never resends)
+     * nor blocks a cleaned of the table, and the same request (same Idempotency-Key) starts afresh later.
      */
     private Result send(TableCommand command, boolean firstAttempt) {
         Verdict verdict;
@@ -288,7 +302,11 @@ public class TableCommandService {
                 commands.saveAndFlush(command);
                 throw rejection(command);
             }
-            return unknown(command, failure.failure());
+            if (failure.failure() == DependencyFailure.RATE_LIMITED && firstAttempt) {
+                commands.delete(command);
+                throw failure;
+            }
+            return unknown(command, failure);
         }
         return apply(command, verdict);
     }
@@ -372,10 +390,11 @@ public class TableCommandService {
     }
 
     /** No usable answer: remember that the outcome is unknown and tell the caller so, never "closed" or "failed". */
-    private Result unknown(TableCommand command, DependencyFailure failure) {
+    private Result unknown(TableCommand command, DependencyException failure) {
         command.markUnknown(now());
         commands.saveAndFlush(command);
-        throw new TableCommandUnknownException(command.getType(), command.getId(), failure);
+        throw new TableCommandUnknownException(command.getType(), command.getId(), failure.failure(),
+                failure.retryAfterSeconds());
     }
 
     private boolean isInFlight(TableCommand command) {
