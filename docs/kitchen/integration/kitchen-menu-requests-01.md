@@ -9,7 +9,7 @@ Bu belge Menu kodunda, testlerinde, migration'ında veya yapılandırmasında de
 
 ## 0. Durum güncellemesi (30 Kasım 2026)
 
-Merve, MENU-01–05'i [PR #50](https://github.com/software-lecture-labs/Restofy/pull/50)'de karşıladı (head `eca301c`; **`dev`'e birleşmedi**; `dev` `5a603f7`). Sözleşme #50'deki `docs/menu-service/kitchen-http-contract.md` ve ADR-MENU-010'dadır. Kitchen adaptörü bu sözleşmeye göre yazıldı ve gerçek Menu koduyla denendi ([rehber §11](../entegrasyon-rehberi.md#11-menu-entegrasyonu-kitchen-int-04)).
+Merve, MENU-01–05'i [PR #50](https://github.com/software-lecture-labs/Restofy/pull/50)'de karşıladı (head `eca301c`; **`dev`'e birleşmedi**; `dev` `5a603f7`). Sözleşme #50'deki `docs/menu-service/kitchen-http-contract.md` ve ADR-MENU-010'dadır. Kitchen adaptörü bu sözleşmeye göre yazıldı ve gerçek Menu koduyla denendi ([rehber §12](../entegrasyon-rehberi.md#12-menu-entegrasyonu-kitchen-int-04)).
 
 | Talep | #50'deki karşılığı | Kitchen'da |
 |---|---|---|
@@ -110,8 +110,8 @@ Menu'da bugün zaten karşılananlar (komut işleyicisi, kalıcı idempotency, r
 
 ## 4. Doğrulama sınırı
 
-Kitchen'ın davranışı yerel testlerle ve geçici bir ortamda **gerçek Menu komut işleyicisi ile #50'deki kapalı ürün servisine** karşı denendi. O denemede iki uygulama ayrı süreçlerde ve ayrı veritabanlarında çalıştı; aradaki HTTP, Menu'daki çağıran kimliği, hata kodları, Auth oturum teyidi ve ürün verisi **yalnız teste ait karşılıklardı** ve depoya girmedi. Bu deneme gelecekteki HTTP sözleşmesini, servis kimliğini veya ortak ortamı doğrulamaz. Ayrıntı: [entegrasyon rehberi §11](../entegrasyon-rehberi.md#11-menu-entegrasyonu-kitchen-int-04).
+Kitchen'ın davranışı yerel testlerle ve geçici bir ortamda **gerçek Menu komut işleyicisi ile #50'deki kapalı ürün servisine** karşı denendi. O denemede iki uygulama ayrı süreçlerde ve ayrı veritabanlarında çalıştı; aradaki HTTP, Menu'daki çağıran kimliği, hata kodları, Auth oturum teyidi ve ürün verisi **yalnız teste ait karşılıklardı** ve depoya girmedi. Bu deneme gelecekteki HTTP sözleşmesini, servis kimliğini veya ortak ortamı doğrulamaz. Ayrıntı: [entegrasyon rehberi §12](../entegrasyon-rehberi.md#12-menu-entegrasyonu-kitchen-int-04).
 
 ## 5. Menu PR'ı geldiğinde Kitchen'ın yapacakları
 
-**30 Kasım 2026: yapıldı** (rehber §11). İki yeni ENV eklendi: `KITCHEN_MENU_CALLER_KEY_ID`, `KITCHEN_MENU_CALLER_PRIVATE_KEY`. `.env.example` ve Compose'da boştur, yani adaptör varsayılan olarak kapalıdır; ortak ortam değerleri henüz verilmedi. İlk plan şuydu: Spring `RestClient` adaptörü (iki port), MENU-02'deki biçimde istek imzalama, onaylanırsa yeni Kitchen ENV'leri, yerel HTTP test sunucusuyla taşıma testleri (zaman aşımı, 5xx, eksik/bozuk gövde, yönlendirmenin izlenmemesi, token'ın loglanmaması) ve PR'ınız geçici, izole ortamda gerçek Menu ile uçtan uca doğrulama.
+**30 Kasım 2026: yapıldı** (rehber §12). İki yeni ENV eklendi: `KITCHEN_MENU_CALLER_KEY_ID`, `KITCHEN_MENU_CALLER_PRIVATE_KEY`. `.env.example` ve Compose'da boştur, yani adaptör varsayılan olarak kapalıdır; ortak ortam değerleri henüz verilmedi. İlk plan şuydu: Spring `RestClient` adaptörü (iki port), MENU-02'deki biçimde istek imzalama, onaylanırsa yeni Kitchen ENV'leri, yerel HTTP test sunucusuyla taşıma testleri (zaman aşımı, 5xx, eksik/bozuk gövde, yönlendirmenin izlenmemesi, token'ın loglanmaması) ve PR'ınız geçici, izole ortamda gerçek Menu ile uçtan uca doğrulama.

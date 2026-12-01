@@ -178,6 +178,9 @@ services:
     image: restofy/order-service:${APP_ENV:-dev}
     environment:
       <<: *database-env
+      ORDER_MENU_CALLER_KEY_ID: ${ORDER_MENU_CALLER_KEY_ID:-}
+      ORDER_MENU_CALLER_PRIVATE_KEY: ${ORDER_MENU_CALLER_PRIVATE_KEY:-}
+      ORDER_MENU_CALLER_RESTAURANT_ID: ${ORDER_MENU_CALLER_RESTAURANT_ID:-}
       DB_ORDER_NAME: ${DB_ORDER_NAME:?}
       ORDER_AUTH_STAFF_PUBLIC_KEY: ${ORDER_AUTH_STAFF_PUBLIC_KEY:-}
       APP_ENV: ${APP_ENV:-dev}
@@ -210,6 +213,8 @@ services:
       KITCHEN_AUTH_STAFF_PUBLIC_KEY: ${KITCHEN_AUTH_STAFF_PUBLIC_KEY:-}
       KITCHEN_MENU_CALLER_KEY_ID: ${KITCHEN_MENU_CALLER_KEY_ID:-}
       KITCHEN_MENU_CALLER_PRIVATE_KEY: ${KITCHEN_MENU_CALLER_PRIVATE_KEY:-}
+      KITCHEN_ORDER_CALLER_PUBLIC_KEYS: ${KITCHEN_ORDER_CALLER_PUBLIC_KEYS:-}
+      ORDER_KITCHEN_SERVICE_RESTAURANTS: ${ORDER_KITCHEN_SERVICE_RESTAURANTS:-}
     ports:
       - "127.0.0.1:${KITCHEN_SERVICE_HOST_PORT:?}:${BACKEND_INTERNAL_PORT:-8080}"
 
@@ -226,6 +231,9 @@ services:
       <<: *database-env
       DB_WAITER_NAME: ${DB_WAITER_NAME:?}
       WAITER_AUTH_STAFF_PUBLIC_KEY: ${WAITER_AUTH_STAFF_PUBLIC_KEY:-}
+      WAITER_QR_CALLER_KEY_ID: ${WAITER_QR_CALLER_KEY_ID:-}
+      WAITER_QR_CALLER_PRIVATE_KEY: ${WAITER_QR_CALLER_PRIVATE_KEY:-}
+      WAITER_QR_CALLER_RESTAURANT_ID: ${WAITER_QR_CALLER_RESTAURANT_ID:-}
     ports:
       - "127.0.0.1:${WAITER_SERVICE_HOST_PORT:?}:${BACKEND_INTERNAL_PORT:-8080}"
 
@@ -242,6 +250,13 @@ services:
       <<: *database-env
       DB_MENU_NAME: ${DB_MENU_NAME:?}
       MENU_IMAGE_ALLOWED_ORIGINS: ${MENU_IMAGE_ALLOWED_ORIGINS:-}
+      # Menu -> QR guest-session check (ADR-MENU-008). QR_SERVICE_URL comes from the shared runtime env. Empty key = connection off.
+      MENU_QR_CALLER_KEY_ID: ${MENU_QR_CALLER_KEY_ID:-}
+      MENU_QR_CALLER_PRIVATE_KEY: ${MENU_QR_CALLER_PRIVATE_KEY:-}
+      # Order -> Menu catalog lookup (ADR-MENU-009): public keys only, and the restaurants each key may read. Empty = nobody is trusted /
+      # a key reads no restaurant (fail-closed).
+      MENU_ORDER_CALLER_PUBLIC_KEYS: ${MENU_ORDER_CALLER_PUBLIC_KEYS:-}
+      MENU_ORDER_CALLER_RESTAURANTS: ${MENU_ORDER_CALLER_RESTAURANTS:-}
       # Auth staff JWT verification (ADR-MENU-005): public key only. Empty = staff authentication off (every management request is 401).
       MENU_AUTH_STAFF_PUBLIC_KEY: ${MENU_AUTH_STAFF_PUBLIC_KEY:-}
     ports:
