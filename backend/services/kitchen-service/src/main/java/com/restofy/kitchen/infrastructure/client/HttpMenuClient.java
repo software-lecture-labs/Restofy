@@ -60,6 +60,8 @@ public final class HttpMenuClient {
 	static final String CLOSED_PRODUCTS_PATH = menuPath("closed-products");
 	static final String PRODUCT_AVAILABILITY_PATH = menuPath("product-availability");
 	private static final String VERSION = "version";
+	private static final String PRODUCT_ID = "productId";
+	private static final String STATUS = "status";
 	static final String COMMAND_SCOPE = "menu:availability-command";
 	static final String CLOSED_PRODUCTS_SCOPE = "menu:closed-products-read";
 	static final String PRODUCT_AVAILABILITY_SCOPE = "menu:product-availability-read";
@@ -148,7 +150,7 @@ public final class HttpMenuClient {
 	private static byte[] commandBody(MenuAvailabilityCommand command) {
 		Map<String, Object> body = new LinkedHashMap<>();
 		body.put("commandId", command.commandId().toString());
-		body.put("productId", command.productId().toString());
+		body.put(PRODUCT_ID, command.productId().toString());
 		body.put("targetStatus", command.targetStatus().name());
 		body.put("reasonCode", command.reasonCode());
 		body.put("reasonText", command.reasonText());
@@ -161,7 +163,7 @@ public final class HttpMenuClient {
 			Map<?, ?> json = object(body);
 			Object version = json.get(VERSION);
 			if (!(json.get("outcome") instanceof String outcome) || !(json.get("replayed") instanceof Boolean replayed)
-					|| !(json.get("status") instanceof String status) || !whole(version)) {
+					|| !(json.get(STATUS) instanceof String status) || !whole(version)) {
 				return MenuAvailabilityPort.Result.unavailable("INVALID_RECEIPT");
 			}
 			return MenuAvailabilityPort.Result.confirmed(new MenuAvailabilityReceipt(MenuCommandOutcome.valueOf(outcome),
@@ -207,8 +209,8 @@ public final class HttpMenuClient {
 			if (!(element instanceof Map<?, ?> item) || !whole(item.get(VERSION))) {
 				throw new IllegalArgumentException("not a closed product");
 			}
-			products.add(new ClosedProduct(UUID.fromString(text(item, "productId", true)), text(item, "productName", false),
-					ProductAvailabilityStatus.valueOf(text(item, "status", true)), text(item, "reasonCode", false),
+			products.add(new ClosedProduct(UUID.fromString(text(item, PRODUCT_ID, true)), text(item, "productName", false),
+					ProductAvailabilityStatus.valueOf(text(item, STATUS, true)), text(item, "reasonCode", false),
 					text(item, "reasonText", false), Instant.parse(text(item, "changedAt", true)),
 					uuidOrNull(text(item, "changedByUserId", false)), ((Number) item.get(VERSION)).longValue(), flag(item, "published"),
 					flag(item, "active")));
@@ -269,11 +271,11 @@ public final class HttpMenuClient {
 		try {
 			Map<?, ?> json = object(reply.body());
 			Object version = json.get(VERSION);
-			if (!productId.toString().equals(json.get("productId")) || !whole(version) || ((Number) version).longValue() < 0) {
+			if (!productId.toString().equals(json.get(PRODUCT_ID)) || !whole(version) || ((Number) version).longValue() < 0) {
 				return MenuProductAvailabilityPort.Result.unavailable("INVALID_AVAILABILITY");
 			}
 			return MenuProductAvailabilityPort.Result.found(new MenuProductAvailability(productId,
-					ProductAvailabilityStatus.valueOf(text(json, "status", true)), ((Number) version).longValue()));
+					ProductAvailabilityStatus.valueOf(text(json, STATUS, true)), ((Number) version).longValue()));
 		} catch (IllegalArgumentException | JacksonException _) {
 			return MenuProductAvailabilityPort.Result.unavailable("INVALID_AVAILABILITY");
 		}

@@ -165,10 +165,10 @@ class KitchenProductAvailabilityVersionApiTests {
 
 		verify(menu, times(1)).change(any());
 		verifyNoInteractions(reads);
-		Map<String, Object> record = row(restaurant, key);
-		assertEquals("REJECTED", record.get("outcome"));
-		assertEquals("VERSION_CONFLICT", record.get("outcome_code"));
-		assertEquals(1L, record.get("expected_version"));
+		Map<String, Object> stored = row(restaurant, key);
+		assertEquals("REJECTED", stored.get("outcome"));
+		assertEquals("VERSION_CONFLICT", stored.get("outcome_code"));
+		assertEquals(1L, stored.get("expected_version"));
 	}
 
 	@Test
