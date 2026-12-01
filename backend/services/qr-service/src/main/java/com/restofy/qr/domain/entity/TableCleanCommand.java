@@ -4,11 +4,12 @@ import com.restofy.qr.domain.exception.TableCleanException.Code;
 import jakarta.persistence.*;
 import java.time.Instant;
 import java.util.UUID;
+import org.springframework.data.domain.Persistable;
 
 /** Immutable QR-local outcome of one Waiter table-cleaning command; the command ID is the idempotency key. */
 @Entity
 @Table(name = "table_clean_commands")
-public class TableCleanCommand {
+public class TableCleanCommand implements Persistable<UUID> {
     public enum Status { APPLIED, REJECTED }
 
     @Id @Column(name = "command_id") private UUID commandId;
@@ -22,6 +23,7 @@ public class TableCleanCommand {
 
     /** Table version right after the cleaning was applied; null for a rejection. */
     @Column(name = "applied_table_version", updatable = false) private Long appliedTableVersion;
+    @Transient private boolean newCommand = true;
 
     protected TableCleanCommand() { }
 
@@ -53,7 +55,13 @@ public class TableCleanCommand {
         return command;
     }
 
-    public UUID getCommandId() { return commandId; }
+    @Override public UUID getId() { return commandId; }
+    @Override public boolean isNew() { return newCommand; }
+
+    @PostPersist
+    @PostLoad
+    private void markStored() { newCommand = false; }
+
     public UUID getRestaurantId() { return restaurantId; }
     public UUID getTableId() { return tableId; }
     public String getRequestDigest() { return requestDigest; }

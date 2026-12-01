@@ -4,9 +4,9 @@ import java.time.Instant;
 import java.util.UUID;
 
 /**
- * Proposed, versioned "preparation of this order started in the kitchen" event (schemaVersion 1). Not yet agreed with
- * or implemented by the Order service; it is meant for the Order service only (the Order service has to see PREPARING
- * before it accepts READY). Minimal on purpose: no user, table, product, note or price data. It has the same envelope
+ * Kitchen's versioned "preparation of this order started in the kitchen" outbox event (schemaVersion 1), meant for the
+ * Order service only (it has to see PREPARING before it accepts READY). With the {@code kitchen-order} profile
+ * {@code HttpOrderEventSink} sends it to the Order service's {@code kitchen} endpoint as {@code kitchenStatus PREPARING}. Minimal on purpose: no user, table, product, note or price data. It has the same envelope
  * as {@link KitchenOrderReadyMessage}; {@code payload.preparationStatus} is always {@code PREPARING} and
  * {@code startedAt} is the instant the order moved to PREPARING.
  */

@@ -141,16 +141,9 @@ class MenuCatalogHttpAdapter implements MenuCatalogPort {
                                   List<CatalogOption> options, String priceVersion) {
 
         ProductSnapshot snapshot() {
-            if (published == null || available == null || options == null
-                    || (basePriceGrossMinor == null && (priceIssue == null || priceIssue.isBlank()))
-                    || (basePriceGrossMinor != null && priceIssue != null)) {
-                throw unavailable();
-            }
+            requireConsistentPrice();
             boolean supportedCurrency = MoneyConverter.isCanonicalCurrency(currency);
-            // Menu may report another pricing issue (e.g. VAT_EXCLUSIVE) before checking the currency.
-            if (!supportedCurrency && (basePriceGrossMinor != null || currency == null || !currency.matches("[A-Z]{3}"))) {
-                throw unavailable();
-            }
+            requireKnownCurrency(supportedCurrency);
             List<ProductOption> validOptions = new ArrayList<>();
             Set<UUID> optionIds = new HashSet<>();
             boolean priced = basePriceGrossMinor != null && taxRateBps != null;
@@ -161,12 +154,30 @@ class MenuCatalogHttpAdapter implements MenuCatalogPort {
                 option.validate();
                 if (option.priceDeltaMinor() != null) {
                     validOptions.add(option.snapshot());
-                } else if (option.active()) {
+                } else if (Boolean.TRUE.equals(option.active())) {
                     priced = false;
                 }
             }
             return new ProductSnapshot(productId, name, published.booleanValue(), available && priced,
                     supportedCurrency ? currency : null, basePriceGrossMinor, taxRateBps, validOptions, priceVersion);
+        }
+
+        /** Either a price or a price issue must be reported, never both and never neither. */
+        private void requireConsistentPrice() {
+            boolean hasIssue = priceIssue != null;
+            boolean missingIssue = priceIssue == null || priceIssue.isBlank();
+            if (published == null || available == null || options == null
+                    || (basePriceGrossMinor == null && missingIssue)
+                    || (basePriceGrossMinor != null && hasIssue)) {
+                throw unavailable();
+            }
+        }
+
+        /** Menu may report another pricing issue (e.g. VAT_EXCLUSIVE) before checking the currency. */
+        private void requireKnownCurrency(boolean supportedCurrency) {
+            if (!supportedCurrency && (basePriceGrossMinor != null || currency == null || !currency.matches("[A-Z]{3}"))) {
+                throw unavailable();
+            }
         }
     }
 

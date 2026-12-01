@@ -59,7 +59,7 @@ final class OrderServiceRequestSigner {
             if (key instanceof RSAPrivateKey rsa && rsa.getModulus().bitLength() >= 2048) {
                 return rsa;
             }
-        } catch (IllegalArgumentException | GeneralSecurityException ex) {
+        } catch (IllegalArgumentException | GeneralSecurityException _) {
             // Do not disclose key material or parser diagnostics.
         }
         throw new IllegalStateException(prefix + "_PRIVATE_KEY must be a Base64 PKCS#8 RSA key of at least 2048 bits");

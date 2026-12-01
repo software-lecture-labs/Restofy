@@ -68,7 +68,8 @@ class OrderCatalogProductionWiringTests {
 
     @Test
     void everyLookupIsRefusedAsUnauthenticated() {
-        assertThrows(UnauthenticatedException.class, () -> catalog.lookup(RESTAURANT, List.of(product)));
+        List<UUID> oneProduct = List.of(product);
+        assertThrows(UnauthenticatedException.class, () -> catalog.lookup(RESTAURANT, oneProduct));
         assertThrows(UnauthenticatedException.class, () -> catalog.lookup(RESTAURANT, List.of()));
         assertThrows(UnauthenticatedException.class, () -> catalog.lookup(null, null));
     }

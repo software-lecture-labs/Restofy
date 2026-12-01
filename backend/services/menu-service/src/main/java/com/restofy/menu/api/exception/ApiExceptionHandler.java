@@ -17,6 +17,8 @@ import com.restofy.menu.domain.exception.ProductOptionVersionConflictException;
 import com.restofy.menu.domain.exception.ProductVersionConflictException;
 import com.restofy.menu.domain.exception.PublicMenuNotFoundException;
 import com.restofy.menu.domain.exception.PublicMenuUnavailableException;
+import com.restofy.menu.domain.exception.RateLimitExceededException;
+import com.restofy.menu.domain.exception.RateLimitUnavailableException;
 import com.restofy.menu.domain.exception.UnauthenticatedException;
 import jakarta.servlet.http.HttpServletRequest;
 import org.slf4j.Logger;
@@ -69,6 +71,20 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
         return problem(HttpStatus.NOT_FOUND, "Not found", e.getMessage());
     }
 
+    /** A budget is spent: 429 and when to come back. Nothing about the counter, the key or the limit. */
+    @ExceptionHandler(RateLimitExceededException.class)
+    ResponseEntity<ProblemDetail> tooManyRequests(RateLimitExceededException e) {
+        return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS).header(HttpHeaders.RETRY_AFTER, String.valueOf(e.retryAfterSeconds()))
+                .cacheControl(CacheControl.noStore()).body(problem(HttpStatus.TOO_MANY_REQUESTS, "Too many requests", e.getMessage()));
+    }
+
+    /** The request could not be counted, so it is refused (fail-closed), never let through uncounted. */
+    @ExceptionHandler(RateLimitUnavailableException.class)
+    ResponseEntity<ProblemDetail> rateLimitUnavailable(RateLimitUnavailableException e) {
+        return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).header(HttpHeaders.RETRY_AFTER, String.valueOf(e.retryAfterSeconds()))
+                .cacheControl(CacheControl.noStore()).body(problem(HttpStatus.SERVICE_UNAVAILABLE, "Service unavailable", e.getMessage()));
+    }
+
     /** The restaurant could not be verified (QR gave no usable answer): nothing is served and the answer is never cached. */
     @ExceptionHandler(PublicMenuUnavailableException.class)
     ResponseEntity<ProblemDetail> menuUnavailable(PublicMenuUnavailableException e) {
@@ -101,8 +117,11 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
         String incidentId = UUID.randomUUID().toString();
         Object route = request.getAttribute(HandlerMapping.BEST_MATCHING_PATTERN_ATTRIBUTE);
         Throwable root = rootCause(e);
-        LOG.error("Unexpected {} (root cause {}) on {} {} [incident {}] at {}", e.getClass().getName(), root.getClass().getName(),
-                request.getMethod(), route == null ? "unmatched route" : route, incidentId, applicationFrames(root));
+        if (LOG.isErrorEnabled()) {
+            // applicationFrames walks the stack trace: only pay for it when the line is actually written.
+            LOG.error("Unexpected {} (root cause {}) on {} {} [incident {}] at {}", e.getClass().getName(), root.getClass().getName(),
+                    request.getMethod(), route == null ? "unmatched route" : route, incidentId, applicationFrames(root));
+        }
         ProblemDetail problem = problem(HttpStatus.INTERNAL_SERVER_ERROR, "Internal error", "An unexpected error occurred.");
         problem.setProperty("incidentId", incidentId);
         return problem;

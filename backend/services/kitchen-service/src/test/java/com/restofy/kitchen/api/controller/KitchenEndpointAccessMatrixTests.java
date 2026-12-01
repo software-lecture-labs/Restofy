@@ -37,6 +37,8 @@ class KitchenEndpointAccessMatrixTests extends StaffCookieTestBase {
 			"PATCH /api/v1/kitchen/orders/{orderId}/mark-ready",
 			"GET /api/v1/kitchen/orders/{orderId}/cancellation-requests",
 			"POST /api/v1/kitchen/orders/{orderId}/cancellation-requests",
+			"GET /api/v1/kitchen/orders/{orderId}/order-cancellations",
+			"POST /api/v1/kitchen/orders/{orderId}/order-cancellations/{cancellationId}/answer",
 			"PATCH /api/v1/kitchen/products/{productId}/availability",
 			"GET /api/v1/kitchen/products/closed",
 			"GET /api/v1/kitchen/reports/daily",

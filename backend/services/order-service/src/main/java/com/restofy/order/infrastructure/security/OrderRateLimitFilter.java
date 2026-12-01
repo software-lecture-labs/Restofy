@@ -84,7 +84,7 @@ final class OrderRateLimitFilter extends OncePerRequestFilter {
         long retryAfter;
         try {
             retryAfter = check(operation, scope, authentication.getPrincipal());
-        } catch (DataAccessException | TransactionException failure) {
+        } catch (DataAccessException | TransactionException _) {
             errors.write(response, ErrorCode.DEPENDENCY_UNAVAILABLE, "Request rate limits are currently unavailable");
             return;
         }
@@ -124,8 +124,8 @@ final class OrderRateLimitFilter extends OncePerRequestFilter {
             case StaffActor staff when operation == Operation.WAITER_READ || operation == Operation.WAITER_SERVE ->
                     new Scope("waiter", staff.restaurantId().toString());
             case StaffActor staff -> new Scope("staff", staff.restaurantId() + ":" + staff.userId());
-            case ServiceActor service -> new Scope("service", service.name() + ":" +
-                    (service.signedRequest() == null ? "" : service.signedRequest().restaurantId()));
+            case ServiceActor(var name, var signed) -> new Scope("service", name + ":" +
+                    (signed == null ? "" : signed.restaurantId()));
             case null, default -> null;
         };
     }

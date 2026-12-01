@@ -1,13 +1,14 @@
 # ADR-MENU-002 — Kitchen availability komutları: güvenilir çağıran, kalıcı idempotency ve sıralama sınırı
 
-- **Durum:** Menu sağlayıcı kararı kabul edildi; tüketici uyarlamaları ve ortak entegrasyon onayı bekleniyor
+- **Durum:** Menu sağlayıcı kararı kabul edildi ve uygulandı. HTTP ucu ve Kitchen servis kimliği [ADR-MENU-010](ADR-MENU-010-kitchen-http-uclari-ve-servis-kimligi.md) ile eklendi; gerçek Kitchen ile uçtan uca doğrulama ve D-09'un resmi onayı bekleniyor
+- **Güncelleme (2026-12-01):** "Bağlam" ve "Sonuç ve izleme" bölümlerindeki "HTTP ucu bulunmaz" ve `DenyAllKitchenCallerProvider` ifadeleri **o günkü (karar anındaki) durumdur**. `DenyAllKitchenCallerProvider` silindi. Güncel üretim sağlayıcısı `RequestKitchenCallerProvider`'dır: çağıranı yalnız o istekte `KitchenCallerFilter`'ın doğruladığı imzalı Kitchen servis JWT'sinden verir (restoran `restaurant_id`, yazar `on_behalf_of`); doğrulanmış istek yoksa çağıran yoktur ve komut 401 alır. Her imzalı komut isteği bir kez kullanılabilir (V69). Komut işleyicisinin kuralları (idempotency, replay, tek transaction, reddedilen komutun kayıt bırakmaması) değişmedi.
 - **Tarih:** 2026-10-30
 - **İnceleme güncellemesi:** 2026-11-11; Menu PR #19 / Kitchen PR #16 karşılaştırması
 - **Sahip:** Menu (Merve); Kitchen ve Auth ile ortak karar gerektirir
-- **İlgili kod:** `KitchenAvailabilityCommandService`, `TrustedKitchenCallerProvider`, `DenyAllKitchenCallerProvider`,
+- **İlgili kod:** `KitchenAvailabilityCommandService`, `TrustedKitchenCallerProvider`, `RequestKitchenCallerProvider` (eskiden `DenyAllKitchenCallerProvider`),
   `ProductAvailabilityCommand`, `ProductAvailabilityCommandRepository`, `V67__create_product_availability_commands.sql`
 
-## Bağlam
+## Bağlam (karar anındaki durum)
 
 Menu, ürün availability bilgisinin **tek yazarı ve sağlayıcı sözleşmesinin sahibidir**; Kitchen kapatma/açma komutunu ileten
 tüketicidir. Kitchen PR #16'nın `d7e6aabceda573f91c08faa665ffcdad893e6957` ucunda `MenuAvailabilityPort`, komut/durum
@@ -112,7 +113,7 @@ kalıcı saklanması tasarlanmalı; mevcut V67 yeniden yazılmamalıdır. Bu gö
 `expectedVersion` olmayan **gecikmiş eski bir komut yeni durumu ezebilir**: veritabanı komutun eski olduğunu bilemez. Gerçek Kitchen
 entegrasyonunda sıralama veya tazelik bilgisi (örneğin Kitchen'dan monoton sıra numarası ya da olay zamanı) ayrıca tasarlanmalıdır.
 
-## Sonuç ve izleme
+## Sonuç ve izleme (karar anındaki durum; güncel durum en üstteki notta)
 
 - Kitchen tüketici doğrulaması (zorunlu kapatma nedeni), isteğe bağlı sürüm, minimal cevap modeli, replay gösterimi,
   PRODUCT_INACTIVE farkı ve availability/kimlik hata eşlemeleri Kitchen ekibi ve hocayla ortaklaştırılmayı bekler.

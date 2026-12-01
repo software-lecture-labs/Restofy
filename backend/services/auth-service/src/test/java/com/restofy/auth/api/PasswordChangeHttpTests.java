@@ -4,7 +4,6 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
 
-import com.jayway.jsonpath.JsonPath;
 import com.restofy.auth.domain.entity.StaffUser;
 import com.restofy.auth.domain.enums.StaffRole;
 import com.restofy.auth.domain.policy.SessionPolicy;

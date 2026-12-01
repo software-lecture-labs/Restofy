@@ -15,14 +15,21 @@ public class TableCommandUnknownException extends RuntimeException {
     private final TableCommandType type;
     private final UUID commandId;
     private final DependencyFailure failure;
+    private final long retryAfterSeconds;
 
     public TableCommandUnknownException(TableCommandType type, UUID commandId, DependencyFailure failure) {
+        this(type, commandId, failure, 0);
+    }
+
+    /** {@code retryAfterSeconds}: what a rate-limiting dependency asked to wait, otherwise 0. */
+    public TableCommandUnknownException(TableCommandType type, UUID commandId, DependencyFailure failure, long retryAfterSeconds) {
         super("The result of the " + type.name().toLowerCase(Locale.ROOT) + " command is unknown. Do not "
                 + "assume the table was or was not changed; query the command or repeat the same request with the "
                 + "same Idempotency-Key.");
         this.type = type;
         this.commandId = commandId;
         this.failure = failure;
+        this.retryAfterSeconds = retryAfterSeconds;
     }
 
     public TableCommandType type() {
@@ -35,5 +42,9 @@ public class TableCommandUnknownException extends RuntimeException {
 
     public DependencyFailure failure() {
         return failure;
+    }
+
+    public long retryAfterSeconds() {
+        return retryAfterSeconds;
     }
 }

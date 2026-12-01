@@ -5,7 +5,6 @@ import java.net.http.HttpClient;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.Date;
 import java.util.UUID;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.RejectedExecutionException;
@@ -14,6 +13,7 @@ import java.util.concurrent.TimeUnit;
 
 import com.restofy.auth.infrastructure.config.AuthSettings;
 import com.restofy.auth.infrastructure.config.InternalHttpPolicy;
+import com.restofy.auth.infrastructure.security.JjwtTime;
 import io.jsonwebtoken.Jwts;
 import jakarta.annotation.PreDestroy;
 import org.slf4j.Logger;
@@ -102,10 +102,9 @@ public class MailClient {
 
     public String serviceToken(UUID messageId) {
         Instant now = clock.instant();
-        return Jwts.builder().issuer(settings.issuer()).subject(contract("subject"))
-                .audience().add(contract("audience")).and().id(messageId.toString())
-                .issuedAt(Date.from(now)).notBefore(Date.from(now))
-                .expiration(Date.from(now.plusSeconds(Long.parseLong(contract("ttl-seconds")))))
+        var builder = Jwts.builder().issuer(settings.issuer()).subject(contract("subject"))
+                .audience().add(contract("audience")).and().id(messageId.toString());
+        return JjwtTime.validity(builder, now, now.plusSeconds(Long.parseLong(contract("ttl-seconds"))))
                 .claim("token_type", contract("token-type")).claim("scope", contract("scope"))
                 .signWith(settings.privateKey(), Jwts.SIG.RS256).compact();
     }

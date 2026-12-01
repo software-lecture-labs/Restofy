@@ -98,7 +98,7 @@ public class TableCleanService {
         try {
             var table = views.get(restaurantId, command.getTableId());
             String rejection = command.getRejectionCode() == null ? null : command.getRejectionCode().name();
-            return new TableCleanResponse(command.getCommandId(), status, rejection, table);
+            return new TableCleanResponse(command.getId(), status, rejection, table);
         } catch (TableNotFoundException _) {
             throw new TableCleanException(Code.TABLE_NOT_FOUND);
         }

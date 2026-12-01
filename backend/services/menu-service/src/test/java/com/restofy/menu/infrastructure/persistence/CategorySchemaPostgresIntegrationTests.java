@@ -52,9 +52,9 @@ class CategorySchemaPostgresIntegrationTests {
     void flywayAppliedExactlyTheMenuMigrationsInOrder() {
         assertEquals(1, jdbc.queryForObject(
                 "SELECT count(*) FROM flyway_schema_history WHERE success AND version = '61' AND type = 'SQL'", Integer.class));
-        // V62 (products), V63 (availability), V64 (ingredients text), V65 (options) and V66 (nutrition bounds) and V67 (availability
-        // commands) are the only migrations after V61.
-        assertEquals(List.of("61", "62", "63", "64", "65", "66", "67"), jdbc.queryForList(
+        // V62 (products), V63 (availability), V64 (ingredients text), V65 (options), V66 (nutrition bounds), V67 (availability
+        // commands), V68 (rate limit windows) and V69 (used Kitchen credentials) are the only migrations after V61.
+        assertEquals(List.of("61", "62", "63", "64", "65", "66", "67", "68", "69"), jdbc.queryForList(
                 "SELECT version FROM flyway_schema_history ORDER BY installed_rank", String.class));
     }
 
@@ -166,7 +166,8 @@ class CategorySchemaPostgresIntegrationTests {
 
     @Test
     void nameLongerThan150CharactersIsRejected() {
-        var failure = assertThrows(DataIntegrityViolationException.class, () -> insert(RESTAURANT_A, null, "x".repeat(151)));
+        String tooLong = "x".repeat(151);
+        var failure = assertThrows(DataIntegrityViolationException.class, () -> insert(RESTAURANT_A, null, tooLong));
         assertNotNull(failure.getMessage());
     }
 }

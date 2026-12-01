@@ -13,6 +13,7 @@ import java.time.Instant;
 import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -151,7 +152,7 @@ class StaffCsrfProtectionTests {
         MockHttpServletRequest request = mutation();
         CsrfToken fallback = protection.generateToken(request);
         assertNotNull(fallback.getToken());
-        assertTrue(fallback.getToken().length() > 0);
+        assertFalse(fallback.getToken().isEmpty());
         assertTrue(!fallback.getToken().matches("\\d{1,12}\\.[A-Za-z0-9_-]{43}\\.[A-Za-z0-9_-]{43}"),
                 "a client can never produce a header equal to a generated fallback");
         MockHttpServletResponse response = new MockHttpServletResponse();

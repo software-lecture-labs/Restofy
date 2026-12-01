@@ -170,9 +170,17 @@ public class SecurityConfiguration {
         queries.setAllowedMethods(List.of("POST"));
         source.registerCorsConfiguration(WaiterAuthenticationFilter.SEARCH_PATH, queries);
         source.registerCorsConfiguration(WaiterAuthenticationFilter.SUMMARIES_PATH, queries);
-        for (String path : List.of(ORDERS, ORDER, HISTORY, ADMIN_REPORT)) {
+        for (String path : List.of(ORDER, HISTORY, ADMIN_REPORT)) {
             source.registerCorsConfiguration(path, read);
         }
+        // The orders collection lists orders for staff (GET) and is where a guest checks out (POST). Without POST here
+        // the CORS filter rejects every browser checkout before the guest filter can verify its Origin and CSRF proof.
+        // Only the method is added. X-Guest-CSRF is deliberately not allowed in a preflight: guest requests are not
+        // CORS-enabled elsewhere (carts have no CORS configuration, cancellations do not allow that header), so a
+        // cross-origin guest flow is not supported. A same-origin proxy sends no preflight and needs only the method.
+        var orders = new CorsConfiguration(read);
+        orders.setAllowedMethods(List.of("GET", "POST"));
+        source.registerCorsConfiguration(ORDERS, orders);
         var patch = new CorsConfiguration(read);
         patch.setAllowedMethods(List.of("PATCH"));
         source.registerCorsConfiguration(FULFILLMENT, patch);

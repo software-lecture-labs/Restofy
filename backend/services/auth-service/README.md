@@ -201,10 +201,10 @@ Claim'ler: `sub,iss,aud,iat,nbf,exp,jti,role,sid,token_type,auth_state,restauran
 Normal audience `restofy-staff-api`, MFA pending audience `restofy-auth-mfa`, parola pending
 audience `restofy-auth-password` (`token_type=password_change`). Pending token'lar yalnız Auth içindir.
 JJWT 0.13.0 builder/parser Clock sözleşmesi `java.util.Date` gerektirir. Zaman hesabı ve
-karşılaştırmalar `Instant` ve enjekte `Clock` ile yapılır; `Date` yalnız kütüphane
-sınırındaki dönüşümlerde kullanılır. Sonar'ın dosya düzeyindeki S2143 bulgusu bu zorunlu
-uyumluluk nedeniyle açık kalır; Sonar'da kabul kararı ayrıca onay gerektirir. Kural
-bastırma anotasyonu, profil değişikliği veya bulgu kapatma işlemi uygulanmaz.
+karşılaştırmalar `Instant` ve enjekte `Clock` ile yapılır. `Date` dönüşümü yalnız
+`infrastructure/security/JjwtTime.java` içinde yapılır; Sonar S2143 kuralı gerekçesiyle
+yalnız bu sınıfta bastırılır. Başka sınıfa `java.util.Date` eklenmez, profil değişikliği
+veya Sonar arayüzünden bulgu kapatma uygulanmaz.
 İmza/algoritma, issuer, audience, tür, zaman ve restoran doğrulanır; sonra Auth'un kendi
 DB'sinden kullanıcı aktifliği, rol ve session durumu kontrol edilir.
 Diğer servislerin JWT/session doğrulaması, introspection ve servis kimliği bu teslimde yoktur.

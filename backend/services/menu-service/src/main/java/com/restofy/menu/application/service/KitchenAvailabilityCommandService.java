@@ -29,8 +29,9 @@ import java.util.UUID;
 /**
  * Applies availability commands of the Kitchen service. Menu stays the only owner of availability; Kitchen only asks.
  *
- * <p>There is no HTTP entry point yet and the production caller provider is fail-closed, so in production no command is
- * processed at all until a verified service identity exists. Tests use a test-only trusted caller.
+ * <p>Its only HTTP entry point is {@code POST /api/v1/internal/menu/kitchen/availability-commands}, behind the Kitchen
+ * service signature check; the production caller provider is fail-closed, so without a verified Kitchen request no command
+ * is processed. Tests that call the service directly use a test-only trusted caller.
  *
  * <p>Order of work, all in ONE transaction (any failure leaves no command record, no history entry and no change):
  * trusted caller, argument validation, the product in the caller's restaurant, then the command id is claimed. A
@@ -65,6 +66,10 @@ public class KitchenAvailabilityCommandService {
     @Transactional
     public KitchenAvailabilityResult handle(KitchenAvailabilityCommand command) {
         TrustedKitchenCaller caller = callers.current().orElseThrow(UnauthenticatedException::new);
+        if (caller.onBehalfOfUserId() == null) {
+            // A change needs an author; the signature filter already requires one, this keeps the service safe on its own.
+            throw new UnauthenticatedException();
+        }
         Content content = validated(command, caller);
         UUID restaurantId = caller.restaurantId();
         products.findByIdAndRestaurantId(command.productId(), restaurantId).orElseThrow(ProductNotFoundException::new);

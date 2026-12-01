@@ -177,10 +177,14 @@ public class StaffRevocationStore {
         return new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Staff revocation state unavailable");
     }
 
-    public record Command(UUID operationId, UUID restaurantId, UUID userId, long revision, UUID generation, List<Target> targets) { }
+    public record Command(UUID operationId, UUID restaurantId, UUID userId, long revision, UUID generation, List<Target> targets) {
+        @Override public String toString() { return "StaffRevocationCommand[details=[REDACTED]]"; }
+    }
     public record Target(UUID sessionId, Instant denyUntil) { }
     public record Receipt(UUID operationId, UUID generation, String digest) { }
     public record Challenge(UUID nonce, boolean ready) { }
     public record Entry(UUID sessionId, UUID userId, Instant denyUntil) { }
-    public record Baseline(UUID operationId, UUID restaurantId, UUID generation, UUID nonce, List<Entry> entries) { }
+    public record Baseline(UUID operationId, UUID restaurantId, UUID generation, UUID nonce, List<Entry> entries) {
+        @Override public String toString() { return "StaffRevocationBaseline[details=[REDACTED]]"; }
+    }
 }

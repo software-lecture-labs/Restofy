@@ -118,23 +118,26 @@ class GuestSessionScopeTests {
     @Test
     void noDecisionIsUnavailableNeverASuccessAndNeverARefusal() {
         verifier.answer(TOKEN, new GuestSessionVerification.Unavailable());
-        assertThrows(PublicMenuUnavailableException.class, () -> run(request(ALPHA.toString(), guest(TOKEN))));
+        var unavailable = request(ALPHA.toString(), guest(TOKEN));
+        assertThrows(PublicMenuUnavailableException.class, () -> run(unavailable));
 
         verifier.reset();
         verifier.fail();
-        assertThrows(PublicMenuUnavailableException.class, () -> run(request(ALPHA.toString(), guest(TOKEN))));
+        var failing = request(ALPHA.toString(), guest(TOKEN));
+        assertThrows(PublicMenuUnavailableException.class, () -> run(failing));
 
         verifier.reset();
         verifier.answerNothing();
-        assertThrows(PublicMenuUnavailableException.class, () -> run(request(ALPHA.toString(), guest(TOKEN))));
+        var silent = request(ALPHA.toString(), guest(TOKEN));
+        assertThrows(PublicMenuUnavailableException.class, () -> run(silent));
         assertEquals(Optional.empty(), resolver.resolve(ALPHA.toString()));
     }
 
     @Test
     void aFailingVerifierDoesNotCarryTheCredentialIntoTheException() {
         verifier.fail();
-        PublicMenuUnavailableException e = assertThrows(PublicMenuUnavailableException.class,
-                () -> run(request(ALPHA.toString(), guest(TOKEN))));
+        var failing = request(ALPHA.toString(), guest(TOKEN));
+        PublicMenuUnavailableException e = assertThrows(PublicMenuUnavailableException.class, () -> run(failing));
         assertEquals("The menu is temporarily unavailable.", e.getMessage());
         assertEquals(null, e.getCause());
     }

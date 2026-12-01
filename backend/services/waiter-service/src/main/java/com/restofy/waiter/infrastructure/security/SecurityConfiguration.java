@@ -2,6 +2,8 @@ package com.restofy.waiter.infrastructure.security;
 
 import com.restofy.waiter.infrastructure.client.qr.QrClient;
 import com.restofy.waiter.infrastructure.config.AuthProperties;
+import com.restofy.waiter.infrastructure.ratelimit.RateLimiter;
+import com.restofy.waiter.infrastructure.ratelimit.RequestRateLimitFilter;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -14,6 +16,7 @@ import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.provisioning.InMemoryUserDetailsManager;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.access.intercept.AuthorizationFilter;
 import org.springframework.security.web.authentication.AnonymousAuthenticationFilter;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
@@ -35,6 +38,8 @@ import java.util.List;
  *   <li>{@code POST /api/v1/waiters/calls} is the single customer-facing endpoint. It needs the GUEST role,
  *       which only {@link GuestSessionAuthenticationFilter} grants, from the HttpOnly guest cookie of QR after QR
  *       verified it.</li>
+ *   <li>Every authorised request is counted in the budget of its route by {@link RequestRateLimitFilter}
+ *       (429 with {@code Retry-After}); see {@link RateLimiter}.</li>
  *   <li>CSRF protection is on for every mutation, with no exemption. {@link BrowserCsrfProtection} supplies the
  *       double-submit proof of Auth (staff) and of QR (guest) and checks the Origin against the allowlist.</li>
  * </ul>
@@ -49,7 +54,7 @@ public class SecurityConfiguration {
 
     @Bean
     SecurityFilterChain waiterSecurityFilterChain(HttpSecurity http, QrClient qr, StaffSessionVerifier staffSessions,
-            AuthProperties auth, Clock clock,
+            AuthProperties auth, Clock clock, RateLimiter rateLimits,
             @Qualifier("handlerExceptionResolver") HandlerExceptionResolver resolver) {
         BrowserCsrfProtection csrf = new BrowserCsrfProtection(auth.originSet(), clock);
         http
@@ -63,6 +68,8 @@ public class SecurityConfiguration {
                 .addFilterBefore(new StaffCookieAuthenticationFilter(staffSessions, resolver),
                         AnonymousAuthenticationFilter.class)
                 .addFilterBefore(new GuestSessionAuthenticationFilter(qr, resolver), AnonymousAuthenticationFilter.class)
+                // Only requests that passed authorization are counted, so no unverified caller opens a bucket.
+                .addFilterAfter(new RequestRateLimitFilter(rateLimits, resolver), AuthorizationFilter.class)
                 .authorizeHttpRequests(requests -> requests
                         .requestMatchers("/actuator/health", "/actuator/health/**", "/actuator/info").permitAll()
                         .requestMatchers(HttpMethod.POST, GuestSessionAuthenticationFilter.CALLS_PATH).hasRole("GUEST")

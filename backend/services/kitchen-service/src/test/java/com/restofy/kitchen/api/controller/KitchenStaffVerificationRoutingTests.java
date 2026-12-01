@@ -1,6 +1,8 @@
 package com.restofy.kitchen.api.controller;
 
+import com.restofy.kitchen.application.contract.OrderCancellationRequestedMessage;
 import com.restofy.kitchen.application.service.KitchenPreparationService;
+import com.restofy.kitchen.application.service.OrderCancellationConfirmationService;
 import com.restofy.kitchen.infrastructure.security.StaffAuthUnavailableException;
 import com.restofy.kitchen.infrastructure.security.StaffReadEndpoints;
 import com.restofy.kitchen.support.StaffTokens;
@@ -57,6 +59,8 @@ class KitchenStaffVerificationRoutingTests extends StaffCookieTestBase {
 	private KitchenPreparationService preparation;
 	@Autowired
 	private ApplicationContext context;
+	@Autowired
+	private OrderCancellationConfirmationService confirmations;
 
 	private final UUID restaurant = UUID.randomUUID();
 	private final String cook = StaffTokens.access("KITCHEN", restaurant, UUID.randomUUID());
@@ -68,6 +72,7 @@ class KitchenStaffVerificationRoutingTests extends StaffCookieTestBase {
 		ORDER_LIST("/orders", "/orders", 200),
 		ORDER_DETAIL("/orders/{orderId}", "/orders/{order}", 200),
 		CANCELLATION_HISTORY("/orders/{orderId}/cancellation-requests", "/orders/{order}/cancellation-requests", 200),
+		ORDER_CANCELLATIONS("/orders/{orderId}/order-cancellations", "/orders/{order}/order-cancellations", 200),
 		CLOSED_PRODUCTS("/products/closed", "/products/closed", 503),
 		DAILY_REPORT("/reports/daily", "/reports/daily?date=2026-11-26&timeZone=Europe/Istanbul", 200),
 		WASTE_LIST("/waste", "/waste", 200);
@@ -88,7 +93,8 @@ class KitchenStaffVerificationRoutingTests extends StaffCookieTestBase {
 		MARK_READY(HttpMethod.PATCH, "/orders/{orderId}/mark-ready", 200),
 		REQUEST_CANCELLATION(HttpMethod.POST, "/orders/{orderId}/cancellation-requests", 202),
 		CHANGE_AVAILABILITY(HttpMethod.PATCH, "/products/{productId}/availability", 503),
-		RECORD_WASTE(HttpMethod.POST, "/waste", 201);
+		RECORD_WASTE(HttpMethod.POST, "/waste", 201),
+		ANSWER_ORDER_CANCELLATION(HttpMethod.POST, "/orders/{orderId}/order-cancellations/{cancellationId}/answer", 202);
 
 		private final HttpMethod method;
 		private final String pattern;
@@ -102,16 +108,29 @@ class KitchenStaffVerificationRoutingTests extends StaffCookieTestBase {
 		}
 	}
 
+	/** The Order service's open cancellation question that {@link Change#ANSWER_ORDER_CANCELLATION} answers. */
+	private UUID cancellationId;
+
 	/** An order in the state the command needs. */
 	private UUID orderFor(Change change) {
 		UUID orderId = accept(restaurant);
-		if (change == Change.MARK_READY) {
+		if (change == Change.MARK_READY || change == Change.ANSWER_ORDER_CANCELLATION) {
 			preparation.startPreparation(restaurant, UUID.randomUUID(), UUID.randomUUID(), orderId);
+		}
+		if (change == Change.ANSWER_ORDER_CANCELLATION) {
+			UUID line = jdbc.queryForObject("""
+					SELECT i.order_item_id FROM kitchen_order_items i JOIN kitchen_orders o ON o.id = i.kitchen_order_id
+					WHERE o.restaurant_id = ? AND o.order_id = ? LIMIT 1
+					""", UUID.class, restaurant, orderId);
+			cancellationId = UUID.randomUUID();
+			confirmations.register(new OrderCancellationRequestedMessage(UUID.randomUUID(), OrderCancellationRequestedMessage.TYPE,
+					1, Instant.now(), restaurant, orderId, cancellationId, "FULL", true,
+					List.of(new OrderCancellationRequestedMessage.Item(line, 1))));
 		}
 		return orderId;
 	}
 
-	private static MockHttpServletRequestBuilder command(Change change, UUID orderId) {
+	private MockHttpServletRequestBuilder command(Change change, UUID orderId) {
 		String key = UUID.randomUUID().toString();
 		return (switch (change) {
 			case START_PREPARATION -> patch(BASE + "/orders/{id}/start-preparation", orderId);
@@ -122,6 +141,8 @@ class KitchenStaffVerificationRoutingTests extends StaffCookieTestBase {
 					.contentType("application/json").content("{\"status\":\"OUT_OF_STOCK\"}");
 			case RECORD_WASTE -> post(BASE + "/waste").contentType("application/json").content(
 					"{\"productId\":\"" + UUID.randomUUID() + "\",\"quantity\":2,\"reasonCode\":\"SPOILAGE\"}");
+			case ANSWER_ORDER_CANCELLATION -> post(BASE + "/orders/{id}/order-cancellations/{c}/answer", orderId, cancellationId)
+					.contentType("application/json").content("{\"decision\":\"APPROVED\"}");
 		}).header(KEY, key);
 	}
 
@@ -229,6 +250,7 @@ class KitchenStaffVerificationRoutingTests extends StaffCookieTestBase {
 
 		read(HttpMethod.GET, Read.ORDER_DETAIL, mine, outsider, 404);
 		read(HttpMethod.GET, Read.CANCELLATION_HISTORY, mine, outsider, 404);
+		read(HttpMethod.GET, Read.ORDER_CANCELLATIONS, mine, outsider, 404);
 		mvc.perform(withCookie(request(HttpMethod.GET, BASE + "/orders"), outsider)).andExpect(status().isOk())
 				.andExpect(jsonPath("$.totalElements").value(0));
 

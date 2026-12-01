@@ -61,8 +61,9 @@ class KitchenEventsHttpClientTests {
 
     @Test
     void requiresAnHttpsOrigin() {
-        assertThrows(IllegalStateException.class, () -> client(RestClient.builder(), "http://kitchen.example"));
-        assertThrows(IllegalStateException.class, () -> client(RestClient.builder(), "https://kitchen.example/path"));
+        var builder = RestClient.builder();
+        assertThrows(IllegalStateException.class, () -> client(builder, "http://kitchen.example"));
+        assertThrows(IllegalStateException.class, () -> client(builder, "https://kitchen.example/path"));
     }
 
     private static KitchenEventsHttpClient client(RestClient.Builder builder, String origin) {

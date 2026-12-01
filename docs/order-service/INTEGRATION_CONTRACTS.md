@@ -30,10 +30,11 @@ Order üç kimlik türünü, her biri kendi portu üzerinden doğrular. `X-Role`
 - `order-auth` kapalıyken personel için `Authorization: Staff <opak kimlik>` geliştirme/test sözleşmesidir. Gerçek Auth adaptörü ve mock personel adaptörü aynı profilde yüklenmez.
 - `order-qr` profili gelen QR lifecycle çağrılarının RS256 doğrulayıcısını, Order → QR HTTP adaptörünü ve QR sepet aktivitesi dispatcher'ını yükler. Bu profil `dev` veya `test` ile birlikte başlatılamaz. Gerçek Auth personel ve Menu katalog bağlantıları bu kapsamın dışındadır. `dev`, `test` veya `order-qr` dışındaki profillerde QR ve servis kimliği adaptörleri erişimi güvenli biçimde reddeder.
 - `order-kitchen` profili yalnız üç Kitchen olay ucu için kapsamı, HTTPS isteğini ve gövde özetini imzayla doğrular. Aynı profilde Order → Kitchen outbox iletimi açılır. `dev` veya `test` ile birleştirilemez. Kitchen alıcısı, göndericisi ve gerçek TLS bağlantısı devreye alma ön koşullarıdır. [Kitchen entegrasyon rehberi](kitchen-entegrasyon-rehberi.md)
+- `order-menu` profili Order → Menu imzalı HTTPS katalog çağrısını açar. Sepet ve checkout aynı katalog portunu kullanır. [Menu entegrasyon rehberi](menu-entegrasyon-rehberi.md)
 - Order, QR'ın ürettiği `restofy_guest` cookie'sinden tek bir 43 karakterli opak token okur ve her guest isteğinde ACTIVE bağlamı QR'dan doğrulatır. Guest yazma işlemleri tam olarak bir izinli `Origin`, tek `restofy_guest_csrf` cookie'si ve aynı değerde tek `X-Guest-CSRF` header'ı gerektirir. Order, Origin'i `CORS_ALLOWED_ORIGINS` ile karşılaştırır. Personel ve iç servis kimliği ayrı kalır. Guest Bearer istekleri reddedilir.
 - Salt okunur GET ve HEAD için CSRF kanıtı aranmaz. Birden fazla veya birleştirilmiş `Authorization` değeri kimlik doğrulamasından önce `400 INVALID_REQUEST` alır. `401` challenge'ı ilgili akışa göre `GuestSession`, `Staff` veya `Service` adını taşır. `GuestSession` challenge'ı cookie sözleşmesini belirtir.
 - **`dev` profili kimlik doğrulama yapmaz.** Sabit yer tutucu misafir, personel (ADMIN dahil) ve servis kimlikleri, API Gateway üzerinden gelen isteklerde de kabul edilir. Bu yüzden `dev` profili yalnızca yerel makinede kullanılmalı, paylaşılan veya erişilebilir bir sunucuda çalıştırılmamalıdır. Servis `dev` profiliyle açıldığında günlüğe tek ve belirgin bir uyarı bloğu yazılır (kimlik bilgilerini yazmaz, `dev` dışında üretilmez).
-- Hedef servis kimliği yöntemi (kısa ömürlü imzalı token) yalnız QR → Order çağrıları için uygulandı (`order-qr`). Kitchen ve Payment için SECURITY.md'de tarif edilen yöntem **UYGULANMADI**.
+- QR → Order (`order-qr`), Kitchen → Order (`order-kitchen`) ve delege Waiter çağrılarında kısa ömürlü imzalı servis kimliği uygulanır. Payment için gerçek servis kimliği **UYGULANMADI**: Payment kimliği yalnız `dev` ve `test` profillerindeki bellek içi adaptörde üretilir, kodda Payment için gerçek bir doğrulayıcı yoktur.
 - QR → Order credential üretimi ve dağıtım işi için [QR entegrasyon talebine](QR-REQUESTS-01.md) bakın.
 
 ### 2.1 Auth personel oturumu
@@ -41,9 +42,29 @@ Order üç kimlik türünü, her biri kendi portu üzerinden doğrular. `X-Role`
 - Order önce `restofy_access` JWT'sini Auth açık anahtarıyla yerelde doğrular. RS256, yapılandırılmış issuer, `restofy-staff-api` audience, geçerlilik süresi, UUID kimlikleri ve `q5-idle-v1` access politikası denetlenir. `iat` ile `nbf` aynı olmalı ve Order saatinden en fazla üç saniye ileride olabilir. Token ve oturum bitiş süreleri katı olarak uygulanır. Yalnız `AUTHENTICATED` access tokenı personel kimliği üretir.
 - Order ardından Auth'un mevcut `GET /api/v1/auth/session` uç noktasına yalnız access çerezini gönderir. Güncel oturum durumu, rol ve süreler her personel isteğinde doğrulanır. Oturum sorgusu personel aktivitesi kaydetmez ve sonuç önbelleğe alınmaz. Geçersiz veya iptal edilmiş oturum `401`, Auth erişim hatası veya doğrulanamayan yanıt `503` döndürür.
 - Personel yazma işlemlerinde `CORS_ALLOWED_ORIGINS` listesinden tek bir `Origin`, süresi geçmemiş tek bir `restofy_csrf` çerezi ve aynı değerde tek `X-CSRF-TOKEN` başlığı gerekir. Order çerezdeki bitiş zamanını kontrol eder ve çerez ile başlığı karşılaştırır. Auth'un refresh bilgisine bağlı CSRF imzası Auth'ta kalır. Tarayıcı başlık değerini Auth'un mevcut `GET /api/v1/auth/csrf` yanıtındaki `token` alanından alabilir.
-- CORS, yalnız personel erişimine izin verilen mevcut rota ve yöntemlerde izinli origin'lere credential'lı tarayıcı isteklerini açar. Preflight bir iş işlemi yapmaz ve Auth'a oturum sorgusu göndermez.
+- CORS, personel erişimine izin verilen mevcut rota ve yöntemlerde ve tek bir misafir istisnasında, `POST /api/v1/orders` (misafir checkout'u) yolunda izinli origin'lere credential'lı tarayıcı isteklerini açar. Misafir checkout'unda Origin ve `X-Guest-CSRF` kanıtını CORS değil misafir filtresi doğrular. Misafirin cross-origin tarayıcı akışı desteklenmez: `/api/v1/carts/**` için CORS yapılandırması yoktur, `/cancellations` ve `/api/v1/orders` preflight'ında `X-Guest-CSRF` izinli başlık değildir. Aynı origin proxy'sinde preflight oluşmaz. Preflight bir iş işlemi yapmaz ve Auth'a oturum sorgusu göndermez.
 - Auth doğrulaması yalnız personel erişimine izin verilen Order rotalarında çalışır. Ortak rotalarda `Authorization` başlığı yoksa ve `restofy_guest` çerezi varsa misafir akışı seçilir. Örneğin misafir iptal isteğinde misafir CSRF kanıtı, Origin ve QR oturumu doğrulanır. Geçersiz misafir çerezi isteği reddettirir. Yalnız personele açık rotalarda personel çerezi ve yazma işlemleri için personel CSRF kanıtı kullanılır. Order'ın mevcut rol, restoran ve sipariş sahipliği kontrolleri uygulanır.
 - Compose'da yalnız `order-service` için `SPRING_PROFILES_ACTIVE=order-auth` ve Auth'un TLS sertifikasına uyan HTTPS `AUTH_SERVICE_URL` kullanın. `ORDER_AUTH_STAFF_PUBLIC_KEY` değeri Auth personel JWT anahtarının Base64 X.509 açık anahtarıdır. `JWT_ISSUER` ve `JWT_ACCESS_TTL_SECONDS` Auth ile uyumlu olmalıdır. `order-auth`, Order'ın `dev`, `test` veya `local` profiliyle birlikte açılamaz.
+
+### 2.2 CSRF koruması ve kimlik doğrulama yöntemi
+
+Spring'in CSRF filtresi yalnız `order-auth` profilinde ve yalnız personel çerezi (`restofy_access`) ile kimlik doğrulanan tarayıcı isteklerinde çalışır (`SecurityConfiguration`, `requireCsrfProtectionMatcher`). Bu, korumayı kapatmak değil, her kimlik doğrulama yöntemine uygun CSRF denetimini seçmektir. SonarQube bu özelleştirmeyi `S4502` ("Make sure disabling Spring Security's CSRF protection is safe here") olarak işaretler. Aşağıdaki inceleme, her yöntemde CSRF'nin nasıl sağlandığını ve hangi testin bunu doğruladığını gösterir.
+
+| Kimlik doğrulama yöntemi | Tarayıcı kendiliğinden ekler mi | CSRF denetimi |
+| --- | --- | --- |
+| Misafir çerezi `restofy_guest` | Evet | Her yazma isteğinde tek izinli `Origin`, `restofy_guest_csrf` çerezi ve aynı değerde tek `X-Guest-CSRF` başlığı. Denetimi misafir filtresi yapar. |
+| Personel çerezi `restofy_access` (`order-auth`) | Evet | Her yazma isteğinde tek izinli `Origin`, süresi geçmemiş `restofy_csrf` çerezi ve aynı değerde tek `X-CSRF-TOKEN` başlığı (`StaffCsrfProtection`). |
+| `Authorization: Staff` (`order-auth` dışı) | Hayır | CSRF uygulanmaz. Başlığı tarayıcı kendiliğinden eklemez. `order-auth` açıkken bu şema kabul edilmez. |
+| `Authorization: Service` (QR, Kitchen) | Hayır | CSRF uygulanmaz. İmza istek yöntemini, hedefi ve gövde özetini bağlar. Çerezler iç servis rotalarında kimlik doğrulamaz. |
+| `Authorization: Service` ve `X-Restofy-Staff-Delegation` (Waiter) | Hayır | CSRF uygulanmaz. Waiter filtresi `Origin` veya `Cookie` taşıyan istekleri reddeder. |
+
+Doğrulayan testler:
+
+- Misafir: `HeaderAuthenticationSecurityTests.guestWritesRequireExactlyOneValidCsrfProofAndTrustedOrigin`, `StaffCookieAuthenticationApiTests.guestCheckoutWithoutGuestCsrfProofIsStillRejected` ve `guestCancellationWithBothCookiesStillRequiresGuestCsrfProof`.
+- Personel çerezi: `StaffCookieAuthenticationApiTests.cookieBasedWritesRequireExactlyOneOriginAndMatchingBrowserProof`, `expiredBrowserProofIsRejectedEvenWhenHeaderMatchesCookie` ve `cookieAuthenticatedPostQueriesStillRequireCsrf`.
+- Çerezlerin başka yöntemlerin yerine geçmemesi: `StaffCookieAuthenticationApiTests.browserCookiesNeverAuthenticateInternalServiceRoutes` (misafir ve personel çerezleri, geçerli CSRF kanıtıyla bile iç servis rotalarında `401` alır), `aStaffCookieWithAValidBrowserProofCannotUseGuestOnlyWrites` (personel çerezi misafir checkout'unu ve sepet yazmasını açamaz) ve `OrderServeCommandApiTests.signedReadsRejectMismatchedScopeTargetBodyAndBrowserHeaders` (Waiter isteğinde `Origin` ve `Cookie` reddedilir).
+
+Sonuç: çerezle kimlik doğrulanan her yazma yolunda CSRF kanıtı aranır. CSRF aranmayan yöntemlerde kimlik, tarayıcının kendiliğinden eklemediği açık bir başlıktan gelir. İncelemede, çerezle kimlik doğrulanıp CSRF denetiminden geçmeyen bir yazma yolu bulunmadı.
 
 ## 3. Uç noktalar
 
@@ -344,6 +365,8 @@ Order, V41–V50 zincirini ve onaylı V131 ek sürümünü kullanır. V50, payla
 - Bir sayaç grubunda kapasiteye (varsayılan 10.000) ulaşıldığında önce süresi dolmuş kayıtlar temizlenir. Yer açılamazsa bu grupta ilk kez sayaç açması gereken kimlikler `429` ve `Retry-After` alır. Mevcut sayaçlar kendi kotalarıyla çalışmaya devam eder. Aktif sayaçlar, istek hakkını pencere bitmeden yenilememek için korunur.
 
 ## 9. Açık işler
+
+- Servis sürümleri, örnek istekler, gerçek ağ kabul senaryosu ve çalıştırılan kontroller için [Order entegrasyon rehberi ve E2E doğrulama](ORDER_INTEGRATION_E2E.md) belgesine bakın.
 
 - Ortak tarayıcı akışı, QR entegrasyon ve guest-cookie dallarının birleşmesine ve QR rate limit kapısına bağlı. Tarayıcı sayfası `/api/v1` dışında çalışıyorsa bu path'e bağlı CSRF cookie'si sayfanın JavaScript'inden okunamaz. QR, Gateway ve frontend için ortak çözüm ayrıca kararlaştırılacak.
 - Order → Payment doğrulama sorgusu ve QR sepet aktivitesi ile Kitchen kabul/iptal kanalı dışındaki outbox teslimatları.
