@@ -10,8 +10,8 @@ import java.util.Optional;
  * Reads the guest credential QR issues to the browser ({@code restofy_guest}, ADR-QR-002 K3). Exactly one well-formed
  * cookie of that name counts; none, a malformed value or two cookies of the same name (which one the browser meant is
  * unknowable) mean "no credential". Nothing else is read: not a header, not a query or body field, not the staff
- * cookie. Whether a consumer service may read this cookie is still a question to QR (qr-request-01, decision 10);
- * until a real verifier is connected the value is never acted on.
+ * cookie. QR decided that Menu may read it only to ask QR's Menu-only internal endpoint (ADR-QR-002 §3, 26 November
+ * 2026): the value is passed to the verifier and is never logged, stored or cached, and it grants nothing by itself.
  */
 final class PublicGuestCookie {
 

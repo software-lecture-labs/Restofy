@@ -6,10 +6,11 @@ import com.restofy.menu.application.security.GuestToken;
 import org.springframework.stereotype.Component;
 
 /**
- * Fail-closed default: QR's guest-session verification is not connected, so no credential is ever vouched for and every
- * public menu request is a 404. It is a refusal, not an outage: Menu has nothing to retry. It is replaced by the real
- * QR client once QR and Auth agree on the contract and the service identity (qr-request-01, D-09). Do not make it
- * accept anything: there is no honest way to learn a restaurant from a cookie alone.
+ * Fail-closed default, used while Menu's QR signing key ({@code MENU_QR_CALLER_PRIVATE_KEY}) is not configured: no
+ * credential is ever vouched for and every public menu request is a 404. It is a refusal, not an outage: Menu has
+ * nothing to retry. With a valid key and configuration the real {@code QrGuestSessionVerifier} is the primary verifier
+ * instead (ADR-MENU-008). Do not make this one accept anything: there is no honest way to learn a restaurant from a
+ * cookie alone.
  */
 @Component
 class NotConnectedGuestSessionVerifier implements GuestSessionVerifier {

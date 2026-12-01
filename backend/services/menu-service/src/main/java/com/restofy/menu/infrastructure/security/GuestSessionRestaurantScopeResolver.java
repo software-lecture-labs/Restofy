@@ -12,8 +12,9 @@ import java.util.UUID;
  * value alone, a cookie, a header or a UUID that merely exists never counts, and a URL naming another restaurant than the
  * verified one is the same "not verified" answer, so a guest can only ever read the menu of their own restaurant.
  *
- * <p>Until a real {@code GuestSessionVerifier} is connected the default one verifies nothing, so this resolver answers
- * empty for every reference and the public menu stays fail-closed (404), exactly as the earlier deny-all resolver did.
+ * <p>With Menu's QR key configured the verifier is {@code QrGuestSessionVerifier}; without it the fail-closed default
+ * verifies nothing, so this resolver answers empty for every reference and the public menu is a 404, as the earlier deny-all
+ * resolver was. A rejected session, a different restaurant or an unreachable QR never produces a restaurant here.
  * Do not turn this into "the reference is the restaurant id" or a header reader.
  */
 @Component

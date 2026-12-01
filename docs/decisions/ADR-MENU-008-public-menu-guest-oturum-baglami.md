@@ -1,12 +1,14 @@
 # ADR-MENU-008 — Public menü: restoranın QR guest-oturum doğrulamasından alınması (altyapı)
 
-- **Durum:** Kabul edildi. QR sözleşmesi ve Menu servis kimliği PR #65 ile `dev`'de; **Menu tarafındaki gerçek QR istemcisi MENU-INT-04 ile eklendi** (anahtar yapılandırılmadıkça kapalı, üretimde ENV ve Compose bağlantısı ayrıca onay bekliyor)
-- **Tarih:** 2026-11-25 (MENU-INT-04)
+- **Durum:** Kabul edildi ve uygulandı. QR'ın Menu'ye özel iç ucu ve Menu servis kimliği sözleşmesi PR #65 ile (26 Kasım 2026), QR hız sınırları (K7) ve misafir yollarının açılması PR #71 ile (27 Kasım 2026 UTC) `dev`'e girdi. Menu'da **gerçek QR HTTP istemcisi** (`QrGuestSessionVerifier`) ve servis JWT imzalayıcısı var; ENV ve Docker Compose bağlantısı tamam. Geçerli anahtar ve yapılandırma varsa gerçek doğrulayıcı kullanılır; anahtar tanımlı değilse bağlantı **kapalıdır** (fail-closed, her müşteri isteği 404). D-09'un resmi (hoca) onayı ve ortak ortam/tarayıcı E2E'si açık
+- **Tarih:** 2026-11-25 (ilk karar), 2026-11-27 (gerçek QR istemcisi), 2026-12-01 (PR #55 incelemesi: anahtar koşulu ve belge güncellemesi)
 - **Sahip:** Menu (Merve); doğrulayıcı QR (Alper), servis kimliği Auth (Kerem)
-- **İlgili kod:** `GuestToken`, `GuestSessionVerification`, `GuestSessionVerifier`, `PublicGuestScopeInterceptor`, `GuestSessionRestaurantScopeResolver`, `NotConnectedGuestSessionVerifier`, `PublicGuestCookie`, `VerifiedGuestScope`, `PublicMenuWebConfiguration`
+- **İlgili kod:** `GuestToken`, `GuestSessionVerification`, `GuestSessionVerifier`, `PublicGuestScopeInterceptor`, `GuestSessionRestaurantScopeResolver`, `NotConnectedGuestSessionVerifier`, `PublicGuestCookie`, `VerifiedGuestScope`, `PublicMenuWebConfiguration`, `QrGuestSessionVerifier`, `QrRequestSigner`, `QrGuestSessionVerifiers`, `QrGuestVerifierConfiguration`
 - **Talep:** [qr-request-01](../menu-service/requests/qr-request-01.md) (QR'dan beklenen kararlar orada)
 
-## Bağlam
+## Bağlam (karar anındaki durum, 25 Kasım 2026)
+
+> Bu bölüm kararın yazıldığı günü anlatır. Sonrasında değişenler: Menu servis kimliği ve Menu'ye özel iç uç PR #65 ile geldi, müşteri yolları PR #71 ile açıldı, Menu'da gerçek istemci eklendi. Güncel durum: "MENU-INT-04 güncellemesi" ve "PR #55 incelemesi" bölümleri.
 
 [ADR-MENU-001](ADR-MENU-001-musteri-menusu-guven-modeli.md) müşteri menüsünün restoranını `PublicRestaurantScopeResolver` portuna bıraktı ve üretimde fail-closed (404) yaptı. Restoranı güvenilir biçimde QR bilir; ama QR'ın müşteri yolları kapalıdır, iç guest doğrulama ucu yalnız Order'ın servis kimliğini kabul eder ve Menu için tanımlı bir servis kimliği yoktur. Alper önerilen sözleşmeyi henüz onaylamadı. Bu ADR, **karardan bağımsız** olarak yazılabilen Menu altyapısını kaydeder; QR çağrısını, servis kimliğini ve QR'sız menüyü uydurmaz.
 
@@ -18,7 +20,7 @@
 4. **Çerez.** Yalnız `restofy_guest` adlı **tek** ve 43 karakterlik URL-safe çerez kimlik sayılır (ADR-QR-002 K3). Hiç, biçimsiz veya aynı isimli iki çerez "kimlik yok" demektir ve QR'a sorulmaz. Kimlik (`GuestToken`) metne çevrilince kendini gizler; yanıta, URL'ye, loga ve istisna metnine girmez.
 5. **QR'a gereksiz soru yok.** Kimlik yoksa veya URL referansı kanonik UUID değilse (hiçbir zaman doğrulanmış restoranla eşleşemez) QR'a sorulmaz.
 6. **HTTP eşlemesi.** `Verified` + eşleşen URL: menü (200). `Rejected`, kimlik yok, eşleşmeyen veya biçimsiz referans: ADR-MENU-001'deki aynı 404. `Unavailable`: `503`, sabit metin, `no-store`, **hiçbir menü verisi ve önbellek yok**; 404 ile karıştırılmaz.
-7. **Üretim varsayılanı bağlı değil; gerçek istemci yalnız anahtar tanımlıysa devreye girer.** `NotConnectedGuestSessionVerifier` her kimliği `Rejected` yapar. Yani QR bağlanana kadar hiçbir şey doğrulanmaz ve eski `DenyAll` çözümleyicinin davranışı (her müşteri isteği 404) aynen sürer. `PublicGuestSessionProductionWiringTests` bunun bekçisidir: iyi biçimli çerez ve restoranın gerçek UUID'siyle bile 404.
+7. **Anahtar yoksa varsayılan kapalı; gerçek istemci yalnız anahtar tanımlıysa devreye girer.** `MENU_QR_CALLER_PRIVATE_KEY` boşken `NotConnectedGuestSessionVerifier` her kimliği `Rejected` yapar: hiçbir şey doğrulanmaz ve eski `DenyAll` çözümleyicinin davranışı (her müşteri isteği 404) sürer. `PublicGuestSessionProductionWiringTests` bunun bekçisidir: iyi biçimli çerez ve restoranın gerçek UUID'siyle bile 404. Anahtar doluysa `QrGuestSessionVerifier` birincil doğrulayıcıdır.
 8. **Güvenlik zinciri değişmedi.** `MenuSecurityConfiguration` (müşteri zinciri yalnız `GET`) ve yönetim uçları olduğu gibidir; interceptor yönetim uçlarına uygulanmaz ve guest çerezi yönetim yetkisi vermez.
 
 ## Seçenekler
@@ -31,23 +33,27 @@
 
 ## Yapılmayanlar ve sınırlar (gizlenmiyor)
 
-- **QR'a gerçek HTTP istemcisi yok.** Önerilen uç ve yanıt biçimi qr-request-01'de bir **taslaktır**; kabul edilmemiştir. Servis kimliği (D-09) olmadan korumasız ya da uydurma kimlikli bir çağrı yazılmadı.
-- **`restofy_guest` adı QR kodundan alındı** ve bir tüketici servisin bu çerezi okuması ADR-QR-002 §3'te hâlâ açık soru (talep, karar 10). Gerçek doğrulayıcı bağlanana kadar çerezin değeri hiçbir yetkiye dönüşmez.
+> İlk iki madde ve "Önbellek ve yeniden deneme" maddesi **karar anındaki durumdur (25 Kasım)**; güncel karşılıkları köşeli parantez içinde.
+
+- **Karar anında QR'a gerçek HTTP istemcisi yoktu;** önerilen uç bir taslaktı ve servis kimliği olmadan çağrı yazılmadı. [Güncel: QR sözleşmesi PR #65 ile verildi, gerçek istemci 27 Kasım'da eklendi.]
+- **`restofy_guest` adı QR kodundan alındı;** karar anında bir tüketici servisin bu çerezi okuması ADR-QR-002 §3'te açık soruydu. [Güncel: Alper 26 Kasım 2026'da karar verdi: Menu çerezi yalnız QR'ın Menu'ye özel iç ucuna sormak için kullanır, loglamaz, saklamaz, önbelleğe almaz. Çerezin değeri tek başına hiçbir yetkiye dönüşmez.]
 - **URL referansı = restoran UUID'si** kuralı Menu'nun geçici kuralıdır. Restoran kaydı (Admin) gelirse ve slug kullanılırsa yeniden değerlendirilir.
 - **QR'sız menü etkinleştirilmedi** (talep, madde 6).
-- **Önbellek ve yeniden deneme yok**; kararları QR ile bekliyor.
+- **Önbellek ve yeniden deneme yok.** [Güncel: QR rehberiyle uyumlu karar olarak kaldı.]
 - Restoranın açık/kapalı durumu (Admin) okunamaz; müşteri menüsü bunu yansıtmaz.
-- `MenuSecurityConfiguration` ve README'ye dokunulmadı (MENU-INT-01 dalıyla çakışmamak için). README'deki "fail-closed port" anlatımı davranış olarak hâlâ doğrudur.
+- `MenuSecurityConfiguration` ve README'ye dokunulmadı (MENU-INT-01 dalıyla çakışmamak için). README'deki "fail-closed port" anlatımı, anahtar tanımlı değilken hâlâ doğrudur.
 
-## MENU-INT-04 durumu (25 Kasım 2026)
+## MENU-INT-04 durumu (25 Kasım 2026, karar anındaki durum)
 
-**KISMİ.** Menu tarafı hazır ve testli; gerçek doğrulama QR kararlarına ve servis kimliğine bağlı.
+> Tarihsel kayıt. "Bekliyor" satırları sonradan tamamlandı; güncel tablo için aşağıdaki "PR #55 incelemesi" bölümüne bakın.
+
+**KISMİ (25 Kasım).** Menu tarafı hazır ve testliydi; gerçek doğrulama QR kararlarına ve servis kimliğine bağlıydı.
 
 | Parça | Durum |
 |---|---|
 | Menu: restoran bağlamı çözümleme altyapısı, port, hata ayrımı, fail-closed varsayılan | Tamam, testli |
-| QR'a gerçek istemci | **Bekliyor** (QR sözleşmesi + D-09) |
-| Müşteri endpoint'lerinin gerçek restoranla çalışması | **Bekliyor** (üretimde 404) |
+| QR'a gerçek istemci | 25 Kasım: bekliyordu (QR sözleşmesi + D-09). Güncel: **uygulandı** (27 Kasım) |
+| Müşteri endpoint'lerinin gerçek restoranla çalışması | 25 Kasım: bekliyordu. Güncel: anahtar ve yapılandırma tanımlıysa **çalışır** (gerçek QR ile yerelde doğrulandı); tanımlı değilse 404 |
 | Çerezin Gateway'den Menu'ya taşınması, ortak ortamda uçtan uca deneme | Doğrulanmadı |
 
 ## MENU-INT-04 güncellemesi (27 Kasım 2026): gerçek QR istemcisi
@@ -85,4 +91,19 @@ durur (hata ayar adını söyler). Bu kural gevşetilmedi.
 | Birim ve sözleşme testleri | İmzalayıcı, istemci (her yanıt ve hata yolu), yapılandırma, log sızıntısı; QR'ın `MenuCallerFilter` kurallarını kaynak koddan yeniden uygulayan **sözleşme sunucusuna** karşı. Bunlar **E2E değildir** |
 | Tam zincir testi | Çerez, interceptor, gerçek HTTP istemci, çözümleyici, PostgreSQL menü okuması; QR yerine aynı sözleşme sunucusu |
 | **Gerçek iki servis** | QR (`dev`, `qr-order-inbound` profili) ve Menu iki ayrı süreç olarak, atılabilir PostgreSQL ve üretilmiş test anahtarlarıyla yerelde çalıştırıldı; curl ile 26 çağrı (geçerli oturum, iki restoran izolasyonu, kapalı/bitmiş/süresi dolmuş/bilinmeyen oturum, sahte başlık ve parametre, QR kesintisi ve dönüşü, QR'ın tanımadığı anahtar, bağlantı kapalıyken varsayılan). Süreçler ve anahtarlar silindi |
-| Yapılmayan | Tarayıcı, Gateway ve Compose üzerinden uçtan uca akış (QR misafir yolları K7 hız sınırıyla henüz açılmadı); QR'ın Order'a sorduğu sınır durumu (Order bağlı değilken 503 gözlendi) |
+| Yapılmayan | Tarayıcı, Gateway ve Compose üzerinden ortak ortamda uçtan uca akış (QR misafir yolları PR #71 ile açıldı, ama bu akış henüz denenmedi); QR'ın Order'a sorduğu sınır durumu (Order bağlı değilken 503 gözlendi) |
+
+## PR #55 incelemesi (1 Aralık 2026): güncel durum ve düzeltmeler
+
+| Parça | Durum |
+|---|---|
+| Gerçek QR HTTP istemcisi ve servis JWT imzalayıcısı | **Uygulandı** (`QrGuestSessionVerifier`, `QrRequestSigner`) |
+| Restoranın yalnız QR guest doğrulamasından alınması | **Uygulandı** (`GuestSessionRestaurantScopeResolver`, karar 3) |
+| ENV ve Docker Compose | **Tamam**: `MENU_QR_CALLER_KEY_ID`, `MENU_QR_CALLER_PRIVATE_KEY` (yalnız `menu-service`); `QR_SERVICE_URL` paylaşılan ortamdan |
+| Anahtar yokken davranış | **Fail-closed**: `NotConnectedGuestSessionVerifier`, her müşteri isteği 404 |
+| Hız sınırı (K7, PR #71) | Müşteri yollarını kapsar; **iç servis uçlarını kapsamaz**. Menu'nün kullandığı iç doğrulama ucu mevcut sözleşmede **429 üretmez**. Menu yine de 404 dışındaki her yanıtı (olası bir 429 dahil) 503 sayar |
+| Gerçek QR ile yerel iki servis testi | **Yapıldı** (yukarıdaki "Doğrulama kapsamı") |
+| Ortak ortam, Gateway ve tarayıcı E2E | **Yapılmadı** |
+| D-09 resmi (hoca) onayı | **Bekliyor** |
+
+**Anahtar koşulu düzeltmesi (Alper'in tespiti).** Bağlantıyı açan koşul eskiden `@ConditionalOnExpression("'${restofy.menu.qr.caller-private-key:}' != ''")` idi: özel anahtar SpEL ifadesinin içine metin olarak giriyordu. Değerde tek tırnak olunca ifade ayrıştırılamıyor, `SpelParseException`/`ParseException` mesajında anahtar açıkça görünüyordu; tırnak ifadeyi kapatıp başka SpEL kodu da çalıştırabilirdi. Koşul artık `QrGuestVerifierConfiguration.PrivateKeyConfigured` adlı bir Spring `Condition`'dır ve `Environment.getProperty` ile yalnız değerin boş olup olmadığına bakar; değer hiçbir ifadeye girmez. Geçersiz, zayıf, tırnaklı veya ortasında tırnak olan anahtar, uygulamayı başlangıçta yalnız ayar adını söyleyen bir hatayla durdurur (testli). Anahtar doğrulama kuralları (Base64 PKCS#8 RSA, en az 2048 bit) değişmedi.

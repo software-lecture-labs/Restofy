@@ -18,8 +18,10 @@ package com.restofy.menu.application.security;
  * An implementation must not log, store or echo the credential, and must not call anything while a Menu database
  * transaction is open: it is called from the web layer before the menu is read.
  *
- * <p>The production implementation is not connected to QR yet (the QR contract and the service identity, D-09, are not
- * decided), so nothing is verified and every public menu request stays a 404.
+ * <p>Production: when Menu's own signing key ({@code MENU_QR_CALLER_PRIVATE_KEY}) and the QR settings are configured and valid,
+ * the implementation is {@code QrGuestSessionVerifier}, which asks QR's Menu-only internal endpoint with a signed service
+ * credential (ADR-MENU-008). Without a key the connection is off: {@code NotConnectedGuestSessionVerifier} verifies nothing
+ * and every public menu request is a 404 (fail-closed). An invalid key or setting stops the application at startup.
  */
 public interface GuestSessionVerifier {
 

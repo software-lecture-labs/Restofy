@@ -32,7 +32,10 @@ class QrGuestVerifierConfigurationTests {
         Throwable root = context.getStartupFailure();
         StringBuilder all = new StringBuilder();
         for (Throwable t = root; t != null; t = t.getCause()) {
-            all.append(t.getMessage()).append('\n');
+            all.append(t).append('\n');
+            for (Throwable suppressed : t.getSuppressed()) {
+                all.append(suppressed).append('\n');
+            }
         }
         return all.toString();
     }
@@ -82,20 +85,70 @@ class QrGuestVerifierConfigurationTests {
         }
     }
 
+    /** Asserts a safe startup failure for {@code key}: the setting is named, and neither the value nor a part of it appears. */
+    private void refusedWithoutEcho(String key) {
+        configured("https://qr.example.org", "k", key).run(context -> {
+            String message = failure(context);
+            assertTrue(message.contains("MENU_QR_CALLER_PRIVATE_KEY"), "the setting must be named");
+            assertFalse(message.contains(key), "the key value must not be echoed");
+            String core = key.replace("'", "");
+            if (core.length() >= 24) {
+                // Any recognisable slice of the key (start, middle, end) counts as a leak too.
+                for (String slice : new String[] {core.substring(0, 24), core.substring(core.length() / 2 - 12, core.length() / 2 + 12),
+                        core.substring(core.length() - 24)}) {
+                    assertFalse(message.contains(slice), "a part of the key value must not be echoed");
+                }
+            }
+            assertFalse(message.contains("SpelParseException") || message.contains("ParseException"),
+                    "the key must never reach an expression parser");
+        });
+    }
+
     @Test
-    void aBadOrWeakPrivateKeyStopsTheApplicationWithoutEchoingIt() throws Exception {
+    void anEmptyPrivateKeyLeavesTheConnectionOffAndStartsNormally() {
+        configured("https://qr.example.org", "k", "").run(context -> {
+            assertNull(context.getStartupFailure());
+            assertTrue(context.getBeansOfType(GuestSessionVerifier.class).isEmpty(), "fail-closed: no verifier without a key");
+        });
+    }
+
+    @Test
+    void anInvalidPrivateKeyStopsTheApplicationWithoutEchoingIt() {
+        for (String key : new String[] {"not-base64!!", "AAAA", "MIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcwggSjAgEAAoIBAQC-not-a-key"}) {
+            refusedWithoutEcho(key);
+        }
+        String publicOnly = Base64.getEncoder().encodeToString(Jwts.SIG.RS256.keyPair().build().getPublic().getEncoded());
+        refusedWithoutEcho(publicOnly);
+    }
+
+    @Test
+    void aWeakPrivateKeyStopsTheApplicationWithoutEchoingIt() throws Exception {
         KeyPairGenerator weak = KeyPairGenerator.getInstance("RSA");
         weak.initialize(1024);
         KeyPair small = weak.generateKeyPair();
-        String weakKey = Base64.getEncoder().encodeToString(small.getPrivate().getEncoded());
-        String publicOnly = Base64.getEncoder().encodeToString(Jwts.SIG.RS256.keyPair().build().getPublic().getEncoded());
-        for (String key : new String[] {"not-base64!!", "AAAA", weakKey, publicOnly}) {
-            configured("https://qr.example.org", "k", key).run(context -> {
-                String message = failure(context);
-                assertTrue(message.contains("MENU_QR_CALLER_PRIVATE_KEY"), message);
-                assertFalse(message.contains(key), "the key value must not be echoed");
-            });
-        }
+        refusedWithoutEcho(Base64.getEncoder().encodeToString(small.getPrivate().getEncoded()));
+    }
+
+    @Test
+    void aPrivateKeyWrappedInSingleQuotesStopsTheApplicationWithoutEchoingIt() {
+        // Regression (PR #55 review): a quoted value used to break the SpEL condition and print the key in the parse error.
+        refusedWithoutEcho("'" + KEY + "'");
+    }
+
+    @Test
+    void aPrivateKeyWithASingleQuoteInsideStopsTheApplicationWithoutEchoingIt() {
+        int middle = KEY.length() / 2;
+        refusedWithoutEcho(KEY.substring(0, middle) + "'" + KEY.substring(middle));
+        refusedWithoutEcho(KEY.substring(0, middle) + "' + T(java.lang.Runtime).getRuntime() + '" + KEY.substring(middle));
+    }
+
+    @Test
+    void theConditionOnlyChecksWhetherTheSettingHasContent() {
+        runner.withPropertyValues("restofy.menu.qr.service-url=https://qr.example.org", "restofy.menu.qr.caller-key-id=k")
+                .run(context -> {
+                    assertNull(context.getStartupFailure());
+                    assertTrue(context.getBeansOfType(GuestSessionVerifier.class).isEmpty(), "no key setting at all: off");
+                });
     }
 
     @Test

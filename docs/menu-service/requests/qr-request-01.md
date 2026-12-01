@@ -8,9 +8,9 @@
 | **Talep eden** | Menu Service (Merve) |
 | **İlgili servis ve ekip** | QR Service (Alper). Madde 4 servis kimliği olduğu için Auth (Kerem); madde 6 restoran kaydı olduğu için Admin (Umut) |
 | **Bağlı PDA görevi** | MENU-INT-04 — Public Menu restoran doğrulama entegrasyonu |
-| **Durum** | **QR yanıtladı (PR #65, `dev`'de); Menu tarafındaki gerçek istemci MENU-INT-04 ile eklendi** ([ADR-MENU-008](../../decisions/ADR-MENU-008-public-menu-guest-oturum-baglami.md)). Üretimde bağlantı, Menu'nun kendi anahtarı tanımlanana kadar **kapalıdır** (her müşteri isteği 404); ENV ve Compose bağlantısı ayrıca onay bekliyor |
+| **Durum** | **QR yanıtladı ve Menu tarafı uygulandı.** QR'ın Menu'ye özel iç ucu ve Menu servis kimliği PR #65 ile, QR hız sınırları (K7) ve misafir yollarının açılması PR #71 ile `dev`'e girdi. Menu'da gerçek QR HTTP istemcisi ve servis JWT imzalayıcısı var; restoran yalnız QR guest doğrulamasından alınır; ENV ve Compose bağlantısı tamam ([ADR-MENU-008](../../decisions/ADR-MENU-008-public-menu-guest-oturum-baglami.md)). Menu'nun anahtarı tanımlı değilse bağlantı **kapalıdır** (fail-closed, her müşteri isteği 404). Gerçek QR ile yerel iki servis testi yapıldı; ortak ortam ve tarayıcı E2E'si **yapılmadı** |
 
-Bu belge bir taleptir. QR, Admin ve Auth kodunda değişiklik içermez. Aynı PR'da Menu'da yalnız karardan bağımsız altyapı vardır (ADR-MENU-008); QR çağrısı, servis kimliği ve QR'sız menü eklenmemiştir. Etiketler: **[DOĞRULANDI]** koddan veya belgeden okunan gerçek, **[ÖNERİ]** Menu'nun teklifi (onaylı değil), **[AÇIK]** karar bekleyen konu.
+Bu belge bir taleptir; QR, Admin ve Auth kodunda değişiklik içermez. **Bölüm 2–10, 25 Kasım 2026'daki talep anındaki durumu anlatır** ve tarihsel kayıt olarak korunmuştur: o gün Menu'da yalnız karardan bağımsız altyapı vardı, QR çağrısı ve servis kimliği yoktu. **Güncel durum ve QR'ın yanıtları: bölüm 11.** QR'sız menü bugün de eklenmemiştir. Etiketler: **[DOĞRULANDI]** koddan veya belgeden okunan gerçek, **[ÖNERİ]** Menu'nun teklifi (onaylı değil), **[AÇIK]** karar bekleyen konu.
 
 ## Dayanak
 
@@ -29,15 +29,15 @@ Amaç, Menu'nun müşteri isteğinde restoranı yalnız QR'ın doğruladığı b
 
 ## 2. Mevcut durum
 
-### 2.1 Menu tarafı [DOĞRULANDI]
+### 2.1 Menu tarafı [DOĞRULANDI — talep anındaki durum, 25 Kasım]
 
 - Müşteri uçları yalnız `GET`: `/api/v1/menu/public/restaurants/{restaurantRef}/categories`, `/products`, `/products/{productId}`. Oturumsuz ve çerezsiz açıktır. Yanıtlar `Cache-Control: no-store`.
-- Restoran tek bir porttan çözülür: `PublicRestaurantScopeResolver.resolve(String restaurantRef) → Optional<UUID>`. Bu talebin yazıldığı sırada tek üretim uygulaması her şeyi reddeden bir çözümleyiciydi; şimdi `GuestSessionRestaurantScopeResolver`: restoranı yalnız QR guest doğrulamasının onayladığı ve URL'nin aynen adlandırdığı durumda güvenilir sayar. Doğrulayıcı (`GuestSessionVerifier`) üretimde `NotConnectedGuestSessionVerifier`'dır ve her kimliği reddeder, yani her müşteri isteği hâlâ 404. Test doğrulayıcısı yalnız `src/test`'tedir.
+- Restoran tek bir porttan çözülür: `PublicRestaurantScopeResolver.resolve(String restaurantRef) → Optional<UUID>`. Bu talebin yazıldığı sırada tek üretim uygulaması her şeyi reddeden bir çözümleyiciydi; şimdi `GuestSessionRestaurantScopeResolver`: restoranı yalnız QR guest doğrulamasının onayladığı ve URL'nin aynen adlandırdığı durumda güvenilir sayar. Doğrulayıcı (`GuestSessionVerifier`) o gün üretimde `NotConnectedGuestSessionVerifier`'dı ve her kimliği reddediyordu. **Güncel:** Menu'nun anahtarı tanımlıysa gerçek `QrGuestSessionVerifier` kullanılır; tanımlı değilse `NotConnectedGuestSessionVerifier` fail-closed varsayılandır (bölüm 11).
 - Doğrulanmamış restoran, gizli/bilinmeyen/başka restoranın ürünü ve kategorisi **aynı 404 gövdesini** döndürür. Sorgular çözülen `restaurantId` ile kapsamlanır. Yanıt DTO'larında restoran kimliği yoktur.
 - **Menu'da hazır (karardan bağımsız):** guest çerezi (`restofy_guest`) tek ve biçimli ise `GuestSessionVerifier` portuna, transaction'dan önce web katmanında bir kez sorulur. Sonuç `Verified(restaurantId)`, `Rejected` veya `Unavailable`'dır; `Unavailable` 503, diğerleri 404 olur ve menü verisi dönmez. Port imzası değişmedi, guest bağlamı istek özniteliğiyle taşınır (ayrıntı ADR-MENU-008).
-- **Hazır olmayan:** QR'a gerçek HTTP istemcisi. Madde 4'teki sözleşme kabul edilene ve servis kimliği (D-09) belli olana kadar yazılmayacak.
+- **Talep anında hazır olmayan:** QR'a gerçek HTTP istemcisi. **Güncel:** QR sözleşmesi (PR #65) sonrasında MENU-INT-04 ile uygulandı (`QrGuestSessionVerifier`, `QrRequestSigner`; bölüm 11).
 
-### 2.2 QR tarafı [DOĞRULANDI]
+### 2.2 QR tarafı [DOĞRULANDI — talep anındaki durum, 25 Kasım]
 
 | Konu | Gerçek durum |
 |---|---|
@@ -45,14 +45,14 @@ Amaç, Menu'nun müşteri isteğinde restoranı yalnız QR'ın doğruladığı b
 | `POST /api/v1/qr/validate` | Gövde `{ "qrToken": "…" }`. Başarıda `qrId, restaurantId, tableId, tableNumber, displayName, checkedAt`. Geçersiz, pasif, süresi dolmuş veya pasif masadaki QR için 404. Oturum açmaz |
 | `POST /api/v1/qr/table-sessions/open` | Her kabul edilen taramada yeni guest oturumu ve `restofy_guest` (HttpOnly) ile `restofy_guest_csrf` çerezleri |
 | Guest çerezi | `restofy_guest`: HttpOnly, `Path=/api/v1`, `SameSite=Strict`, 12 saat, değer 43 karakter. QR her kullanımda oturumu yeniden doğrular (ADR-QR-002 K5) |
-| Müşteri uçlarının erişimi | `validate`, `table-sessions/open` ve `guest-sessions/activity` QR'ın güvenlik zincirinde **misafir yoludur ve `denyAll()`** ile kapalıdır. Kodda açıklama: "hız sınırı değişikliği açar (ayrı public endpoint onayı)". Yani bugün dışarıdan **çalışmaz** |
+| Müşteri uçlarının erişimi | `validate`, `table-sessions/open` ve `guest-sessions/activity` QR'ın güvenlik zincirinde **misafir yoludur ve `denyAll()`** ile kapalıydı. Kodda açıklama: "hız sınırı değişikliği açar (ayrı public endpoint onayı)". **Güncel:** PR #71 (K7) ile hız sınırlarıyla birlikte açıldı |
 | Misafir yollarının koşulları | Tek ve izinli `Origin`, JSON içerik türü, `Authorization` başlığı **yok**. Bu, tarayıcı kanıtıdır, servisten servise çağrıya uygun değildir |
 | İç guest doğrulama | `POST /api/v1/internal/qr/guest-sessions/validate`, gövde `{ "guestToken": "…" }`. Yalnız `qr-order-inbound` profilinde var. Yalnız **Order'ın** servis kimliğini kabul eder: `Authorization: Service <JWT>`, `iss=restofy-order`, `sub=order-service`, `aud=restofy-qr`, `scope=qr:guest-session`, `restaurant_id`, `method/target/body_sha256`, `jti`, en çok 30 sn. `Cookie` ve `Origin` varsa reddeder |
 | İç doğrulama yanıtı | `200`: `restaurantId, tableId, tableSessionId, guestSessionId, state=ACTIVE, checkedAt`. Tanınmayan/kullanılamayan guest 404. Doğrulama oturum aktivitesini **yenilemez** |
 | Restoran kontrolü | İç uç, çağıranın `restaurant_id` claim'ini QR'ın `AUTH_RESTAURANT_ID` değeriyle karşılaştırır ve uyuşmayan guest'i 404 yapar (`validateForOrder`). Restoranı **öğrenmek** için değil, **doğrulamak** için tasarlanmıştır. Token-only `validate(token)` metodu serviste vardır ama HTTP ucuna bağlı değildir |
 | Order bağımlılığı | `validateForOrder`, yerel süreler ACTIVE'i kanıtlayamazsa Order'a sorabilir. Salt okunur menü için istenmeyen bir bağımlılık olabilir |
 | Gateway | `/api/v1/qr/**` ve `/api/v1/menu/**` yönlendirilir. `/api/v1/internal/**` **yönlendirilmez** |
-| Hız sınırı | QR'da henüz yok (ADR-QR-002 K7); misafir yolları bu yüzden kapalı |
+| Hız sınırı | Talep anında QR'da yoktu (ADR-QR-002 K7). **Güncel:** K7, PR #71 ile uygulandı; müşteri yollarını kapsar, iç servis uçlarını (Menu'nün doğrulama ucu dahil) kapsamaz |
 
 ### 2.3 Admin tarafı [DOĞRULANDI]
 
@@ -148,10 +148,13 @@ Hiçbirinde menü verisi dönmez. Doğrulama reddi olan 404 senaryolarında ayn�
 | Restoran kaydı ve açık/kapalı durumu (QR'sız menü için) | Admin (Umut) |
 | `.env.example`/Compose (Menu → QR URL'si, servis kimliği anahtarları) | Alper (ortak dosyalar); ENV onayı |
 
-## 8. Bağımlılıklar
+## 8. Bağımlılıklar (talep anındaki durum)
+
+> Güncel: K7 (PR #71) ve Menu servis kimliği (PR #65) karşılandı; D-09'un resmi (hoca) onayı hâlâ açık (bölüm 11).
+
 
 - QR'ın misafir yollarının hız sınırıyla açılması (ADR-QR-002 K7) ve tüketicinin guest çerezini okuma/CSRF ayrıntıları (ADR-QR-002 §3, "Cookie ve CSRF ayrıntıları"). Salt okunur `GET` için çerez yeterli olsa da bu karar açıktır.
-- D-09 servis kimliği (Auth). Çözülene kadar Menu'nun QR çağrısı yapacak bir kimliği yoktur.
+- D-09 servis kimliği (Auth). Talep anında Menu'nun QR çağrısı yapacak bir kimliği yoktu; PR #65 ile Menu kendi anahtarıyla imzalar. Resmi onay hocada.
 - Aynı ortak uca bağlanmak isteyen Waiter (WAITER-02) ve Order ile **tek** servis kimliği kararı.
 
 ## 9. QR ekibinden beklenen kararlar
@@ -170,12 +173,15 @@ Hiçbirinde menü verisi dönmez. Doğrulama reddi olan 404 senaryolarında ayn�
 
 **Diğer ekiplerden:** Kerem: madde 3. Umut: QR'sız menü istenirse restoran kaydı (madde 6). Hamza: bilgi (aynı ortak uç ve kimlik). Ürün: QR'sız menü gerekli mi (madde 6).
 
-## 10. Açık konular ve sınırlar
+## 10. Açık konular ve sınırlar (talep anındaki durum)
 
-- Bu talepte yazılanların hiçbiri uygulanmış değildir; Menu'nun müşteri uçları bugün üretimde 404 döner ve öyle kalır. Sahte doğrulama eklenmeyecektir.
-- QR'ın müşteri yolları kapalıdır; ortak ortamda uçtan uca deneme yapılamaz.
-- Çok restoranlı çalışma için restoran kaydı yoktur.
-- Menu'nun doğrulayıcı portu ve fail-closed altyapısı hazırdır (ADR-MENU-008). QR'a gerçek istemci kararlardan sonra yazılır; ADR-MENU-001 o zaman güncellenir.
+> Güncel durum ve hâlâ açık konular bölüm 11'dedir. Aşağıdaki maddeler 25 Kasım'ın kaydıdır.
+
+
+- Talep anında bu belgedeki önerilerin hiçbiri uygulanmamıştı ve müşteri uçları 404 dönüyordu. Sahte doğrulama eklenmedi. **Güncel:** QR doğrulaması uygulandı; anahtar tanımlı değilse uçlar hâlâ 404 (fail-closed).
+- Talep anında QR'ın müşteri yolları kapalıydı. **Güncel:** PR #71 ile açıldı; ortak ortam ve tarayıcı E2E'si henüz yapılmadı.
+- Çok restoranlı çalışma için restoran kaydı yoktur (güncel durumda da yok).
+- Menu'nun doğrulayıcı portu ve fail-closed altyapısı hazırdı (ADR-MENU-008). **Güncel:** QR'a gerçek istemci yazıldı (bölüm 11).
 
 ## 11. QR yanıtı ve MENU-INT-04 sonucu (27 Kasım 2026)
 
@@ -190,12 +196,12 @@ Kaynak: Alper'in PR #55 yorumları, PR #65 (`dev`, `68059b3`), `docs/qr/entegras
 | 4 | Restoran semantiği | Token-only: **`restaurant_id` claim'i yoktur** (varsa 403). QR, guest kaydının restoranını döner ve kendi `AUTH_RESTAURANT_ID` değeriyle eşleştirir. Menu yalnız bu yanıttan restoran alır |
 | 5 | Yanıt kapsamı | Dar: yalnız `restaurantId` ve `state`, `Cache-Control: no-store`. Menu fazladan alanları yok sayar |
 | 6 | Order bağımlılığı | **Var, bağımsız değil:** yerel süreler ACTIVE'i kanıtlayamazsa QR Order'a sorar; kanıt yoksa 503. Gerçek QR'da Order bağlı değilken süresi dolmuş oturum **503** verdi (Menu 503, fail-closed) |
-| 7 | Hata ve hız sınırı | 404 `GUEST_SESSION_UNAVAILABLE`; 401/403 kimlik; 429 K7 ile gelecek; 5xx/503. Menu: yalnız **kodlu 404** ret, geri kalan her şey 503. `Retry-After` kullanılmaz |
+| 7 | Hata ve hız sınırı | 404 `GUEST_SESSION_UNAVAILABLE`; 401/403 kimlik; 5xx/503. **K7 (PR #71) müşteri yollarını kapsar, iç servis uçlarını kapsamaz; bu iç uç mevcut sözleşmede 429 üretmez** (QR rehberi). Menu yine de olası bir 429'u, 404 dışındaki her yanıt gibi 503 sayar. Menu: yalnız **kodlu 404** ret, geri kalan her şey 503. `Retry-After` kullanılmaz |
 | 8 | Zaman aşımı, yeniden deneme, önbellek | Menu: bağlantı 2 sn, okuma 3 sn, **yeniden deneme ve önbellek yok** (QR rehberiyle uyumlu) |
 | 9 | Rotate | Mevcut davranış: rotate açık oturumları kapatmaz; eski QR'dan açılmış canlı oturum menüyü görmeye devam eder |
-| 10 | Çerez tüketimi | QR rehberi (§ Çerez) Menu'nun çerezi **yalnız bu çağrı için** kullanmasını, loglamamasını, saklamamasını ve önbelleğe almamasını ister. Menu böyle yapar (testli); ADR-QR-002 §3'ün resmi onayı QR'dadır |
-| 11 | Açılış zamanı | Uç hazır. Tarayıcıdan uçtan uca akış, QR misafir yollarının K7 hız sınırıyla açılmasına bağlı |
+| 10 | Çerez tüketimi | **Karar (Alper, 26 Kasım 2026, ADR-QR-002 §3):** `restofy_guest` çerezi Menu'ya ulaşabilir; Menu onu yalnız QR'ın Menu'ye özel iç ucuna sormak için kullanır, loglamaz, saklamaz, önbelleğe almaz. Menu böyle yapar (testli) |
+| 11 | Açılış zamanı | Uç hazır (PR #65). QR misafir yolları K7 ile açıldı (PR #71, 27 Kasım 2026 UTC). Tarayıcıdan uçtan uca akış ortak ortamda henüz denenmedi |
 
-**Tamamlananlar (PR #55 incelemesi sonrası):** `MENU_QR_CALLER_KEY_ID` ve `MENU_QR_CALLER_PRIVATE_KEY` `.env.example`'da belgelendi ve `docker-compose.yml`'de yalnız `menu-service`'e aktarıldı; `QR_SERVICE_URL` zaten mevcuttu. Menu→QR servis kimliği gerçek bir RSA anahtar çiftiyle yerelde gerçek QR ve Menu süreçleri arasında doğrulandı (anahtarlar yalnız ignore edilen `.env.dev`'de).
+**Tamamlananlar:** Gerçek QR HTTP istemcisi (`QrGuestSessionVerifier`) ve servis JWT imzalayıcısı (`QrRequestSigner`); restoranın yalnız QR guest doğrulamasından alınması (`GuestSessionRestaurantScopeResolver`). Gerçek QR ve Menu süreçleri yerelde iki servis olarak çalıştırıldı (26 çağrı, ADR-MENU-008 "Doğrulama kapsamı"). PR #55 incelemesi sonrası: `MENU_QR_CALLER_KEY_ID` ve `MENU_QR_CALLER_PRIVATE_KEY` `.env.example`'da belgelendi ve `docker-compose.yml`'de yalnız `menu-service`'e aktarıldı; `QR_SERVICE_URL` zaten mevcuttu. Menu→QR servis kimliği gerçek bir RSA anahtar çiftiyle yerelde gerçek QR ve Menu süreçleri arasında doğrulandı (anahtarlar yalnız ignore edilen `.env.dev`'de).
 
-**Hâlâ açık:** (a) D-09'un hoca onayı; (b) Compose ağında bağlantıyı açmak için **HTTPS** `QR_SERVICE_URL` (varsayılan `http://qr-service:8080` düz HTTP; Menu anahtar tanımlıyken HTTPS ister, düz HTTP yalnız `localhost`) ve TLS kararı; (c) açık anahtarın ortak ortamda `QR_MENU_CALLER_PUBLIC_KEYS` ile QR'a verilmesi ve rotasyon süreci; (d) **tarayıcı E2E bloke**: guest rotalarını içeren PR #71 (K7 hız sınırı) henüz merge edilmedi, Gateway'in `restofy_guest` çerezini Menu'ya taşıması da ayrıca doğrulanacak; (e) Menu→QR çağrısı için hız sınırı bütçesi (QR 429).
+**Hâlâ açık:** (a) D-09'un hoca onayı; (b) Compose ağında bağlantıyı açmak için **HTTPS** `QR_SERVICE_URL` (varsayılan `http://qr-service:8080` düz HTTP; Menu anahtar tanımlıyken HTTPS ister, düz HTTP yalnız `localhost`) ve TLS kararı; (c) açık anahtarın ortak ortamda `QR_MENU_CALLER_PUBLIC_KEYS` ile QR'a verilmesi ve rotasyon süreci; (d) **ortak ortam ve tarayıcı E2E'si yapılmadı**: PR #71 (K7, guest rotaları) merge edildi; Gateway'in `restofy_guest` çerezini Menu'ya taşıması ve tarayıcıdan uçtan uca akış ortak ortamda ayrıca doğrulanacak; (e) iç uç için hız sınırı: K7 iç servis uçlarını kapsamaz ve uç şu an 429 üretmez; ileride QR iç uçlara bütçe koyarsa Menu 429'u 503 olarak ele alır (değişiklik gerekmez).
