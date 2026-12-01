@@ -29,19 +29,22 @@ import org.springframework.web.method.annotation.MethodArgumentTypeMismatchExcep
 @Order(Ordered.HIGHEST_PRECEDENCE)
 class KitchenClosedProductsExceptionHandler {
 
+    private static final String INVALID_TITLE = "Invalid request";
+    private static final String INVALID_QUERY = "INVALID_QUERY";
+
     @ExceptionHandler(InvalidProductException.class)
     ProblemDetail invalid(InvalidProductException e) {
-        return problem(HttpStatus.BAD_REQUEST, "Invalid request", e.getMessage(), "INVALID_QUERY");
+        return problem(HttpStatus.BAD_REQUEST, INVALID_TITLE, e.getMessage(), INVALID_QUERY);
     }
 
     @ExceptionHandler(MethodArgumentTypeMismatchException.class)
     ProblemDetail typeMismatch(MethodArgumentTypeMismatchException e) {
-        return problem(HttpStatus.BAD_REQUEST, "Invalid request", "A request parameter has an invalid value.", "INVALID_QUERY");
+        return problem(HttpStatus.BAD_REQUEST, INVALID_TITLE, "A request parameter has an invalid value.", INVALID_QUERY);
     }
 
     @ExceptionHandler(MissingServletRequestParameterException.class)
     ProblemDetail missingParameter(MissingServletRequestParameterException e) {
-        return problem(HttpStatus.BAD_REQUEST, "Invalid request", "A required request parameter is missing.", "INVALID_QUERY");
+        return problem(HttpStatus.BAD_REQUEST, INVALID_TITLE, "A required request parameter is missing.", INVALID_QUERY);
     }
 
     @ExceptionHandler(ProductNotFoundException.class)
