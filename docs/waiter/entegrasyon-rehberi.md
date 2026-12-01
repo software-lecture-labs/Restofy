@@ -166,7 +166,10 @@ Order'ın `fulfillmentStatus` değeri Waiter modeline şöyle eşlenir:
 | `COMPLETED` | `COMPLETED` | `READY` | `SERVED` |
 | `CANCELLED` | `CANCELLED` | `CANCELLED` | `PENDING` |
 
-- Kısmi iptali olan sipariş `PARTIALLY_CANCELLED` olarak görünür. Ödeme durumu `NOT_REQUESTED` → `NOT_PAID`, `PENDING` → `PENDING`, `PAID` → `PAID` olarak eşlenir. İptal kayıtları `REQUESTED` → `REQUESTED`, `APPLIED` → `APPROVED`, `REJECTED` → `REJECTED` olarak eşlenir.
+- Kısmi iptali olan sipariş **detayda** `PARTIALLY_CANCELLED` olarak görünür. Ödeme durumu `NOT_REQUESTED` → `NOT_PAID`, `PENDING` → `PENDING`, `PAID` → `PAID` olarak eşlenir. İptal kayıtları `REQUESTED` → `REQUESTED`, `APPLIED` → `APPROVED`, `REJECTED` → `REJECTED` olarak eşlenir.
+- **Liste ve arama satırı iptal bilgisi taşımaz.** Order'ın satırındaki `grossMinor` ilk toplamdır, `currentDueMinor` kalan borçtur ve ödemeyle de düşer; iptal tutarı bunlardan türetilemez. Bu yüzden satırda `cancellationsKnown=false`, `cancelledGrossTotal=null` (bilinmiyor, `0` değil) ve `cancellations` boştur; `businessStatus` kısmi iptali ayırt etmez (`PARTIALLY_CANCELLED` yerine `ACCEPTED`). Kesin bilgi detaydadır (`cancellationsKnown=true`).
+- İptal nedenleri: Order her kodu ayrı satırda (`code`, metin yok), serbest metni de ayrı bir satırda (`text`, kod yok) döner. Waiter bütün kodları Order'ın sırasıyla `reasonCodes` listesine, metni `reasonText` alanına koyar; neden yoksa liste boş, metin `null` olur.
+- İptali isteyen (`source`): `GUEST` → `CUSTOMER`, `STAFF`+`WAITER` → `WAITER`, `STAFF`+`ADMIN` → `ADMIN`, `SERVICE`+`KITCHEN` → `KITCHEN`. Başka bir istekçi müşteri sayılmaz; cevap kullanılamaz kabul edilir (`502`).
 - Waiter'ın tetiklediği tek geçiş **`READY → SERVED`** geçişidir ve kararı yalnız Order verir. Waiter hazır olma, iptal ya da sürüm durumunu önceden kendisi kontrol etmez (okuyup ardından yazmak hiçbir şey kanıtlamaz). Personelin gördüğü bağlamla (`tableSessionId`, `expectedVersion`) tek bir idempotent komut gönderir.
 - Waiter ekran filtreleri: `ACTIVE` → `view: "active"`, `CANCELLED` → `view: "cancelled"`, `AWAITING_DELIVERY` → `fulfillmentStatuses: ["READY"]`, `READY_HISTORY` → `fulfillmentStatuses: ["READY", "SERVED", "COMPLETED"]`.
 - `servedAt`, Order'ın durum geçmişindeki ilk `SERVED` geçişinin zamanıdır ve liste, arama ve detay yanıtlarına eşlenir.
@@ -177,7 +180,7 @@ Order'ın `fulfillmentStatus` değeri Waiter modeline şöyle eşlenir:
 | --- | --- |
 | `200 APPLIED` / `200 DUPLICATE` | Komut uygulandı. `commandId`, `orderId` ve `tableSessionId` komutla karşılaştırılır. |
 | `409` + `ORDER_VERSION_CONFLICT`, `ORDER_SESSION_MISMATCH`, `ORDER_NOT_READY`, `ORDER_CANCELLED`, `ORDER_ALREADY_SERVED`, `ORDER_NOT_DELIVERABLE`, `ORDER_COMMAND_CONFLICT` | Kesin ret. Bilinmeyen kodlar `ORDER_REJECTED` koduna çevrilir. |
-| `401` / `403` | Order **Waiter'ı** reddetti, komut işlenmedi. Komut reddi olarak kaydedilmez. |
+| `401` / `403` | Order **Waiter'ı** reddetti. Bu komuta cevap değildir: komut `REJECTED` olarak kaydedilmez, `UNKNOWN` kalır ve `SERVE_RESULT_UNKNOWN` (`502`) döner. Önceki bir deneme Order'da uygulanmış olabilir; servis kimliği düzeltilince aynı `Idempotency-Key` ile tekrar sonuç sorgulanır ve gerekirse yeniden gönderilir. |
 | Zaman aşımı, `5xx`, okunamayan cevap | Sonuç **belirsizdir**. Waiter ne "servis edildi" ne de "başarısız" der. Bkz. [§6.3](#63-kayıp-yanıt-uzlaştırması). |
 | Sonuç sorgusu `404` | Order'da kayıt yok, sonuç belirsiz kalır. Bu, komutun uygulanmadığının kanıtı değildir. |
 
@@ -252,7 +255,7 @@ Bütün hatalar `application/problem+json` biçimindedir ve sabit bir `code` ala
 | Rate limit | `429` | `CALL_RATE_LIMITED` + `Retry-After` |
 | Karşı servis zaman aşımı | `504` | — |
 | Karşı servis erişilemez, HTTPS yok, masa limiti | `503` | `TABLE_SNAPSHOT_LIMIT_EXCEEDED` |
-| Karşı servis Waiter'ı reddetti (`401`/`403`) veya cevabı güvenilmez | `502` | — |
+| Karşı servis Waiter'ı reddetti (`401`/`403`) veya cevabı güvenilmez | `502` | QR komutunun ilk denemesinde `DEPENDENCY_REJECTED`; servis komutunda her zaman `SERVE_RESULT_UNKNOWN` |
 | Beklenmeyen hata | `500` | `INTERNAL_ERROR` |
 
 Karşı servis hataları hiçbir zaman boş listeye, sıfır sayıya, "kapandı" ya da "servis edildi" sonucuna çevrilmez.

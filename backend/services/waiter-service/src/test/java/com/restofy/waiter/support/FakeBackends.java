@@ -118,6 +118,14 @@ public final class FakeBackends {
     private final Deque<ServeFault> serveFaults = new ArrayDeque<>();
     private final Deque<ServeFault> statusFaults = new ArrayDeque<>();
     public volatile PartialCancellation partialCancellation = PartialCancellation.ALLOW;
+    /** Who asked for the stub's cancellations, as Order's {@code requestedBy} (type, role). Default: the Kitchen. */
+    public volatile Map<String, Object> cancellationRequester = Map.of("type", "SERVICE", "role", "KITCHEN");
+    /**
+     * The stub's cancellation reasons in Order's real shape (OrderCancellationService.reasonRows): one row per code
+     * with no text, plus one row with the free text and no code. Default: the Kitchen's OTHER with its text.
+     */
+    public volatile List<Map<String, Object>> cancellationReasons = List.of(
+            reasonRow("STAFF", "OTHER", null), reasonRow("STAFF", null, "Köfte bitti"));
     /** Known guest credentials by token; an unknown token is answered with 404. */
     public final Map<String, Guest> guests = new ConcurrentHashMap<>();
 
@@ -540,7 +548,8 @@ public final class FakeBackends {
                 .map(o -> {
                     Map<String, Object> json = new LinkedHashMap<>();
                     json.put("orderId", o.id());
-                    json.put("cancellations", cancelledQuantity(o) > 0 ? List.of(cancellation(o)) : List.of());
+                    json.put("cancellations", cancelledQuantity(o) > 0 ? List.of(cancellation(o, cancellationRequester,
+                            cancellationReasons)) : List.of());
                     return Response.json(200, write(json));
                 })
                 .orElse(Response.json(404, "{\"status\":404}"));
@@ -574,7 +583,10 @@ public final class FakeBackends {
         };
     }
 
-    /** One row of a list or search: no items, no version. */
+    /**
+     * One row of a list or search as Order gives it: no items and no cancellation data. {@code grossMinor} is the
+     * order's initial total, {@code currentDueMinor} what is still owed after cancellations.
+     */
     public static Map<String, Object> summaryJson(Order o) {
         Map<String, Object> json = new LinkedHashMap<>();
         json.put("orderId", o.id());
@@ -584,7 +596,7 @@ public final class FakeBackends {
         json.put("fulfillmentStatus", fulfillment(o));
         json.put("paymentStatus", paymentStatus(o));
         json.put("currency", "TRY");
-        json.put("grossMinor", 15000 - cancelledGrossMinor(o));
+        json.put("grossMinor", 15000);
         json.put("currentDueMinor", 15000 - cancelledGrossMinor(o));
         json.put("unitCount", 2 - cancelledQuantity(o));
         json.put("placedAt", o.acceptedAt());
@@ -646,7 +658,16 @@ public final class FakeBackends {
         return item;
     }
 
-    private static Map<String, Object> cancellation(Order o) {
+    public static Map<String, Object> reasonRow(String source, String code, String text) {
+        Map<String, Object> row = new LinkedHashMap<>();
+        row.put("source", source);
+        row.put("code", code);
+        row.put("text", text);
+        return row;
+    }
+
+    private static Map<String, Object> cancellation(Order o, Map<String, Object> requester,
+                                                    List<Map<String, Object>> reasons) {
         Map<String, Object> cancellation = new LinkedHashMap<>();
         cancellation.put("cancellationId", UUID.nameUUIDFromBytes(("cancel-" + o.id()).getBytes()));
         cancellation.put("orderId", o.id());
@@ -654,10 +675,10 @@ public final class FakeBackends {
         cancellation.put("status", "APPLIED");
         cancellation.put("items", List.of(Map.of("orderItemId", UUID.nameUUIDFromBytes(("item-" + o.id()).getBytes()),
                 "quantity", cancelledQuantity(o))));
-        cancellation.put("reasons", List.of(Map.of("source", "KITCHEN", "code", "OUT_OF_STOCK", "text", "Köfte bitti")));
+        cancellation.put("reasons", reasons);
         cancellation.put("requestedAt", Instant.parse("2026-10-16T09:50:00Z"));
         cancellation.put("decidedAt", Instant.parse("2026-10-16T09:51:00Z"));
-        cancellation.put("requestedBy", Map.of("type", "SERVICE", "role", "KITCHEN"));
+        cancellation.put("requestedBy", requester);
         return cancellation;
     }
 

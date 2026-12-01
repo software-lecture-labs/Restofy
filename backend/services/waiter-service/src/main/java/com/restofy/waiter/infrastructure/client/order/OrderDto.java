@@ -15,9 +15,9 @@ import static com.restofy.waiter.infrastructure.client.Fields.requiredText;
 
 /**
  * One order as Waiter sees it, built by {@link OrderMapping} from Order's real contract. A row of a list has no
- * items, cancellations or {@code version} (only the detail has them), and Order does not report {@code servedAt}
- * on reads, so those may be empty/null; a command must therefore read the version from the detail.
- * Formerly the DRAFT v0 model: one order with its snapshot lines. Order owns the business and delivery axes;
+ * items and no cancellation data: Order's list row does not say whether or how much was cancelled, so
+ * {@code cancellationsKnown} is false, {@code cancelledGrossTotal} is null and {@code businessStatus} never says
+ * PARTIALLY_CANCELLED there (the detail does). Order owns the business and delivery axes;
  * {@code preparation} and {@code payment} are projections and may be absent (for example when the Kitchen
  * record has not reached Order yet), which is not the same as "not ready". Waiter assesses no closure from these
  * figures: whether a table session may close is Order's assessment for QR (ADR-QR-001 K7).
@@ -28,7 +28,7 @@ public record OrderDto(UUID id, UUID restaurantId, String orderNumber, UUID tabl
                        PreparationProjectionDto preparation, PaymentProjectionDto payment,
                        String currency, BigDecimal originalGrossTotal, BigDecimal cancelledGrossTotal,
                        BigDecimal payableTotal, List<OrderItemDto> items, List<CancellationDto> cancellations,
-                       Long version) {
+                       boolean cancellationsKnown, Long version) {
 
     public OrderDto {
         required(id, "order.id");
@@ -41,7 +41,10 @@ public record OrderDto(UUID id, UUID restaurantId, String orderNumber, UUID tabl
         required(acceptedAt, "order.acceptedAt");
         requiredText(currency, "order.currency");
         required(originalGrossTotal, "order.originalGrossTotal");
-        required(cancelledGrossTotal, "order.cancelledGrossTotal");
+        if (cancellationsKnown) required(cancelledGrossTotal, "order.cancelledGrossTotal");
+        else if (cancelledGrossTotal != null || businessStatus == OrderBusinessStatus.PARTIALLY_CANCELLED) {
+            throw new IllegalArgumentException("an order without cancellation data cannot claim a cancelled amount");
+        }
         required(payableTotal, "order.payableTotal");
         items = requiredList(items, "order.items");
         cancellations = requiredList(cancellations, "order.cancellations");
@@ -55,6 +58,6 @@ public record OrderDto(UUID id, UUID restaurantId, String orderNumber, UUID tabl
     public OrderDto servedAs(Long newVersion, Instant newServedAt) {
         return new OrderDto(id, restaurantId, orderNumber, tableId, tableSessionId, businessStatus,
                 DeliveryStatus.SERVED, acceptedAt, newServedAt, preparation, payment, currency, originalGrossTotal,
-                cancelledGrossTotal, payableTotal, items, cancellations, newVersion);
+                cancelledGrossTotal, payableTotal, items, cancellations, cancellationsKnown, newVersion);
     }
 }

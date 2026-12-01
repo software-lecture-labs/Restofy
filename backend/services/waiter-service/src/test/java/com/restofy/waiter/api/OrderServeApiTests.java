@@ -529,7 +529,7 @@ class OrderServeApiTests extends ApiTestBase {
     }
 
     @Test
-    void aServeCommandWithoutAStaffCredentialIsRefusedByOrderAndNothingIsInvented() throws Exception {
+    void aServeCommandWithoutAStaffCredentialIsRefusedByOrderAndStaysUnknown() throws Exception {
         // Authenticated through the security context only: no credential of the staff member to delegate.
         mockMvc.perform(post("/api/v1/waiters/orders/" + order.id() + "/served")
                         .with(org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors
@@ -539,7 +539,7 @@ class OrderServeApiTests extends ApiTestBase {
                                         List.of(new org.springframework.security.core.authority.SimpleGrantedAuthority("ROLE_WAITER")))))
                         .with(staffCsrf()).header("Idempotency-Key", newKey())
                         .contentType(MediaType.APPLICATION_JSON).content(body(S1, 4)))
-                .andExpect(status().isBadGateway()).andExpect(jsonPath("$.code").value("DEPENDENCY_REJECTED"));
+                .andExpect(status().isBadGateway()).andExpect(jsonPath("$.code").value("SERVE_RESULT_UNKNOWN"));
         DownstreamStub.Request sent = servePosts().getFirst();
         assertNull(sent.header("Authorization"));
         assertNull(sent.header("X-Restofy-Staff-Delegation"));
@@ -573,13 +573,33 @@ class OrderServeApiTests extends ApiTestBase {
     }
 
     @Test
-    void anOrderThatRefusesWaiterItselfIsADefiniteNonResultNotAnUnknownOne() throws Exception {
+    void anOrderThatRefusesWaiterItselfLeavesTheCommandUnknownAndRetryable() throws Exception {
+        String key = newKey();
         backends.failNextServe(ServeFault.UNAUTHORIZED);
-        serve(asWaiter(), order, newKey(), 4).andExpect(status().isBadGateway())
-                .andExpect(jsonPath("$.code").value("DEPENDENCY_REJECTED")).andExpect(jsonPath("$.commandId").exists());
-        assertEquals("REJECTED", commandStatus());
+        serve(asWaiter(WAITER_A), order, key, 4).andExpect(status().isBadGateway())
+                .andExpect(jsonPath("$.code").value("SERVE_RESULT_UNKNOWN")).andExpect(jsonPath("$.commandId").exists());
+        assertEquals("UNKNOWN", commandStatus());
+        assertNull(commandRow().get("rejection_code"));
         assertEquals("PENDING", backends.order(order.id()).delivery());
-        assertTrue(orderView(order.id()).get("serveCommand").isNull());
+        // Once Order accepts Waiter again, the same Idempotency-Key finishes the same command.
+        serve(asWaiter(WAITER_A), order, key, 4).andExpect(status().isOk());
+        assertEquals("CONFIRMED", commandStatus());
+        assertEquals("SERVED", backends.order(order.id()).delivery());
+    }
+
+    @Test
+    void aRefusalOfWaiterOnAResendAfterAnUnknownAttemptNeverRejectsTheCommand() throws Exception {
+        String key = newKey();
+        backends.failNextServe(ServeFault.SERVER_ERROR);
+        serve(asWaiter(WAITER_A), order, key, 4).andExpect(status().is5xxServerError());
+        assertEquals("UNKNOWN", commandStatus());
+        // Order has no record, so Waiter sends again; Order now refuses Waiter itself.
+        backends.failNextServe(ServeFault.UNAUTHORIZED);
+        serve(asWaiter(WAITER_A), order, key, 4).andExpect(status().isBadGateway())
+                .andExpect(jsonPath("$.code").value("SERVE_RESULT_UNKNOWN"));
+        assertEquals("UNKNOWN", commandStatus());
+        serve(asWaiter(WAITER_A), order, key, 4).andExpect(status().isOk());
+        assertEquals("CONFIRMED", commandStatus());
     }
 
     @Test

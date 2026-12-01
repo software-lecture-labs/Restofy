@@ -209,7 +209,80 @@ class WaiterOrderApiTests extends ApiTestBase {
                 .andExpect(jsonPath("$.items[0].cancelledQuantity").value(2))
                 .andExpect(jsonPath("$.cancellations[0].requestedAt").exists())
                 .andExpect(jsonPath("$.cancellations[0].decidedAt").exists())
-                .andExpect(jsonPath("$.cancellations[0].items[0].quantity").value(2));
+                .andExpect(jsonPath("$.cancellations[0].items[0].quantity").value(2))
+                // Order's default stub rows: the Kitchen's code OTHER and, in a row of its own, its text.
+                .andExpect(jsonPath("$.cancellationsKnown").value(true))
+                .andExpect(jsonPath("$.cancellations[0].source").value("KITCHEN"))
+                .andExpect(jsonPath("$.cancellations[0].reasonCodes", contains("OTHER")))
+                .andExpect(jsonPath("$.cancellations[0].reasonText").value("Köfte bitti"));
+    }
+
+    @Test
+    void everyReasonCodeAndTheFreeTextOfSeparateOrderRowsAreKept() throws Exception {
+        // Order's real shape: one row per code (no text) and the text in one more row (no code).
+        backends.cancellationRequester = Map.of("type", "GUEST");
+        backends.cancellationReasons = List.of(FakeBackends.reasonRow("GUEST", "CHANGED_MIND", null),
+                FakeBackends.reasonRow("GUEST", "WAIT_TOO_LONG", null),
+                FakeBackends.reasonRow("GUEST", "OTHER", null),
+                FakeBackends.reasonRow("GUEST", null, "Masa değişti"));
+        mockMvc.perform(get("/api/v1/waiters/orders/" + cancelled.id()).with(asWaiter()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.cancellations[0].source").value("CUSTOMER"))
+                .andExpect(jsonPath("$.cancellations[0].reasonCodes",
+                        contains("CHANGED_MIND", "WAIT_TOO_LONG", "OTHER")))
+                .andExpect(jsonPath("$.cancellations[0].reasonText").value("Masa değişti"));
+    }
+
+    @Test
+    void aCancellationWithoutReasonsHasNoCodesAndNoText() throws Exception {
+        backends.cancellationReasons = List.of();
+        mockMvc.perform(get("/api/v1/waiters/orders/" + cancelled.id()).with(asWaiter()))
+                .andExpect(jsonPath("$.cancellations[0].reasonCodes", hasSize(0)))
+                .andExpect(jsonPath("$.cancellations[0].reasonText").value(nullValue()));
+    }
+
+    @Test
+    void theRequesterOfACancellationIsShownAsOrderRecordedIt() throws Exception {
+        String path = "/api/v1/waiters/orders/" + cancelled.id();
+        backends.cancellationRequester = Map.of("type", "STAFF", "role", "ADMIN");
+        mockMvc.perform(get(path).with(asWaiter())).andExpect(jsonPath("$.cancellations[0].source").value("ADMIN"));
+        backends.cancellationRequester = Map.of("type", "STAFF", "role", "WAITER");
+        mockMvc.perform(get(path).with(asWaiter())).andExpect(jsonPath("$.cancellations[0].source").value("WAITER"));
+        backends.cancellationRequester = Map.of("type", "SERVICE", "role", "KITCHEN");
+        mockMvc.perform(get(path).with(asWaiter())).andExpect(jsonPath("$.cancellations[0].source").value("KITCHEN"));
+    }
+
+    @Test
+    void anUnknownRequesterIsAnUnusableAnswerNeverACustomer() throws Exception {
+        String path = "/api/v1/waiters/orders/" + cancelled.id();
+        for (Map<String, Object> requester : List.<Map<String, Object>>of(Map.of("type", "STAFF", "role", "KITCHEN"),
+                Map.of("type", "STAFF", "role", "MANAGER"), Map.of("type", "SERVICE", "role", "PAYMENT"),
+                Map.of("type", "ROBOT"), Map.of())) {
+            backends.cancellationRequester = requester;
+            mockMvc.perform(get(path).with(asWaiter())).andExpect(status().isBadGateway())
+                    .andExpect(content().string(not(containsString("CUSTOMER"))));
+        }
+    }
+
+    @Test
+    void aListRowDoesNotClaimToKnowCancellations() throws Exception {
+        // Order's list row: initial total 150.00 and 75.00 still due, but nothing about cancellations.
+        FakeBackends.Order partial = addOrder(t2, S2, "ORD-PART", "PARTIALLY_CANCELLED", "PENDING", "READY",
+                "2026-10-16T09:20:00Z");
+        String json = listOrders("").andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        var row = StreamSupport.stream(FakeBackends.read(json).get("items").spliterator(), false)
+                .filter(node -> node.get("orderNumber").asString().equals("ORD-PART")).findFirst().orElseThrow();
+        assertEquals(false, row.get("cancellationsKnown").asBoolean());
+        assertTrue(row.get("cancelledGrossTotal").isNull(), "unknown, not 0");
+        assertEquals("ACCEPTED", row.get("businessStatus").asString());
+        assertEquals(0, row.get("originalGrossTotal").decimalValue().compareTo(new java.math.BigDecimal("150.00")));
+        assertEquals(0, row.get("payableTotal").decimalValue().compareTo(new java.math.BigDecimal("75.00")));
+        // The detail of the same order has the full picture.
+        mockMvc.perform(get("/api/v1/waiters/orders/" + partial.id()).with(asWaiter()))
+                .andExpect(jsonPath("$.cancellationsKnown").value(true))
+                .andExpect(jsonPath("$.businessStatus").value("PARTIALLY_CANCELLED"))
+                .andExpect(jsonPath("$.cancelledGrossTotal").value(75.00))
+                .andExpect(jsonPath("$.payableTotal").value(75.00));
     }
 
     @Test

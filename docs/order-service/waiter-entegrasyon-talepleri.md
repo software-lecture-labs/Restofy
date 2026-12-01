@@ -32,7 +32,7 @@ Order PR #45 ve `entegrasyon-rehberi.md` okunarak Waiter istemcisi Order'ın ger
 
 | Konu | Waiter'da şimdi |
 | --- | --- |
-| Okuma uçları | `POST /api/v1/orders/session-summaries`, `POST /api/v1/orders/search`, `GET /api/v1/orders/{id}` ve `/cancellations`. Personel olarak çağrılır (`restofy_access` çerezi iletilir), gövdede `restaurantId` yok |
+| Okuma uçları | `POST /api/v1/orders/session-summaries` ve `POST /api/v1/orders/search` `order:read` kapsamlı servis JWT'si ve personel delegasyonuyla (Cookie/Origin yok, gövdede `restaurantId` yok); `GET /api/v1/orders/{id}` ve `/cancellations` personel olarak (`restofy_access` çerezi iletilir) |
 | Sayfa | `limit` / `totalItems` Waiter'ın `size` / `totalElements` alanına eşlenir. `view` ile `fulfillmentStatuses` birlikte gönderilmez (`AWAITING_DELIVERY` → `READY`, `placedAt,asc`; `READY_HISTORY` → `READY/SERVED/COMPLETED`) |
 | Durum eşlemesi | Order'ın tek ekseni Waiter'ın iç modeline çevrilir: `RECEIVED` bekliyor, `PREPARING` hazırlanıyor, `READY/SERVED/COMPLETED` hazır, `SERVED/COMPLETED` teslim edilmiş. Tutarlar küçük birimden para birimi basamağıyla çevrilir |
 | `serve` | `POST /api/v1/internal/orders/{id}/serve` ve sonuç sorgusu. `Authorization: Service <JWT>` (RS256, `kid`, 30 sn, yol/gövde/personel özeti bağlı) ve `X-Restofy-Staff-Delegation`. Cookie/Origin gönderilmez. Makbuzdaki `commandId`, `orderId`, `tableSessionId` doğrulanır. 401/403/5xx hiçbir zaman "reddedildi" kaydı olmaz |
@@ -42,8 +42,8 @@ Order PR #45 ve `entegrasyon-rehberi.md` okunarak Waiter istemcisi Order'ın ger
 
 ### Order'dan istekler
 
-- Detay (ve mümkünse liste satırı) cevabına `servedAt` eklenmesi. Waiter okumalarda `servedAt` göstermiyor (`null`), yalnız `serve` makbuzundan biliyor.
-- Liste satırlarında `version`, kalem ve iptal yok. Waiter komut öncesi detayı okuyor. Liste satırına `version` eklenirse bir istek azalır.
+- ~~`servedAt` ve liste satırında `version`~~: Order #45 ile karşılandı. Waiter `servedAt`'i liste, arama ve detaydan, `version`'ı liste satırından da okuyor.
+- Liste satırında iptal bilgisi yok (`grossMinor` ilk toplam, `currentDueMinor` ödemeyle de düşüyor). Waiter satırda iptali "bilinmiyor" gösteriyor (`cancellationsKnown=false`, `cancelledGrossTotal=null`) ve kısmi iptali yalnız detayda söylüyor. Satıra `cancelledGrossMinor` (veya kısmi iptal bayrağı) eklenirse liste de kesin bilgi verir.
 - Sıralama yalnız `placedAt`. Hazır olma zamanına göre kuyruk istenirse `readyAt` sıralaması gerekir.
 - İki POST okumanın gerçek Auth oturumuyla (CSRF/Origin) nasıl çağrılacağının netleştirilmesi.
 - Waiter için `ORDER_WAITER_SERVICE_*` ayarının ve anahtar çiftinin birlikte kurulması.

@@ -10,8 +10,11 @@ import java.util.UUID;
 import static com.restofy.waiter.infrastructure.client.Fields.required;
 import static com.restofy.waiter.infrastructure.client.Fields.requiredList;
 
-/** DRAFT Order contract v0: cancellation request and its decision. Only Order decides a cancellation. */
-public record CancellationDto(UUID id, CancellationSource source, CancellationStatus status, String reasonCode,
+/**
+ * One cancellation of an order and its decision. Only Order decides a cancellation. {@code reasonCodes} holds every
+ * code Order recorded (in Order's order, possibly empty); {@code reasonText} is the free text, null when none.
+ */
+public record CancellationDto(UUID id, CancellationSource source, CancellationStatus status, List<String> reasonCodes,
                               String reasonText, Instant requestedAt, Instant decidedAt,
                               List<CancellationItemDto> items) {
 
@@ -20,6 +23,7 @@ public record CancellationDto(UUID id, CancellationSource source, CancellationSt
         required(source, "cancellation.source");
         required(status, "cancellation.status");
         required(requestedAt, "cancellation.requestedAt");
+        reasonCodes = requiredList(reasonCodes, "cancellation.reasonCodes");
         items = requiredList(items, "cancellation.items");
     }
 }

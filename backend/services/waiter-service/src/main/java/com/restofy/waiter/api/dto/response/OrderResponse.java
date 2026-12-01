@@ -20,6 +20,10 @@ import java.util.UUID;
  * owned by Order. {@code preparation} (Kitchen) and {@code payment} (Payment) are projections kept by Order;
  * each carries {@code asOf} so the reader can see how fresh it is. {@code preparation} is null when Order
  * has not received the Kitchen record yet, which does not mean "not ready".
+ *
+ * <p>{@code cancellationsKnown} is false on list rows: Order's list does not report cancellations, so there
+ * {@code cancelledGrossTotal} is null (unknown, not zero), {@code cancellations} is empty and {@code businessStatus}
+ * does not distinguish PARTIALLY_CANCELLED from ACCEPTED. The order detail has the full picture.
  */
 public record OrderResponse(UUID id, String orderNumber, TableRef table, SessionRef session,
                             OrderBusinessStatus businessStatus, DeliveryStatus deliveryStatus,
@@ -27,7 +31,7 @@ public record OrderResponse(UUID id, String orderNumber, TableRef table, Session
                             Instant acceptedAt, Instant servedAt,
                             String currency, BigDecimal originalGrossTotal, BigDecimal cancelledGrossTotal,
                             BigDecimal payableTotal, List<Item> items, List<Cancellation> cancellations,
-                            ServeCommandHint serveCommand, Long version) {
+                            boolean cancellationsKnown, ServeCommandHint serveCommand, Long version) {
 
     public record TableRef(UUID id, String tableNumber, String displayName, TableOperationalStatus operationalStatus) {
     }
@@ -61,7 +65,8 @@ public record OrderResponse(UUID id, String orderNumber, TableRef table, Session
     public record Option(String name, OptionAction action, int quantity, BigDecimal unitPriceDelta) {
     }
 
-    public record Cancellation(UUID id, CancellationSource source, CancellationStatus status, String reasonCode,
+    /** {@code reasonCodes}: every code Order recorded, possibly empty; {@code reasonText}: free text or null. */
+    public record Cancellation(UUID id, CancellationSource source, CancellationStatus status, List<String> reasonCodes,
                                String reasonText, Instant requestedAt, Instant decidedAt,
                                List<CancelledItem> items) {
     }

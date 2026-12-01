@@ -29,14 +29,19 @@ final class OrderMapping {
     private OrderMapping() {
     }
 
-    /** A list row omits item and cancellation amounts. */
+    /**
+     * A list row has no items and no cancellation data. Order's {@code grossMinor} is the order's initial total and
+     * {@code currentDueMinor} what is still owed (which also drops with payments), so the cancelled amount cannot be
+     * derived from them: it stays unknown (null) instead of a made-up 0, and only the detail says
+     * PARTIALLY_CANCELLED.
+     */
     static OrderDto fromSummary(UUID restaurantId, OrderWire.Summary row) {
         String currency = row.currency() == null ? "" : row.currency();
         BigDecimal gross = money(row.grossMinor(), currency);
         BigDecimal due = row.currentDueMinor() == null ? gross : money(row.currentDueMinor(), currency);
         return build(restaurantId, row.orderId(), row.orderNo(), row.tableId(), row.tableSessionId(),
-                row.fulfillmentStatus(), row.paymentStatus(), currency, gross, BigDecimal.ZERO, due, List.of(),
-                List.of(), row.placedAt(), row.placedAt(), row.servedAt(), row.version(), false);
+                row.fulfillmentStatus(), row.paymentStatus(), currency, gross, null, due, List.of(),
+                List.of(), false, row.placedAt(), row.placedAt(), row.servedAt(), row.version(), false);
     }
 
     static OrderDto fromDetail(UUID restaurantId, OrderWire.Detail detail, List<OrderWire.Cancellation> cancellations) {
@@ -50,21 +55,21 @@ final class OrderMapping {
         Instant asOf = detail.updatedAt() == null ? detail.placedAt() : detail.updatedAt();
         return build(restaurantId, detail.orderId(), detail.orderNo(), detail.tableId(), detail.tableSessionId(),
                 detail.fulfillmentStatus(), detail.paymentStatus(), currency, original, cancelled, due, items,
-                cancellations.stream().map(OrderMapping::cancellation).toList(), detail.placedAt(), asOf,
+                cancellations.stream().map(OrderMapping::cancellation).toList(), true, detail.placedAt(), asOf,
                 detail.servedAt(), detail.version(), partly);
     }
 
     private static OrderDto build(UUID restaurantId, UUID id, String orderNo, UUID tableId, UUID sessionId,
                                   String fulfillment, String payment, String currency, BigDecimal original,
                                   BigDecimal cancelled, BigDecimal payable, List<OrderItemDto> items,
-                                  List<CancellationDto> cancellations, Instant placedAt, Instant asOf, Instant servedAt, Long version,
-                                  boolean partiallyCancelled) {
+                                  List<CancellationDto> cancellations, boolean cancellationsKnown, Instant placedAt,
+                                  Instant asOf, Instant servedAt, Long version, boolean partiallyCancelled) {
         boolean served = "SERVED".equals(fulfillment) || "COMPLETED".equals(fulfillment);
         return new OrderDto(id, restaurantId, orderNo, tableId, sessionId,
                 business(fulfillment, partiallyCancelled), served ? DeliveryStatus.SERVED : DeliveryStatus.PENDING,
                 placedAt, servedAt, new PreparationProjectionDto(preparation(fulfillment), null, null, 0, asOf),
                 payment == null ? null : new PaymentProjectionDto(payment(payment), 0, asOf),
-                currency, original, cancelled, payable, items, cancellations, version);
+                currency, original, cancelled, payable, items, cancellations, cancellationsKnown, version);
     }
 
     private static OrderBusinessStatus business(String fulfillment, boolean partiallyCancelled) {
@@ -110,18 +115,42 @@ final class OrderMapping {
                 money(item.lineGrossMinor(), currency), item.note(), options);
     }
 
+    /**
+     * Order stores every reason code as its own row ({@code code}, no text) and the free text as one more row (no
+     * code). All codes are kept in Order's order; the text comes from the row that has one (several texts, which
+     * Order does not produce today, are joined by a blank line rather than dropped).
+     */
     private static CancellationDto cancellation(OrderWire.Cancellation cancellation) {
-        OrderWire.Reason reason = cancellation.reasons().isEmpty() ? null : cancellation.reasons().getFirst();
+        List<String> codes = cancellation.reasons().stream().map(OrderWire.Reason::code)
+                .filter(code -> code != null && !code.isBlank()).toList();
+        List<String> texts = cancellation.reasons().stream().map(OrderWire.Reason::text)
+                .filter(text -> text != null && !text.isBlank()).toList();
         return new CancellationDto(cancellation.cancellationId(), source(cancellation.requestedBy()),
-                status(cancellation.status()), reason == null ? null : reason.code(),
-                reason == null ? null : reason.text(), cancellation.requestedAt(), cancellation.decidedAt(),
+                status(cancellation.status()), codes, texts.isEmpty() ? null : String.join("\n\n", texts),
+                cancellation.requestedAt(), cancellation.decidedAt(),
                 cancellation.items().stream().map(i -> new CancellationItemDto(i.orderItemId(), i.quantity())).toList());
     }
 
+    /**
+     * Order's requesters: a guest, a waiter or the administrator (STAFF), or the Kitchen service. Any other
+     * requester is an {@link IllegalArgumentException} (an unusable answer), never silently a customer.
+     */
     private static CancellationSource source(OrderWire.Actor actor) {
-        String role = actor == null ? null : actor.role();
-        if ("KITCHEN".equals(role)) return CancellationSource.KITCHEN;
-        return "WAITER".equals(role) ? CancellationSource.WAITER : CancellationSource.CUSTOMER;
+        if (actor == null || actor.type() == null) throw new IllegalArgumentException("cancellation without requester");
+        String role = actor.role();
+        return switch (actor.type()) {
+            case "GUEST" -> CancellationSource.CUSTOMER;
+            case "STAFF" -> switch (role == null ? "" : role) {
+                case "WAITER" -> CancellationSource.WAITER;
+                case "ADMIN" -> CancellationSource.ADMIN;
+                default -> throw new IllegalArgumentException("unknown staff requester role");
+            };
+            case "SERVICE" -> {
+                if ("KITCHEN".equals(role)) yield CancellationSource.KITCHEN;
+                throw new IllegalArgumentException("unknown service requester");
+            }
+            default -> throw new IllegalArgumentException("unknown requester type");
+        };
     }
 
     private static CancellationStatus status(String status) {
