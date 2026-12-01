@@ -16,9 +16,18 @@ function withoutTrailingSlashes(value: string): string {
   return value.slice(0, end);
 }
 
-/** status 0 means the request never got an answer (offline, gateway down, blocked by CORS). */
+/**
+ * status 0 means the request never got an answer (offline, gateway down, blocked by CORS, timeout): for a changing
+ * request the outcome is then unknown. The staff client never reads an error body; the guest client fills the optional
+ * fields from the service's error body (machine-readable code, details object) and the Retry-After header.
+ */
 export class ApiError extends Error {
-  constructor(readonly status: number) {
+  constructor(
+    readonly status: number,
+    readonly code?: string,
+    readonly details?: Record<string, unknown>,
+    readonly retryAfterSeconds?: number,
+  ) {
     super(`API request failed (${status})`);
     this.name = "ApiError";
   }
