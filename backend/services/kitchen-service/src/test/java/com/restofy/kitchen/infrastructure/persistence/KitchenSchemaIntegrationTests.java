@@ -146,8 +146,8 @@ class KitchenSchemaIntegrationTests {
 		UUID orderId = UUID.randomUUID();
 		String options = "{\"schemaVersion\":1,\"options\":[{\"action\":\"REMOVE\",\"name\":\"Soğan\"}]}";
 		tx.executeWithoutResult(status -> {
-			KitchenOrder order = KitchenOrder.receive(restaurant, orderId, UUID.randomUUID(), "12", "A-100",
-					Instant.parse("2026-10-17T10:00:00Z"), 1, UUID.randomUUID(), Instant.now());
+			KitchenOrder order = KitchenOrder.receive(new KitchenOrder.Receipt(restaurant, orderId, UUID.randomUUID(), "12", "A-100",
+					Instant.parse("2026-10-17T10:00:00Z"), 1, UUID.randomUUID()), Instant.now());
 			order.addItem(2, UUID.randomUUID(), UUID.randomUUID(), "Ayran", 1, "{\"schemaVersion\":1,\"options\":[]}", null);
 			order.addItem(1, UUID.randomUUID(), UUID.randomUUID(), "Burger", 2, options, "az pişmiş");
 			orders.save(order);

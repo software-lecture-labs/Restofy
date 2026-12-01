@@ -120,9 +120,9 @@ public class AcceptedOrderIngestService {
 
 	private void create(OrderAcceptedMessage message) {
 		Instant now = clock.instant();
-		KitchenOrder order = KitchenOrder.receive(message.restaurantId(), message.orderId(), message.tableSessionId(),
-				message.tableNumber().strip(), message.orderNumber().strip(), now, message.aggregateVersion(),
-				message.eventId(), now);
+		KitchenOrder order = KitchenOrder.receive(new KitchenOrder.Receipt(message.restaurantId(), message.orderId(),
+				message.tableSessionId(), message.tableNumber().strip(), message.orderNumber().strip(), now,
+				message.aggregateVersion(), message.eventId()), now);
 		int line = 1;
 		for (OrderAcceptedMessage.Item item : message.items()) {
 			order.addItem(line++, item.orderItemId(), item.productId(), item.productName().strip(), item.quantity(),
@@ -206,14 +206,9 @@ public class AcceptedOrderIngestService {
 		if (violations.isEmpty()) {
 			Set<UUID> seen = new HashSet<>();
 			for (OrderAcceptedMessage.Item item : message.items()) {
-				if (!seen.add(item.orderItemId())) {
-					violations.add("items orderItemId must be unique within an order");
-					break;
-				}
-				// The same option twice (e.g. ADD and REMOVE) is contradictory and ambiguous for the kitchen.
-				Set<UUID> optionIds = new HashSet<>();
-				if (item.options().stream().anyMatch(o -> !optionIds.add(o.optionId()))) {
-					violations.add("options optionId must be unique within an item");
+				String violation = itemViolation(item, seen);
+				if (violation != null) {
+					violations.add(violation);
 					break;
 				}
 			}
@@ -221,6 +216,19 @@ public class AcceptedOrderIngestService {
 		if (!violations.isEmpty()) {
 			throw new InvalidOrderMessageException(violations);
 		}
+	}
+
+	/** The first rule this item breaks, given the order item ids seen before it; {@code null} if none. */
+	private static String itemViolation(OrderAcceptedMessage.Item item, Set<UUID> seen) {
+		if (!seen.add(item.orderItemId())) {
+			return "items orderItemId must be unique within an order";
+		}
+		// The same option twice (e.g. ADD and REMOVE) is contradictory and ambiguous for the kitchen.
+		Set<UUID> optionIds = new HashSet<>();
+		if (item.options().stream().anyMatch(o -> !optionIds.add(o.optionId()))) {
+			return "options optionId must be unique within an item";
+		}
+		return null;
 	}
 
 	/** Every free text of a message that is stored. */

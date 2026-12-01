@@ -66,7 +66,7 @@ public class KitchenOrderController {
 		}
 		try {
 			return KitchenStatusFilter.valueOf(status);
-		} catch (IllegalArgumentException e) {
+		} catch (IllegalArgumentException _) {
 			throw QueryParams.badRequest("status must be one of WAITING, PREPARING, READY, CANCELLED, ACTIVE");
 		}
 	}

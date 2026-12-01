@@ -43,7 +43,7 @@ public class OrderAcceptedMessageReader {
 				throw new InvalidOrderMessageException(List.of("payload must be a JSON object"));
 			}
 			return message;
-		} catch (JacksonException e) {
+		} catch (JacksonException _) {
 			throw new InvalidOrderMessageException(List.of("payload is not a valid order accepted message"));
 		}
 	}
