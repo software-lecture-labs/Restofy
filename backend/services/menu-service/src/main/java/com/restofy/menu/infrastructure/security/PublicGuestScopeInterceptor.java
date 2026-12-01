@@ -44,7 +44,7 @@ public final class PublicGuestScopeInterceptor implements HandlerInterceptor {
         }
         GuestSessionVerification result = verify(token.get());
         if (result instanceof GuestSessionVerification.Verified verified) {
-            VerifiedGuestScope.bind(request, verified.restaurantId());
+            VerifiedGuestScope.bind(request, verified.restaurantId(), token.get());
         } else if (result instanceof GuestSessionVerification.Unavailable) {
             throw new PublicMenuUnavailableException();
         }
