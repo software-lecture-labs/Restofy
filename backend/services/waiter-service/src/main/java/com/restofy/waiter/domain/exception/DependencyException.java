@@ -8,11 +8,18 @@ public class DependencyException extends RuntimeException {
 
     private final String dependency;
     private final DependencyFailure failure;
+    private final long retryAfterSeconds;
 
-    public DependencyException(String dependency, DependencyFailure failure, String message, Throwable cause) {
+    public DependencyException(String dependency, DependencyFailure failure, String message, Throwable cause,
+                               long retryAfterSeconds) {
         super(message, cause);
         this.dependency = dependency;
         this.failure = failure;
+        this.retryAfterSeconds = retryAfterSeconds;
+    }
+
+    public DependencyException(String dependency, DependencyFailure failure, String message, Throwable cause) {
+        this(dependency, failure, message, cause, 0);
     }
 
     public DependencyException(String dependency, DependencyFailure failure, String message) {
@@ -25,5 +32,10 @@ public class DependencyException extends RuntimeException {
 
     public DependencyFailure failure() {
         return failure;
+    }
+
+    /** For {@link DependencyFailure#RATE_LIMITED}: seconds the dependency asked to wait; otherwise 0. */
+    public long retryAfterSeconds() {
+        return retryAfterSeconds;
     }
 }

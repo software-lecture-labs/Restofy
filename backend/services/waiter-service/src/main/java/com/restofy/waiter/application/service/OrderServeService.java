@@ -16,6 +16,7 @@ import com.restofy.waiter.infrastructure.client.order.ServeResponseDto;
 import com.restofy.waiter.infrastructure.client.order.ServeStatusDto;
 import com.restofy.waiter.infrastructure.config.RestClientProperties;
 import com.restofy.waiter.infrastructure.persistence.repository.OrderServeCommandRepository;
+import com.restofy.waiter.infrastructure.ratelimit.RateLimiter;
 import com.restofy.waiter.infrastructure.security.AuthenticatedStaff;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
@@ -55,13 +56,15 @@ public class OrderServeService {
     private final OrderClient orders;
     private final OrderServeCommandRepository commands;
     private final RestClientProperties timeouts;
+    private final RateLimiter rateLimits;
     private final Clock clock;
 
     public OrderServeService(OrderClient orders, OrderServeCommandRepository commands, RestClientProperties timeouts,
-                             Clock clock) {
+                             RateLimiter rateLimits, Clock clock) {
         this.orders = orders;
         this.commands = commands;
         this.timeouts = timeouts;
+        this.rateLimits = rateLimits;
         this.clock = clock;
     }
 
@@ -69,12 +72,18 @@ public class OrderServeService {
      * @throws ServeRejectedException      Order (or its trust boundary) definitively did not apply the command
      * @throws ServeResultUnknownException the command may or may not have been applied
      * @throws CallConflictException       same key with another request, or an attempt is already in flight
+     * @throws com.restofy.waiter.domain.exception.RateLimitedException the waiter or restaurant has no budget for a
+     *         new serve command; a repeat of a known command is never counted, so it always gets through
      */
     public Result serve(AuthenticatedStaff staff, UUID orderId, UUID tableSessionId, long expectedVersion,
                         String idempotencyKey) {
         UUID restaurantId = AuthenticatedStaff.requireWaiterRestaurant(staff);
         String key = IdempotencyKeys.require(idempotencyKey);
         String digest = IdempotencyKeys.digest("SERVE", orderId, tableSessionId, expectedVersion);
+        Optional<OrderServeCommand> known = commands.findByRestaurantIdAndRequestedByUserIdAndIdempotencyKey(
+                restaurantId, staff.staffUserId(), key);
+        if (known.isPresent()) return replay(known.get(), digest);
+        rateLimits.newServe(staff);
         OrderServeCommand command;
         try {
             command = commands.saveAndFlush(OrderServeCommand.open(UUID.randomUUID(),
@@ -85,7 +94,7 @@ public class OrderServeService {
                     restaurantId, staff.staffUserId(), key).orElseThrow(() -> sameKey);
             return replay(existing, digest);
         }
-        return send(command);
+        return send(command, true);
     }
 
     /**
@@ -147,15 +156,19 @@ public class OrderServeService {
         try {
             recorded = orders.serveStatus(command.getRestaurantId(), command.getOrderId(), command.getId());
         } catch (DependencyException failure) {
-            return unknown(command, failure.failure());
+            return unknown(command, failure);
         }
-        if (recorded.isEmpty()) return send(command);
+        if (recorded.isEmpty()) return send(command, false);
         Result settled = settle(command, recorded.get());
         if (settled.command().getStatus() == ServeCommandStatus.REJECTED) throw rejection(settled.command());
         return settled;
     }
 
-    private Result send(OrderServeCommand command) {
+    /**
+     * Sends the command once. A 429 of Order on the first attempt proves that nothing was processed: the record is
+     * removed so the same request (same Idempotency-Key) starts afresh later instead of staying unknown.
+     */
+    private Result send(OrderServeCommand command, boolean firstAttempt) {
         ServeCommandRequestDto request = new ServeCommandRequestDto(command.getId(), command.getRestaurantId(),
                 command.getTableSessionId(), command.getExpectedVersion(), command.getRequestedByUserId(),
                 command.getCreatedAt());
@@ -169,7 +182,11 @@ public class OrderServeService {
         } catch (DependencyException failure) {
             // 401/403 (Order refusing Waiter itself) is no answer to the command either: an earlier attempt may
             // still be applied, and a later attempt under the same id must work once the service identity is fixed.
-            return unknown(command, failure.failure());
+            if (failure.failure() == DependencyFailure.RATE_LIMITED && firstAttempt) {
+                commands.delete(command);
+                throw failure;
+            }
+            return unknown(command, failure);
         }
         command.confirm(now());
         commands.saveAndFlush(command);
@@ -192,10 +209,10 @@ public class OrderServeService {
     }
 
     /** No usable answer: remember that the outcome is unknown and tell the caller so, never "served" or "failed". */
-    private Result unknown(OrderServeCommand command, DependencyFailure failure) {
+    private Result unknown(OrderServeCommand command, DependencyException failure) {
         command.markUnknown(now());
         commands.saveAndFlush(command);
-        throw new ServeResultUnknownException(command.getId(), failure);
+        throw new ServeResultUnknownException(command.getId(), failure.failure(), failure.retryAfterSeconds());
     }
 
     /**

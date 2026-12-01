@@ -97,6 +97,7 @@ public abstract class ApiTestBase {
         jdbc.update("DELETE FROM service_call_events");
         jdbc.update("DELETE FROM service_requests");
         jdbc.update("DELETE FROM table_commands");
+        jdbc.update("DELETE FROM waiter_rate_limits");
     }
 
     protected static RequestPostProcessor asStaff(StaffRole role, UUID restaurantId) {

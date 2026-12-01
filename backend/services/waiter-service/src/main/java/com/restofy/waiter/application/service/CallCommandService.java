@@ -90,6 +90,7 @@ public class CallCommandService {
         String scope = GUEST_SCOPE + verified.guestSessionId();
         String digest = IdempotencyKeys.digest(CREATE, type, message);
         return atomically(() -> {
+            ledger.lockGuestSession(verified.restaurantId(), verified.guestSessionId());
             Optional<IdempotencyRecord> prior = ledger.findIdempotency(verified.restaurantId(), scope, CREATE, key);
             if (prior.isPresent()) return replay(verified.restaurantId(), prior.get(), digest);
             // QR already refused guests of a closed session; this is the second line for a session whose closure
@@ -119,8 +120,8 @@ public class CallCommandService {
 
     /**
      * A guest session may raise only a few new calls per window, so one phone cannot flood the staff. The count
-     * is read inside the command's transaction; two truly simultaneous requests of the same guest can overshoot
-     * the limit by one, which is acceptable for a flood guard (the one-active-call-per-type index still holds).
+     * is read inside the command's transaction, after {@link CallLedger#lockGuestSession} serialized the guest's
+     * call commands on every instance, so the limit is exact also for simultaneous requests.
      */
     private void enforceRateLimit(AuthenticatedGuest guest, Instant now) {
         Instant since = now.minus(rateLimit.window());
