@@ -59,11 +59,19 @@ deposundan geçer:
 - Kalıcı kilitlenme olmaz: bilinen komutun aynı Idempotency-Key ile tekrarı ve durum sorgusu yeni komut
   bütçesinden düşmez; arka plan uzlaştırması HTTP'den geçmez.
 - **Kabul edilen risk — tekrarlar sınırsızdır.** Bilinen bir kapatma/temizlik/servis komutunun aynı anahtarla
-  tekrarı hiçbir bütçeden düşmez. Tekrar yerel kayıttan yanıtlanır, QR'a ve Order'a yeni komut gitmez; yalnız
-  `CONFIRMED` bir servis komutunun tekrarı güncel siparişi Order'dan okur (2 istek). Bu okumalar Waiter'da
-  sayılmaz, Order'ın kendi kotası (`waiter-read-per-user`) ise yine uygulanır; aşılırsa tekrar `order: null` ile
-  yanıtlanır, komutun sonucu değişmez. Tekrarı sınırlamak, yanıtı kaybolmuş bir komutun sonucunu öğrenmeyi
-  engelleyebileceği için bilerek yapılmadı.
+  tekrarı hiçbir Waiter bütçesinden düşmez. Tekrarın etkisi komutun durumuna bağlıdır:
+  - Yanıtı bilinen komut (`CONFIRMED`, `REJECTED`, QR'da `COMPLETED`) kayıtlı yanıtını tekrarlar, QR'a ve Order'a
+    komut gitmez. Yalnız `CONFIRMED` bir servis komutu güncel siparişi Order'dan okur (2 istek, `order: null`
+    ile de yanıtlanabilir).
+  - Sonucu belirsiz komut (`PENDING`/`UNKNOWN`) tekrarlandığında Waiter önce QR/Order'a komutun kaydını sorar
+    (bir istek); bağımlı servis komut kimliği için kayıt tutmuyorsa **aynı komutu aynı komut kimliğiyle yeniden
+    gönderir**. Bağımlı servis komutu kimliğe göre tekilleştirmek zorundadır, bu yüzden yeniden gönderim ikinci
+    bir etki yaratmaz. Aynı komutun eşzamanlı tekrarı "işlemde" korumasıyla tek isteğe indirilir; ardışık
+    tekrarların sıklığı ise Waiter'da sınırlanmaz.
+  - Bu istekler QR'ın ve Order'ın kendi kotalarına (ör. Order `waiter-read-per-user`, `waiter-serve-per-user`)
+    takılır; kota aşılırsa `DEPENDENCY_RATE_LIMITED` döner ve komut ilk denemede değilse `UNKNOWN` kalır.
+  Tekrarı sınırlamak, yanıtı kaybolmuş bir komutun sonucunu öğrenmeyi engelleyebileceği için bilerek yapılmadı;
+  sınır bağımlı servislerdedir. Waiter, tekrar sıklığına bir bütçe koymak isterse ayrı bir kararla ekler.
 - QR veya Order Waiter'a `429` dönerse istemciye `503 DEPENDENCY_RATE_LIMITED` ve bağımlı servisin
   `Retry-After` değeri (1–3600 sn, yoksa 5) iletilir. İlk denemede bağımlı servis hiçbir şey işlemediği için
   komut kaydı silinir ve aynı anahtar daha sonra baştan çalışır; sonucu bilinmeyen bir denemenin tekrarında komut
