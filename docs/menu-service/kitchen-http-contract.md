@@ -29,12 +29,12 @@ Bu uçlar **yalnız iç ağdadır**: Gateway bu öneki yönlendirmez (`/api/v1/i
 | Standart claim'ler | `iss=restofy-kitchen`, `sub=kitchen-service`, `aud=restofy-menu` (**tek** audience), `token_type=service`, `jti` (küçük harf UUID) |
 | Süre | `iat == nbf`, `exp - iat ≤ 30 sn`; ±5 sn saat farkı toleransı |
 | Bağlama | `restaurant_id`, `method`, `target`, `body_sha256` |
-| `scope` | Komut: `menu:availability-command` · Liste: `menu:closed-products-read` (rota başına tek scope) |
+| `scope` | Komut: `menu:availability-command` · Liste: `menu:closed-products-read` · Tek ürün okuma: `menu:product-availability-read` (rota başına tek scope) |
 | `on_behalf_of` | Komutta **zorunlu**, okumada isteğe bağlı; varsa kanonik UUID. **Yalnız denetim** (değişikliğin yazarı); hiçbir yetki vermez |
 | Anahtar → restoran | `MENU_KITCHEN_CALLER_RESTAURANTS`: anahtar başına izinli restoranlar. Girdisi olmayan anahtar **hiçbir** restoran için yetkili değildir (403). Joker yok |
 | Reddedilen istek başlıkları | `Cookie`, `Origin`, `Content-Encoding`, birden fazla `Authorization` → 401 |
 | Gövde sınırı | 8 KiB; `Content-Length` olmayan (chunked) gövdede de sınırlı okunur → `413 REQUEST_TOO_LARGE` |
-| Tek kullanım (komut) | Her imzalı komut isteği **bir kez** kabul edilir: `jti` Menu veritabanında kalıcı kaydedilir (`kitchen_used_credentials`, V69), tüm Menu örneklerinde ortaktır ve yeniden başlatmada kaybolmaz. Aynı `Authorization` ile ikinci istek → `401 CALLER_REFUSED`, sonucu ne olursa olsun. Kitchen her isteği yeni `jti` ile imzalar; yeniden deneme yeni bir istektir. Liste ucu kimliği tüketmez |
+| Tek kullanım (komut) | Her imzalı komut isteği **bir kez** kabul edilir: `jti` Menu veritabanında kalıcı kaydedilir (`kitchen_used_credentials`, V69), tüm Menu örneklerinde ortaktır ve yeniden başlatmada kaybolmaz. Aynı `Authorization` ile ikinci istek → `401 CALLER_REFUSED`, sonucu ne olursa olsun. Kitchen her isteği yeni `jti` ile imzalar; yeniden deneme yeni bir istektir. Okuma uçları (liste ve tek ürün) kimliği tüketmez |
 
 `target` = istek yolu + **gönderildiği haliyle** sorgu dizesi (`?` dahil, varsa). `body_sha256` = gövdenin SHA-256'sı, küçük harf
 hex; gövdesiz istekte boş gövdenin özeti (`e3b0c442…b855`). Komut rotasında sorgu dizesi **yasaktır** (imzalı olsa bile 403).
@@ -142,6 +142,33 @@ Sıra `changedAt DESC, productId ASC`; yalnız JWT'deki restoran; `totalElements
 değerdir. `active`/`published` ham bayraktır (yorumlanmaz; K-sorusu 5 ve 6 açık). Hatalar da `code` taşır: geçersiz süzgeç veya
 sayfa `400 INVALID_QUERY`, kimlik reddi `401/403 CALLER_REFUSED`; 5xx kodsuzdur. Kitchen bu okumanın 200 dışındaki her cevabını
 "Menu'ye sorulamadı" sayar; kodlar bunu değiştirmez, yalnız bilgi verir.
+
+## 4a. `GET /api/v1/internal/menu/kitchen/product-availability` (MENU-06)
+
+Tek bir ürünün **güncel** availability durumu ve sürümü; açık (`AVAILABLE`) ürün dahil. Kitchen, komutun `expectedVersion`
+alanını bu sürümle doldurur (K-2). Yalnız okur, hiçbir şey değiştirmez, kimliği tüketmez.
+
+Sorgu: `productId` (zorunlu, UUID). Eksik, boş veya geçersiz → **400 `INVALID_QUERY`**. Ürün yoldan değil sorgudan gelir; rota
+sabittir ve **sorgu dizesi JWT'deki `target` içindedir:** bir ürün için imzalanmış JWT başka ürünü okuyamaz (403). `on_behalf_of`
+isteğe bağlıdır (okuma).
+
+Örnek istek: `GET /api/v1/internal/menu/kitchen/product-availability?productId=0b8e5f3a-1c64-4a7d-b2e9-7f3d9a6c1e48`
+
+```json
+{ "productId": "0b8e5f3a-1c64-4a7d-b2e9-7f3d9a6c1e48", "status": "AVAILABLE", "version": 4 }
+```
+
+| HTTP | `code` | Anlamı |
+|---|---|---|
+| 200 | — | Ürünün durumu ve availability sürümü. Önbellek yok (`Cache-Control: no-store`) |
+| 400 | `INVALID_QUERY` | `productId` eksik, boş veya UUID değil |
+| 404 | `PRODUCT_NOT_FOUND` | Ürün yok **veya başka restoranın** (komut rotasıyla aynı; ayırt edilmez) |
+| 409 | `AVAILABILITY_MISSING` | Ürünün availability kaydı yok (komut rotasıyla aynı) |
+| 401 / 403 | `CALLER_REFUSED` | Kimlik, scope, bağlama veya restoran yetkisi uygun değil |
+
+Yalnız JWT'deki restoran okunur; sorgudaki başka alanlar yetki için yok sayılır. Arşivli veya yayınsız ürün de okunur (komut onlara da
+uygulanır). 5xx kodsuzdur; Kitchen bu okumanın 200, `404 PRODUCT_NOT_FOUND` ve `409 AVAILABILITY_MISSING` dışındaki her cevabını
+"Menu'ye sorulamadı" sayar.
 
 ## 5. Nisa'nın PR #85 kodu ile karşılaştırma (tahmin yok)
 
