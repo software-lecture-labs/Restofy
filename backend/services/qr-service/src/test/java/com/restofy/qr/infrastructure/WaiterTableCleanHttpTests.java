@@ -106,6 +106,22 @@ class WaiterTableCleanHttpTests extends Q5TestSecuritySupport {
     }
 
     @Test
+    void aCleaningCommandCanStillBeReplayedAfterItsTableIsArchived() throws Exception {
+        UUID table = table("CLEANING");
+        UUID user = UUID.randomUUID();
+        String staff = staffToken(user, "WAITER");
+        UUID command = UUID.randomUUID();
+        String body = body(command, table, 0, user, "2026-11-24T10:00:00Z");
+        assertThat(clean(table, command, body, staff, CLEAN_SCOPE).statusCode()).isEqualTo(200);
+        jdbc.update("UPDATE dining_tables SET is_active=false, operational_status='DISABLED', archived_at=now() WHERE id=?", table);
+
+        var replay = clean(table, command, body, staff, CLEAN_SCOPE);
+        assertThat(replay.statusCode()).isEqualTo(200);
+        assertThat(json.readTree(replay.body()).get("status").asString()).isEqualTo("DUPLICATE");
+        assertThat(json.readTree(status(table, command, TENANT).body()).get("status").asString()).isEqualTo("APPLIED");
+    }
+
+    @Test
     void rejectionsAreDefiniteAndDurablyReadable() throws Exception {
         UUID user = UUID.randomUUID();
         String staff = staffToken(user, "ADMIN");

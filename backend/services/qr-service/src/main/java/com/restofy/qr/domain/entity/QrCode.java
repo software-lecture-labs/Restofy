@@ -79,6 +79,14 @@ public class QrCode {
         revokedAt = Instant.now();
     }
 
+    public void revokeWithTable() {
+        if (status == QrCodeStatus.REVOKED) {
+            return;
+        }
+        status = QrCodeStatus.REVOKED;
+        revokedAt = Instant.now();
+    }
+
     public UUID getId() { return id; }
     public UUID getRestaurantId() { return restaurantId; }
     public UUID getTableId() { return tableId; }

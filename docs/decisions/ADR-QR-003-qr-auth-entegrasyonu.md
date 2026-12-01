@@ -80,6 +80,7 @@ Aşağıdaki yolların başlangıcı `/api/v1/qr`'dır. İzin yalnız doğrulanm
 | POST | `/tables` | İzinli | Reddedilir | Reddedilir |
 | PUT | `/tables/{id}` | İzinli | Reddedilir | Reddedilir |
 | PATCH | `/tables/{id}/active` | İzinli | Reddedilir | Reddedilir |
+| DELETE | `/tables/{id}` | İzinli | Reddedilir | Reddedilir |
 | GET | `/tables` | İzinli | İzinli | Reddedilir |
 | GET | `/tables/{id}` | İzinli | İzinli | Reddedilir |
 | GET | `/tables/{id}/session-statistics` | İzinli | İzinli | Reddedilir |
@@ -95,7 +96,7 @@ Aşağıdaki yolların başlangıcı `/api/v1/qr`'dır. İzin yalnız doğrulanm
 | GET | `/table-sessions/{sessionId}/close-commands/{commandId}` | İzinli | İzinli | Reddedilir |
 | POST | `/table-sessions/{sessionId}/cleaned` | İzinli | İzinli | Reddedilir |
 
-Toplam 17 personel method/path çifti: 11 yalnız ADMIN, 6 ADMIN veya WAITER. Mevcut query/body validation, version ve idempotency gereksinimleri korunur. Rol izni tek başına kaynak sahipliği kontrolü değildir; başka restoran veya aynı restorandaki yanlış table/session/QR eşleşmesi ayrıca reddedilir.
+Toplam 18 personel method/path çifti: 12 yalnız ADMIN, 6 ADMIN veya WAITER. `DELETE /tables/{id}` (masa arşivleme) 2 Aralık 2026'da Alper'in onayıyla eklendi; ilk onaylanan matris 17 çiftti. Mevcut query/body validation, version ve idempotency gereksinimleri korunur. Rol izni tek başına kaynak sahipliği kontrolü değildir; başka restoran veya aynı restorandaki yanlış table/session/QR eşleşmesi ayrıca reddedilir.
 
 **Kapanış sınırı:** ADMIN/WAITER normal kapanış isteyebilir ve sonucunu sorgulayabilir; bu yetki Order/Payment koşullarını atlama veya force-close/force-rotate yetkisi vermez. Temizlendi ayrı işlemdir. [ADR-QR-001 K11/K12](ADR-QR-001-masa-kapanisi-ve-siparis-koordinasyonu.md) koşulları korunur.
 

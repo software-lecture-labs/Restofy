@@ -111,12 +111,12 @@ class RevocationInternalHttpTests {
     }
 
     @Test
-    void revokedJwtCannotReachAnyOfTheSeventeenStaffMethodPaths() throws Exception {
+    void revokedJwtCannotReachAnyOfTheEighteenStaffMethodPaths() throws Exception {
         var command=command();
         completeBootstrapFixture(generation); store.apply(command);
         String jwt=staff(command.userId(),command.targets().getFirst().sessionId(),"ADMIN",RESTAURANT,"restofy-auth",true);
         String id=UUID.randomUUID().toString();
-        var paths=List.of("POST /tables","PUT /tables/"+id,"PATCH /tables/"+id+"/active","GET /tables","GET /tables/"+id,
+        var paths=List.of("POST /tables","PUT /tables/"+id,"PATCH /tables/"+id+"/active","DELETE /tables/"+id,"GET /tables","GET /tables/"+id,
                 "GET /tables/"+id+"/session-statistics","POST /tables/"+id+"/qr-codes","POST /tables/"+id+"/qr-codes/"+id+"/rotate",
                 "PATCH /tables/"+id+"/qr-codes/"+id+"/active","DELETE /tables/"+id+"/qr-codes/"+id,
                 "GET /tables/"+id+"/qr-codes","GET /tables/"+id+"/qr-codes/"+id,"GET /tables/"+id+"/qr-codes/"+id+"/image",
@@ -166,6 +166,31 @@ class RevocationInternalHttpTests {
             http.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("/api/v1/qr/tables")
                     .cookie(new jakarta.servlet.http.Cookie("restofy_access",waiter))).andExpect(status().isServiceUnavailable());
         } finally { jdbc.update("INSERT INTO staff_revocation_guard_state(singleton) VALUES(true)"); }
+    }
+
+    @Test
+    void onlyAnAdminWithACsrfTokenCanArchiveATable() throws Exception {
+        completeBootstrapFixture(generation);
+        UUID user=UUID.randomUUID(),sid=UUID.randomUUID();
+        var admin=new jakarta.servlet.http.Cookie("restofy_access",staff(user,sid,"ADMIN",RESTAURANT,"restofy-auth",true));
+        var csrf=new jakarta.servlet.http.Cookie("restofy_csrf","fixture_csrf_value_1234567890");
+        String location=http.perform(post("/api/v1/qr/tables").cookie(admin,csrf)
+                .header("Origin","https://restofy.example").header("X-CSRF-TOKEN",csrf.getValue())
+                .contentType("application/json").content("{\"tableNumber\":\""+UUID.randomUUID()+"\"}"))
+                .andExpect(status().isCreated()).andReturn().getResponse().getHeader("Location");
+
+        http.perform(archive(location)).andExpect(status().isUnauthorized());
+        for (String role:List.of("WAITER","KITCHEN")) {
+            var other=new jakarta.servlet.http.Cookie("restofy_access",staff(user,sid,role,RESTAURANT,"restofy-auth",true));
+            http.perform(archive(location).cookie(other,csrf).header("X-CSRF-TOKEN",csrf.getValue())).andExpect(status().isForbidden());
+        }
+        http.perform(archive(location).cookie(admin)).andExpect(status().isForbidden());
+        http.perform(archive(location).cookie(admin,csrf).header("X-CSRF-TOKEN",csrf.getValue())).andExpect(status().isNoContent());
+    }
+
+    private static org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder archive(String location) {
+        return org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete(location+"?version=0")
+                .header("Origin","https://restofy.example").contentType("application/json");
     }
 
     private String staff(UUID user,UUID sid,String role,UUID restaurant,String issuer,boolean policy) {

@@ -209,6 +209,16 @@ class QrServiceApplicationTests extends com.restofy.qr.support.Q5TestSecuritySup
                 .andExpect(status().isUnauthorized());
     }
 
+    @Test
+    void tableArchivingStaysClosedWithForgedContextDefaultRolesAndMissingCsrf() throws Exception {
+        String path = "/api/v1/qr/tables/00000000-0000-0000-0000-000000000001?version=0";
+        mvc.perform(request(HttpMethod.DELETE, path).with(csrf())
+                .header("X-Restaurant-Id", "forged").header("X-Role", "ADMIN")).andExpect(status().isUnauthorized());
+        mvc.perform(request(HttpMethod.DELETE, path).with(csrf()).with(user("test-staff").roles("ADMIN")))
+                .andExpect(status().isUnauthorized());
+        mvc.perform(request(HttpMethod.DELETE, path)).andExpect(status().isUnauthorized());
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"", "/image", "/download", "/list"})
     void qrMetadataCannotBeReadWithForgedHeadersOrAnUnverifiedAdminRole(String suffix) throws Exception {

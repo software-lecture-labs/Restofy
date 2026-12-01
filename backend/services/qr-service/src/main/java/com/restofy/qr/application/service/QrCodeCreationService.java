@@ -33,7 +33,7 @@ public class QrCodeCreationService {
     @Transactional
     public CreatedQrCodeResponse create(UUID tableId) {
         UUID restaurantId = access.requireRestaurantId();
-        var table = tables.findForQrManagement(restaurantId, tableId).orElseThrow(TableNotFoundException::new);
+        var table = tables.findUnarchivedForQrManagement(restaurantId, tableId).orElseThrow(TableNotFoundException::new);
         if (!table.isActive() || codes.existsByRestaurantIdAndTableIdAndStatus(restaurantId, tableId, QrCodeStatus.ACTIVE)) {
             throw new QrCodeConflictException();
         }
@@ -43,7 +43,7 @@ public class QrCodeCreationService {
     @Transactional
     public CreatedQrCodeResponse rotate(UUID tableId, UUID qrId, QrCodeVersionRequest request) {
         UUID restaurantId = access.requireRestaurantId();
-        var table = tables.findForQrManagement(restaurantId, tableId).orElseThrow(TableNotFoundException::new);
+        var table = tables.findUnarchivedForQrManagement(restaurantId, tableId).orElseThrow(TableNotFoundException::new);
         if (!table.isActive()) {
             throw new QrCodeConflictException();
         }

@@ -4,10 +4,17 @@ import com.restofy.qr.api.dto.request.*;
 import com.restofy.qr.api.dto.response.*;
 import com.restofy.qr.application.mapper.TableMapper;
 import com.restofy.qr.domain.entity.DiningTable;
+import com.restofy.qr.domain.entity.QrCode;
+import com.restofy.qr.domain.enums.QrCodeStatus;
 import com.restofy.qr.domain.enums.TableOperationalStatus;
+import com.restofy.qr.domain.enums.TableSessionStatus;
+import com.restofy.qr.domain.exception.TableConflictException;
 import com.restofy.qr.domain.exception.TableNotFoundException;
 import com.restofy.qr.infrastructure.persistence.repository.DiningTableRepository;
+import com.restofy.qr.infrastructure.persistence.repository.QrCodeRepository;
+import com.restofy.qr.infrastructure.persistence.repository.TableSessionRepository;
 import com.restofy.qr.infrastructure.security.TableManagementAccess;
+import java.util.List;
 import java.util.UUID;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
@@ -18,11 +25,16 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional(readOnly = true)
 public class TableManagementService {
     private final DiningTableRepository repository;
+    private final QrCodeRepository codes;
+    private final TableSessionRepository sessions;
     private final TableMapper mapper;
     private final TableManagementAccess access;
 
-    public TableManagementService(DiningTableRepository repository, TableMapper mapper, TableManagementAccess access) {
+    public TableManagementService(DiningTableRepository repository, QrCodeRepository codes, TableSessionRepository sessions,
+                                  TableMapper mapper, TableManagementAccess access) {
         this.repository = repository;
+        this.codes = codes;
+        this.sessions = sessions;
         this.mapper = mapper;
         this.access = access;
     }
@@ -51,6 +63,22 @@ public class TableManagementService {
         return mapper.toResponse(table);
     }
 
+    @Transactional
+    public void archive(UUID id, QrCodeVersionRequest request) {
+        UUID restaurantId = access.requireRestaurantId();
+        // Opening a session takes the same row lock, so the two cannot interleave.
+        var table = repository.findUnarchivedForQrManagement(restaurantId, id).orElseThrow(TableNotFoundException::new);
+        table.requireVersion(request.version());
+        if (sessions.findByRestaurantIdAndTableIdAndStatusIn(restaurantId, id,
+                List.of(TableSessionStatus.OPEN, TableSessionStatus.CLOSING)).isPresent()) {
+            throw new TableConflictException("A table with an open session cannot be archived.");
+        }
+        table.archive();
+        codes.findByRestaurantIdAndTableIdAndStatusNot(restaurantId, id, QrCodeStatus.REVOKED)
+                .forEach(QrCode::revokeWithTable);
+        repository.flush();
+    }
+
     public TableResponse get(UUID id) {
         return mapper.toResponse(requireTable(access.requireRestaurantId(), id));
     }
@@ -75,6 +103,6 @@ public class TableManagementService {
     }
 
     private DiningTable requireTable(UUID restaurantId, UUID id) {
-        return repository.findByRestaurantIdAndId(restaurantId, id).orElseThrow(TableNotFoundException::new);
+        return repository.findByRestaurantIdAndIdAndArchivedAtIsNull(restaurantId, id).orElseThrow(TableNotFoundException::new);
     }
 }

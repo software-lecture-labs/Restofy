@@ -117,6 +117,16 @@ class QrReadPostgresIntegrationTests extends com.restofy.qr.support.Q5TestSecuri
     }
 
     @Test
+    void qrCodesOfAnArchivedTableCannotBeReadAgain() throws Exception {
+        var code = create();
+        tables.archive(code.tableId(), new QrCodeVersionRequest(0L));
+        for (String suffix : new String[]{"", "/image", "/download"}) {
+            api.perform(get(path(code) + suffix)).andExpect(status().isNotFound());
+        }
+        api.perform(get("/api/v1/qr/tables/" + code.tableId() + "/qr-codes")).andExpect(status().isNotFound());
+    }
+
+    @Test
     void deletedCodeCannotBeReadAgain() throws Exception {
         var code = create();
         lifecycle.delete(code.tableId(), code.id(), new QrCodeVersionRequest(0L));

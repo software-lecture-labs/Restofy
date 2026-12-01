@@ -105,6 +105,28 @@ class QrCodeTests {
         assertThat(code.getRevokedAt()).isNull();
     }
 
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void archivingTheTableRevokesAnActiveOrInactiveCode(boolean active) {
+        var code = new QrCode(id, restaurant, table, digest, payload);
+        code.changeActive(active, 0);
+        code.revokeWithTable();
+        assertThat(code.getStatus()).isEqualTo(QrCodeStatus.REVOKED);
+        assertThat(code.getRevokedAt()).isAfterOrEqualTo(code.getIssuedAt());
+        assertThat(code.isUsableAt(code.getRevokedAt())).isFalse();
+    }
+
+    @Test
+    void archivingTheTableKeepsTheOriginalRevocationTime() {
+        var code = new QrCode(id, restaurant, table, digest, payload);
+        code.revoke(0);
+        Instant revoked = code.getIssuedAt().plusSeconds(1);
+        ReflectionTestUtils.setField(code, "revokedAt", revoked);
+        code.revokeWithTable();
+        assertThat(code.getStatus()).isEqualTo(QrCodeStatus.REVOKED);
+        assertThat(code.getRevokedAt()).isEqualTo(revoked);
+    }
+
     @Test
     void missingIdsCannotConstructCode() {
         assertThatThrownBy(() -> new QrCode(null, restaurant, table, digest, payload)).isInstanceOf(NullPointerException.class);

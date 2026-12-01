@@ -30,7 +30,7 @@ public class QrCodeLifecycleService {
 
     public QrCodeResponse changeActive(UUID tableId, UUID qrId, ChangeQrCodeActiveRequest request) {
         UUID restaurantId = access.requireRestaurantId();
-        var table = tables.findForQrManagement(restaurantId, tableId).orElseThrow(TableNotFoundException::new);
+        var table = tables.findUnarchivedForQrManagement(restaurantId, tableId).orElseThrow(TableNotFoundException::new);
         var code = requireCode(restaurantId, tableId, qrId);
         if (request.isActive() && (!table.isActive() || (code.getStatus() != QrCodeStatus.ACTIVE
                 && codes.existsByRestaurantIdAndTableIdAndStatus(restaurantId, tableId, QrCodeStatus.ACTIVE)))) {
@@ -44,7 +44,7 @@ public class QrCodeLifecycleService {
 
     public void delete(UUID tableId, UUID qrId, QrCodeVersionRequest request) {
         UUID restaurantId = access.requireRestaurantId();
-        tables.findForQrManagement(restaurantId, tableId).orElseThrow(TableNotFoundException::new);
+        tables.findUnarchivedForQrManagement(restaurantId, tableId).orElseThrow(TableNotFoundException::new);
         var code = requireCode(restaurantId, tableId, qrId);
         code.requireVersion(request.version());
         // Physical deletion only. Existing referencing FKs must reject deletion, never cascade history.

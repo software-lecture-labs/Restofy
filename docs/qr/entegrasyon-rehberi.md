@@ -32,6 +32,7 @@ Normatif kaynaklar: [güvenlik](../SECURITY.md), [gereksinimler](../requirements
 | POST | `/tables` | Yönetim; CreateTableRequest | 201 TableResponse + Location |
 | PUT | `/tables/{id}` | Yönetim; UpdateTableRequest | 200 TableResponse |
 | PATCH | `/tables/{id}/active` | Yönetim; ChangeTableActiveRequest | 200 TableResponse |
+| DELETE | `/tables/{id}?version=…` | Yönetim; masayı arşivler, version query zorunlu | 204, body yok |
 | GET | `/tables/{id}` | Yönetim; tenant kapsamlama | 200 TableResponse |
 | GET | `/tables` | Yönetim; filtre/page/sort query | 200 TablePageResponse |
 | POST | `/tables/{tableId}/qr-codes` | Yönetim; body yok | 201 CreatedQrCodeResponse |
@@ -50,7 +51,7 @@ Normatif kaynaklar: [güvenlik](../SECURITY.md), [gereksinimler](../requirements
 | GET | `/table-sessions/{sessionId}/close-commands/{commandId}?tableId=…` | Aynı tenant staff; salt okuma | 200 StaffClosureResponse |
 | POST | `/table-sessions/{sessionId}/cleaned` | Aynı restoran doğrulanmış WAITER/ADMIN; SessionLifecycleRequest | 200 SessionLifecycleResponse |
 
-**Bu önek altında 20 iş method/path'i vardır.** Personel normal close ve close-commands status metotları geri eklendi. Ayrıca Gateway dışı iki internal staff-delegasyon metodu aşağıda belirtilir; toplam 22 iş method/path'i vardır. Otomatik kapanış public HTTP komutu değildir. `/actuator/health` önek dışında public 200'dür, ayrıntıları açmaz. Swagger/OpenAPI dev ayarı olsa bile HTTP yetkisi otomatik açılmaz; anonim `/v3/api-docs` isteğinin 401 dönmesi güvenlik testinde doğrulanır. Yukarıdaki 200/201/202/204 uygulanan controller sözleşmesidir; gerçek kimlikli HTTP başarı E2E'si değildir.
+**Bu önek altında 21 iş method/path'i vardır.** Personel normal close ve close-commands status metotları geri eklendi. Ayrıca Gateway dışı iki internal staff-delegasyon metodu aşağıda belirtilir; toplam 23 iş method/path'i vardır. Otomatik kapanış public HTTP komutu değildir. `/actuator/health` önek dışında public 200'dür, ayrıntıları açmaz. Swagger/OpenAPI dev ayarı olsa bile HTTP yetkisi otomatik açılmaz; anonim `/v3/api-docs` isteğinin 401 dönmesi güvenlik testinde doğrulanır. Yukarıdaki 200/201/202/204 uygulanan controller sözleşmesidir; gerçek kimlikli HTTP başarı E2E'si değildir.
 
 Bütün iş JSON yanıtları `Cache-Control: no-store`. PNG 512×512; `Content-Disposition` adı `qr-{qrId}.png`, nosniff, noindex/nofollow/noarchive ve no-referrer header'ları mevcut. Metadata liste/detayı digest, şifreli payload veya ham token döndürmez. INACTIVE QR/masa görseli basılabilir; bu, tarama yetkisi sağlamaz. REVOKED görseli 409 olur.
 
@@ -103,7 +104,9 @@ TableResponse:
 {"id":"00000000-0000-0000-0000-000000000012","restaurantId":"00000000-0000-0000-0000-000000000001","tableNumber":"12","displayName":"Bahçe 12","capacity":4,"operationalStatus":"AVAILABLE","isActive":true,"version":0,"createdAt":"2026-10-20T00:00:00Z","updatedAt":"2026-10-20T00:00:00Z"}
 ```
 
-PUT: `{"tableNumber":"12","version":0}` displayName/capacity'yi NULL yapar. PATCH active: `{"isActive":false,"version":0}`. Rotate ve lifecycle: `{"version":0}`; delete: `?version=0`.
+PUT: `{"tableNumber":"12","version":0}` displayName/capacity'yi NULL yapar. PATCH active: `{"isActive":false,"version":0}`. Rotate ve lifecycle: `{"version":0}`; masa ve QR delete: `?version=0`.
+
+Masa DELETE'i arşivlemedir: QR'ları iptal eder, numarayı serbest bırakır, geçmişi korur. Açık veya kapanmakta olan oturum, OCCUPIED/CLEANING masa ve eski version 409; bulunmayan, başka restorana ait veya zaten arşivli masa 404 döner. Arşivli masa iç masa listesinde (`Waiter`) yer almaz; iç tekil okuma `active=false` ile yanıt vermeye devam eder.
 
 Scan body: `{"qrToken":"<gerçek-43-karakter-token>"}`. Activity body:
 
@@ -296,7 +299,7 @@ Order PR #13'ün incelenen `fd4e7a9` sürümünde V48 kalıcı işlem/gate, prep
 - Önceki staff düzenlemesinde (9c7ac86) migration/ENV değiştirilmedi veya DB sıfırlanmadı. İsteğe bağlı initiatedBy bilgisi mevcut değişmez komut JSON'una eklenir; eski otomatik komutun digest'i ve eksik-field JSON'u okunabilir kalır. Staff kullanıcı kimliği mevcut closed_by_user_id alanında da tutulur. Sonraki K13 şema birleştirmesi aşağıdadır.
 - Branch-only CREATE birleştirmesi kullanıcı tarafından 31 Ekim'de açıkça istendi: V21/V22/V26/V28'de nihai kısıtlar birleştirildi, V23–V25 ara dosyaları kaldırıldı. Mevcut zincir V21, V22, V26–V30 ve V121'dir. V29 yerel komut/sonuç, V30 değişmez geçmiş, V121 değişmez kaynak teyidi/sapma makbuzudur. Sipariş/finans projeksiyonu eklenmedi. QR SQL migration'larında ALTER TABLE adımı kalmadı. Bu genel production migration politikası değildir.
 - V29/V30 değişimi bu branch için merge öncesi açık kullanıcı izniyle yapıldı. Eski checksum'lı **yalnız yerel QR DB** yine açık izinle sıfırlandı; geçmiş QR verileri taşınmadı. Diğer servis DB'leri ve ortak PostgreSQL/Sonar volume'leri korunmuştur. Bu istisna paylaşılan ortama veya başka migration'a genellenmez; ekipte eski QR geçmişi olanlar kendi onaylı geçişini planlamalıdır.
-- Ek QR aralığı V121–V130 kullanıcı onayıyla [sürüm dağılımına](../decisions/migrations.md) kaydedildi. V121 kullanılır, V122–V130 boştur. Başka servisin aralığı kullanılmaz. K13 için yalnız yerel restofy_qr DB'si sıfırlanıp yeni zincir/JPA validate/health 200 doğrulandı; önceki mevcut tablo sütun/kısıt/indeks katalogları korundu, diğer DB kimlikleri değişmedi. QR verileri taşınmadı; ortak volume silinmedi.
+- Ek QR aralığı V121–V130 kullanıcı onayıyla [sürüm dağılımına](../decisions/migrations.md) kaydedildi. Güncel kullanım oradadır; V130 ile aralık dolmuştur. Başka servisin aralığı kullanılmaz. K13 için yalnız yerel restofy_qr DB'si sıfırlanıp yeni zincir/JPA validate/health 200 doğrulandı; önceki mevcut tablo sütun/kısıt/indeks katalogları korundu, diğer DB kimlikleri değişmedi. QR verileri taşınmadı; ortak volume silinmedi.
 - JPA `ddl-auto=validate` korunur; otomatik repair/clean yoktur. Yeni dağıtım/paylaşılan geçmiş sonrası migration değişimi yeni sürümle yapılır.
 
 ## 10. Auth entegrasyonuna başlarken
