@@ -46,6 +46,26 @@ Order üç kimlik türünü, her biri kendi portu üzerinden doğrular. `X-Role`
 - Auth doğrulaması yalnız personel erişimine izin verilen Order rotalarında çalışır. Ortak rotalarda `Authorization` başlığı yoksa ve `restofy_guest` çerezi varsa misafir akışı seçilir. Örneğin misafir iptal isteğinde misafir CSRF kanıtı, Origin ve QR oturumu doğrulanır. Geçersiz misafir çerezi isteği reddettirir. Yalnız personele açık rotalarda personel çerezi ve yazma işlemleri için personel CSRF kanıtı kullanılır. Order'ın mevcut rol, restoran ve sipariş sahipliği kontrolleri uygulanır.
 - Compose'da yalnız `order-service` için `SPRING_PROFILES_ACTIVE=order-auth` ve Auth'un TLS sertifikasına uyan HTTPS `AUTH_SERVICE_URL` kullanın. `ORDER_AUTH_STAFF_PUBLIC_KEY` değeri Auth personel JWT anahtarının Base64 X.509 açık anahtarıdır. `JWT_ISSUER` ve `JWT_ACCESS_TTL_SECONDS` Auth ile uyumlu olmalıdır. `order-auth`, Order'ın `dev`, `test` veya `local` profiliyle birlikte açılamaz.
 
+### 2.2 CSRF koruması ve kimlik doğrulama yöntemi
+
+Spring'in CSRF filtresi yalnız `order-auth` profilinde ve yalnız personel çerezi (`restofy_access`) ile kimlik doğrulanan tarayıcı isteklerinde çalışır (`SecurityConfiguration`, `requireCsrfProtectionMatcher`). Bu, korumayı kapatmak değil, her kimlik doğrulama yöntemine uygun CSRF denetimini seçmektir. SonarQube bu özelleştirmeyi `S4502` ("Make sure disabling Spring Security's CSRF protection is safe here") olarak işaretler. Aşağıdaki inceleme, her yöntemde CSRF'nin nasıl sağlandığını ve hangi testin bunu doğruladığını gösterir.
+
+| Kimlik doğrulama yöntemi | Tarayıcı kendiliğinden ekler mi | CSRF denetimi |
+| --- | --- | --- |
+| Misafir çerezi `restofy_guest` | Evet | Her yazma isteğinde tek izinli `Origin`, `restofy_guest_csrf` çerezi ve aynı değerde tek `X-Guest-CSRF` başlığı. Denetimi misafir filtresi yapar. |
+| Personel çerezi `restofy_access` (`order-auth`) | Evet | Her yazma isteğinde tek izinli `Origin`, süresi geçmemiş `restofy_csrf` çerezi ve aynı değerde tek `X-CSRF-TOKEN` başlığı (`StaffCsrfProtection`). |
+| `Authorization: Staff` (`order-auth` dışı) | Hayır | CSRF uygulanmaz. Başlığı tarayıcı kendiliğinden eklemez. `order-auth` açıkken bu şema kabul edilmez. |
+| `Authorization: Service` (QR, Kitchen) | Hayır | CSRF uygulanmaz. İmza istek yöntemini, hedefi ve gövde özetini bağlar. Çerezler iç servis rotalarında kimlik doğrulamaz. |
+| `Authorization: Service` ve `X-Restofy-Staff-Delegation` (Waiter) | Hayır | CSRF uygulanmaz. Waiter filtresi `Origin` veya `Cookie` taşıyan istekleri reddeder. |
+
+Doğrulayan testler:
+
+- Misafir: `HeaderAuthenticationSecurityTests.guestWritesRequireExactlyOneValidCsrfProofAndTrustedOrigin`, `StaffCookieAuthenticationApiTests.guestCheckoutWithoutGuestCsrfProofIsStillRejected` ve `guestCancellationWithBothCookiesStillRequiresGuestCsrfProof`.
+- Personel çerezi: `StaffCookieAuthenticationApiTests.cookieBasedWritesRequireExactlyOneOriginAndMatchingBrowserProof`, `expiredBrowserProofIsRejectedEvenWhenHeaderMatchesCookie` ve `cookieAuthenticatedPostQueriesStillRequireCsrf`.
+- Çerezlerin başka yöntemlerin yerine geçmemesi: `StaffCookieAuthenticationApiTests.browserCookiesNeverAuthenticateInternalServiceRoutes` (misafir ve personel çerezleri, geçerli CSRF kanıtıyla bile iç servis rotalarında `401` alır), `aStaffCookieWithAValidBrowserProofCannotUseGuestOnlyWrites` (personel çerezi misafir checkout'unu ve sepet yazmasını açamaz) ve `OrderServeCommandApiTests.signedReadsRejectMismatchedScopeTargetBodyAndBrowserHeaders` (Waiter isteğinde `Origin` ve `Cookie` reddedilir).
+
+Sonuç: çerezle kimlik doğrulanan her yazma yolunda CSRF kanıtı aranır. CSRF aranmayan yöntemlerde kimlik, tarayıcının kendiliğinden eklemediği açık bir başlıktan gelir. İncelemede, çerezle kimlik doğrulanıp CSRF denetiminden geçmeyen bir yazma yolu bulunmadı.
+
 ## 3. Uç noktalar
 
 Gateway yalnızca `/api/v1/orders` ve `/api/v1/carts` yollarını yönlendirir. `/api/v1/internal/**` ve `/api/v1/admin/**` Gateway'den yönlendirilmez; ağ erişim kontrolü ayrıca doğrulanmalıdır (D-02, **DOĞRULANMADI**).
