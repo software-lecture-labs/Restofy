@@ -1,4 +1,25 @@
 {
+  "admin": {
+    "layout": {
+      "skipToContent": "İçeriğe geç",
+      "home": "Restofy yönetim ana sayfası",
+      "navigation": "Yönetim bölümleri",
+      "breadcrumb": "Konum",
+      "panel": "Yönetim",
+      "account": "Hesabım",
+      "accountPage": "Hesap bilgilerim",
+      "theme": "Açık / koyu tema",
+      "signOut": "Çıkış yap",
+      "signingOut": "Çıkış yapılıyor…",
+      "empty": "Bu sayfanın içeriği henüz eklenmedi."
+    },
+    "sections": {
+      "tables": { "title": "Masalar" },
+      "kitchen": { "title": "Mutfak" },
+      "waiter": { "title": "Garson" },
+      "menu": { "title": "Menü yönetimi" }
+    }
+  },
   "theme": {
     "toggle": "Açık ve koyu tema arasında geçiş yap"
   },
@@ -153,7 +174,7 @@
       "role": "Rolün",
       "idleExpiresAt": "Hareketsizlikte oturum bitişi",
       "absoluteExpiresAt": "En geç oturum bitişi",
-      "next": "Rol bazlı paneller (yönetici, garson, mutfak) sonraki adımlarda eklenecek. Şimdilik oturumun çalıştığını buradan görebilirsin.",
+      "panel": "Panele git",
       "signOut": "Çıkış yap",
       "signingOut": "Çıkış yapılıyor…",
       "problems": {

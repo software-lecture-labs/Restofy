@@ -1,4 +1,25 @@
 {
+  "admin": {
+    "layout": {
+      "skipToContent": "Skip to content",
+      "home": "Restofy administration home",
+      "navigation": "Administration sections",
+      "breadcrumb": "Breadcrumb",
+      "panel": "Management",
+      "account": "My account",
+      "accountPage": "Account details",
+      "theme": "Light / dark theme",
+      "signOut": "Sign out",
+      "signingOut": "Signing out…",
+      "empty": "The content of this page has not been added yet."
+    },
+    "sections": {
+      "tables": { "title": "Tables" },
+      "kitchen": { "title": "Kitchen" },
+      "waiter": { "title": "Waiter" },
+      "menu": { "title": "Menu management" }
+    }
+  },
   "theme": {
     "toggle": "Switch between light and dark theme"
   },
@@ -153,7 +174,7 @@
       "role": "Your role",
       "idleExpiresAt": "Session ends if idle at",
       "absoluteExpiresAt": "Session ends at the latest at",
-      "next": "Role-based panels (admin, waiter, kitchen) will be added in the next steps. For now you can see here that your session works.",
+      "panel": "Go to the panel",
       "signOut": "Sign out",
       "signingOut": "Signing out…",
       "problems": {
