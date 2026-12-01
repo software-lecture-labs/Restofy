@@ -4,8 +4,10 @@ import java.time.Instant;
 import java.util.UUID;
 
 /**
- * Proposed, versioned "order is ready in the kitchen" event (schemaVersion 1). Not yet agreed with or implemented
- * by the Order service. Minimal on purpose: no user, table, product, note or price data.
+ * Kitchen's versioned "order is ready in the kitchen" outbox event (schemaVersion 1). With the {@code kitchen-order}
+ * profile {@code HttpOrderEventSink} sends it to the Order service's {@code kitchen} endpoint as
+ * {@code kitchenStatus READY}, only after the order's PREPARING was delivered; its Notification delivery has no sender
+ * yet. Minimal on purpose: no user, table, product, note or price data.
  */
 public record KitchenOrderReadyMessage(
 		UUID eventId,
