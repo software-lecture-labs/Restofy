@@ -9,9 +9,9 @@ Kimlik doğrulama konusunda [kitchen-01](../../backend/services/kitchen-service/
 | Yüzey | Kim çağırır | Durum |
 |---|---|---|
 | Personel HTTP API'si `/api/v1/kitchen/**` | Personel tarayıcısı (Gateway üzerinden) | **UYGULANDI**; ortak ortamda HTTPS Auth adresi yok ([#63](https://github.com/software-lecture-labs/Restofy/issues/63)), **DOĞRULANMADI** |
-| Order olay alımı `POST /api/v1/internal/kitchen/order-events` | Order Service (imzalı servis kimliği, yalnız HTTPS) | **UYGULANDI**, yalnız sipariş kabulü; varsayılan kapalı (§11) |
+| Order olay alımı `POST /api/v1/internal/kitchen/order-events` | Order Service (imzalı servis kimliği, yalnız HTTPS) | **UYGULANDI**: sipariş kabulü ve üç iptal olayı; kısmi iptal uygulanmaz (D-02); varsayılan kapalı (§11) |
 | Diğer servisten servise HTTP uçları | Menu veya başka servis | **UYGULANMADI**. Bu tek yol dışında `/api/v1/internal/**` dahil her yol reddedilir |
-| Giden olaylar (Order, Notification) | Kitchen → diğerleri | Outbox'a yazılır. Order'a teslim yalnız `kitchen-order` profiliyle (varsayılan kapalı; Kitchen iptal talepleri bekletilir, §12). Notification'a **teslim edilmez** |
+| Giden olaylar (Order, Notification) | Kitchen → diğerleri | Outbox'a yazılır. Order'a teslim yalnız `kitchen-order` profiliyle (varsayılan kapalı, §12). Notification'a **teslim edilmez** |
 | Menu komutları | Kitchen → Menu | Port var, gerçek adaptör **UYGULANMADI** |
 
 **Bir servis Kitchen personel API'sini kendi kimliğiyle çağıramaz.** Servis kimliği hiçbir personel yetkisi vermez; personel cookie'sini başka bir servisin saklayıp kullanması da desteklenen bir sözleşme değildir.
@@ -39,7 +39,7 @@ Yerelde reddedilen istek (CSRF/Origin eksik, token geçersiz veya süresi dolmu�
 |---|---|---|
 | `GET /orders`, `GET /orders/{orderId}` | Hayır | Hayır |
 | `GET /orders/{orderId}/cancellation-requests` | Hayır | Hayır |
-| `GET /orders/{orderId}/order-cancellations` (Order'ın iptal soruları, §12.8) | Hayır | Hayır |
+| `GET /orders/{orderId}/order-cancellations` (Order'ın iptal soruları, §12.5) | Hayır | Hayır |
 | `GET /products/closed` (Menu'den okur; Menu bağlı değil) | Hayır | Hayır |
 | `GET /reports/daily`, `GET /waste` | Hayır | Hayır |
 | `PATCH /orders/{orderId}/start-preparation`, `.../mark-ready` | Evet: durum, geçmiş, outbox | **Evet** |
@@ -159,7 +159,7 @@ Kitchen Auth çağrısını kendisi tekrarlamaz. İstemci yazma isteğini aynı 
 
 - Menu portu `restaurantId` ve `requestedByUserId` değerlerini **yalnız** doğrulanmış kimlikten alır. İstemcinin bildirdiği aktör veya restoran portun içine giremez.
 - İptal talebi ve fire kaydı aktörü Kitchen veritabanında aynı şekilde tutulur. Giden `KitchenCancellationRequested` olayı bugün personel kimliği taşımaz.
-- Bu alanlar bir **beyandır**: alıcı servis Kitchen'ın servis kimliğini ayrıca doğrulamadan bunlara güvenemez. Kitchen'ın **giden** çağrılarında servis kimliği yalnız Order'a giden teslimatta vardır (§12.3); diğerleri için **UYGULANMADI** ([AUTH-05](integration/kitchen-auth-requests-01.md)). Order'dan gelen olayların kimlik doğrulaması §11.2'dedir ve personel yetkisi vermez.
+- Bu alanlar bir **beyandır**: alıcı servis Kitchen'ın servis kimliğini ayrıca doğrulamadan bunlara güvenemez. Kitchen'ın **giden** çağrılarında servis kimliği yalnız Order'a giden teslimatta vardır (§12.2); diğerleri için **UYGULANMADI** ([AUTH-05](integration/kitchen-auth-requests-01.md)). Order'dan gelen olayların kimlik doğrulaması §11.2'dedir ve personel yetkisi vermez.
 - Aynı `Idempotency-Key` başka bir personel tarafından kullanılırsa `409`.
 
 ## 7. Giden olaylar
@@ -172,16 +172,16 @@ Ortak zarf: `eventId, eventType, schemaVersion (1), occurredAt, restaurantId, or
 | `KitchenOrderReady` | Order, Notification | `preparationStatus, startedAt, readyAt` |
 | `KitchenCancellationRequested` (ek alan `requestId`) | Order | `orderId, reasonCode, productId, orderItemId`; yalnız `OTHER`'da `reasonText` (§11.6) |
 
-Bunlar Kitchen'ın outbox zarfıdır. Order'a gönderilen gövde bundan farklıdır ve §12.2'dedir. Notification için taşıma, hedef adres ve servis kimliği yoktur. Tüketici en az bir kez teslimata göre `eventId` ile tekilleştirmelidir.
+Bunlar Kitchen'ın outbox zarfıdır. Order'a gönderilen gövde bundan farklıdır ve §12.1'dedir. Notification için taşıma, hedef adres ve servis kimliği yoktur. Tüketici en az bir kez teslimata göre `eventId` ile tekilleştirmelidir.
 
 ## 8. Açık talepler
 
 **KITCHEN-INT-01 (Auth taskı):**
 - Auth: [kitchen-auth-requests-01](integration/kitchen-auth-requests-01.md). Açık anahtarın kaynağı ve `/session` kullanımı yanıtlandı ve Kitchen'da uygulandı. **Açık:** iç ağda HTTPS ([#63](https://github.com/software-lecture-labs/Restofy/issues/63)). HTTP istisnası önerisi ([PR #69](https://github.com/software-lecture-labs/Restofy/pull/69)) birleşmedi ve Kitchen'da uygulanmadı; HTTPS şartı geçerlidir ([AUTH-02](integration/kitchen-auth-requests-01.md)).
-- Order'a giden teslimatta servis imzası var (§12.3). Menu bağlantısında güvenilir servis kimliği ve personel delegasyonu: **ortak sözleşme bekliyor, uygulanmadı**. Sözleşmenin cevaplaması gerekenler ve Kitchen'da kalan güvenlik işi [AUTH-05](integration/kitchen-auth-requests-01.md) içindedir.
+- Order'a giden teslimatta servis imzası var (§12.2). Menu bağlantısında güvenilir servis kimliği ve personel delegasyonu: **ortak sözleşme bekliyor, uygulanmadı**. Sözleşmenin cevaplaması gerekenler ve Kitchen'da kalan güvenlik işi [AUTH-05](integration/kitchen-auth-requests-01.md) içindedir.
 
 **Sonraki işler (bu taskın tamamlanma şartı değil):**
-- Order: Order kaynaklı iptalin uygulanması. Sipariş kabulü alıcısı ve mesaj uyumu §11'de, gönderici §12'dedir.
+- Order: Kitchen–Order iptal yaşam döngüsü bu PR'da tamam (§11, §12); kalanlar ortam hazırlığı ve D-02 (§12.10).
 - Menu: HTTP sözleşmesi, ürün açma/kapama adaptörü ve model kararları. Ayrı entegrasyon işidir.
 - Frontend: mutfak ekranı. Ortak etkinlik hook'u `dev`'de hazır ([PR #70](https://github.com/software-lecture-labs/Restofy/pull/70)); ekran henüz yok. Yazılınca hook'u kullanacak ve kendi veri isteklerinde yenilemeyi ele alacak (AUTH-04).
 
@@ -219,7 +219,7 @@ Auth personel token'larını tek bir RSA anahtarıyla imzalar; token'da `kid` yo
 
 Order ekibi için. Yalnız PR #47'deki Order taleplerine (`6d4fdb3`, `docs/order-service/kitchen-entegrasyon-rehberi.md`) Kitchen tarafında yapılan hazırlığı anlatır. Order sorumlusunun sonradan verdiği yanıtlar işlenmiştir; yanıttaki bir davranış PR #47 kodunda henüz yoksa ayrıca belirtilir. PR #47 ve QR'ın masa numarası değişikliği (PR #78) artık `dev`'dedir; aşağıda "PR #47 göndericisi" `dev`'deki Order göndericisidir.
 
-> **Order–Kitchen entegrasyonu tamamlanmadı ve etkinleştirilmedi.** `dev`'deki Order kabul mesajında `tableNumber` gönderir; bu alanı taşımayan, daha önce kaydedilmiş olaylar **reddedilir**. Dört iptal olayı `422` alır ve ortak ortamda Kitchen için HTTPS yoktur. Bu konular çözülmeden Order'da `order-kitchen` profili Kitchen'a karşı açılmamalıdır: reddedilen olay Order outbox'ında kalıcı hataya düşer ve aynı siparişin sonraki olaylarını durdurur.
+> **Order–Kitchen entegrasyonu ortak bir ortamda etkinleştirilmedi.** `dev`'deki Order kabul mesajında `tableNumber` gönderir; bu alanı taşımayan, daha önce kaydedilmiş olaylar **reddedilir**. Kısmi iptal (`OrderItemsCancelled`) `422` alır ve `READY` siparişe kesin iptal uygulanmaz (D-02, §11.5). Ortak ortamda Kitchen için HTTPS yoktur. Bu konular çözülmeden Order'da `order-kitchen` profili Kitchen'a karşı açılmamalıdır: reddedilen olay Order outbox'ında kalıcı hataya düşer ve aynı siparişin sonraki olaylarını durdurur.
 
 ### 11.1 Taleplerin durumu
 
@@ -235,16 +235,16 @@ Beklenen yanıtların ayrıntısı Order sorumlusuyla ayrıca paylaşılır; `KO
 | Seçenek, alan ve boyut sınırları | Hazır; saklanamayan metin açıkça reddediliyor | Order'ın kalem adedi ayarı, ortak sınır belirlenmeden 999 üstüne açılmamalı (KO2-09) | – |
 | Tekrar teslim ve yeniden gönderim | Reddedilen veya geçici hata alan olay iz bırakmıyor; aynı gövde yeniden değerlendiriliyor. Yalnız `tableId`'si farklı tekrar ayırt edilemiyor | Otomatik yeniden sıraya alma yok; `dev`'de tek teslim için operatör betiği var (KO2-04) | – |
 | Giden olayların taşınması (`OrderEventSink`, çalıştırıcı) | İstemci ve zamanlayıcı `kitchen-order` profiliyle var (§12) | – | Ortamda açılması (§12.10) |
-| `kitchenStatus` eşlemesi, `PREPARING` → `READY` sırası | Eşleme ve kuyruk kuralı hazır (§12.2, §12.6) | – | Çalışan Order ile deneme |
-| Kitchen iptal talebinin Order'a eşlenmesi | `cancelAll` ve neden kodu eşlemesi hazır; talepler **bekletilir** (§12.4) | – | Yanıtın uygulanması ve bekletmenin kaldırılması |
+| `kitchenStatus` eşlemesi, `PREPARING` → `READY` sırası | Hazır; gerçek Order ile denendi (§12.1, §12.6, §12.9) | – | – |
+| Kitchen iptal talebinin Order'a eşlenmesi | Hazır; gönderilir, yanıttaki karar uygulanır (§12.1, §12.4) | – | – |
 | `OTHER` açıklaması | Hazır: personel API'si 1–300 karakter zorunlu tutuyor; yerel olay yükü `reasonText`'i yalnız `OTHER`'da taşıyor | – | Gönderim |
-| `APPLIED` / `REJECTED` yanıtını karara çevirme | Yerel yanıt doğrulaması ve karar servisi hazır; eksik yanıt uygulanmıyor (KO2-08) | Eksik yanıtın uzlaştırılması | İstemci ve yanıtın okunması |
-| Order kaynaklı iptal onayı | **Hazır değil;** olay reddedilir | Kitchen iş akışı ve şema kararı (KO2-05) | Alıcı, karar ve gönderim |
-| Yerel talebi olmayan kesin tam iptal | **Hazır değil;** olay reddedilir | Neden biçimi belli (KO2-03). `READY` davranışı, açık yerel talep ve şema kararı | Uygulama |
+| `APPLIED` / `REJECTED` yanıtını karara çevirme | Hazır; eksik yanıt uygulanmıyor (`DECISION_INCOMPLETE`, KO2-08) (§12.4) | Eksik yanıtın uzlaştırılması | – |
+| Order kaynaklı iptal onayı | Hazır: kayıt, personel cevabı ve Order'ın sonucu (§11.5, §12.5) | – | – |
+| Yerel talebi olmayan kesin tam iptal | Hazır: `WAITING`/`PREPARING` iptal edilir, açık kayıtlar kapanır (§11.5) | `READY` davranışı (D-02) | – |
 | Kısmi iptal tüm siparişi iptal etmesin, yanlış başarı dönmesin | Hazır: `422`, hiçbir veri değişmez | Mutfak ekranındaki davranış ekip kararı (D-02) | Kısmi iptalin uygulanması |
-| Dört iptal olayı, commit sonrası `204` | **Kısmen:** `204` yalnız sipariş kabulünde ve commit sonrası; dört iptal olayı `422` | KO2-03 – KO2-05 | İptal olaylarının uygulanması |
-| Kitchen'ın giden isteklerini imzalaması | İmzalayıcı hazır (§12.3) | – | Anahtar dağıtımı, güven ilişkisi |
-| İki yönlü uçtan uca deneme | Yok | – | Tamamı |
+| Dört iptal olayı, commit sonrası `204` | Üç olay uygulanır ve commit sonrası `204` döner; `OrderItemsCancelled` `422` | D-02 | Kısmi iptal |
+| Kitchen'ın giden isteklerini imzalaması | Hazır (§12.2) | – | Anahtar dağıtımı, güven ilişkisi |
+| İki yönlü uçtan uca deneme | Gerçek Order ile geçici ortamda yapıldı (§12.9) | – | Ortak ortam |
 
 ### 11.2 Uç ve güvenlik koşulları
 
@@ -297,7 +297,7 @@ Kitchen `jti` zorunlu tutar, fakat **saklamaz**. Gerekçe:
 - Uygulanan tek olay sipariş kabulüdür. `eventId` ve restoran–sipariş çifti veritabanında kalıcı olarak tekildir; Kitchen sipariş silmez. Aynı gövde ikinci sipariş oluşturmaz ve hazırlık ya da iptal durumunu geri almaz.
 - İlk isteği Kitchen'a ulaşmadan yakalayıp sonradan gönderen biri, yalnız Order'ın imzaladığı gerçek siparişi oluşturabilir.
 
-Kalan risk: süre içinde aynı isteğin çok kez gönderilmesi yinelenen sorgu, log ve sayaç yükü üretir; hız sınırı yoktur. Bu gerekçe **yalnız** bugünkü davranış için geçerlidir. Yeni bir olay türü (ör. iptal) uygulanmadan önce `eventId` ile aynı kalıcılıkta tekilleştirilmelidir.
+Kalan risk: süre içinde aynı isteğin çok kez gönderilmesi yinelenen sorgu, log ve sayaç yükü üretir; hız sınırı yoktur. Bu gerekçe her uygulanan olay türü için `eventId` ile kalıcı tekilleştirmeye dayanır; iptal olayları için bkz. §11.5.
 
 ### 11.3 Sipariş kabul sözleşmesi (`schemaVersion` 1)
 
@@ -372,26 +372,28 @@ Bu **uçtan uca bir garanti değildir.** Karşılaştırılan `tableSessionId` v
 
 ### 11.4 Yanıtlar
 
-**`204` yalnız** olay kalıcı olarak saklandığında döner: yeni sipariş commit edildiğinde veya **aynı `eventId`** aynı içerikle tekrar geldiğinde. Diğer yanıtların hiçbirinde saklanan veri değişmez.
+**`204` yalnız** olay kalıcı olarak uygulandığında veya aynı `eventId` aynı içerikle tekrar geldiğinde döner. Diğer yanıtların hiçbirinde saklanan veri değişmez. PR #47'de `400`, `409`, `422` ilk denemede kalıcı hatadır; `401`, `403`, `404`, `408`, `429`, `5xx` sınırlı sayıda yeniden denenir.
 
-| Durum | `code` | Ne zaman | PR #47 göndericisinin davranışı |
-|---|---|---|---|
-| `204` | – | Saklandı veya aynı olayın tekrarı | Teslim edildi |
-| `400` | `INVALID_ORDER_EVENT` | Sözleşmeye uymayan gövde veya bilinmeyen olay türü | Kalıcı hata |
-| `401` | `UNAUTHENTICATED` | Uç kapalı veya kimlik geçersiz | Sınırlı tekrar |
-| `403` | `HTTPS_REQUIRED`, `REQUEST_NOT_SIGNED`, `RESTAURANT_MISMATCH` | Güvenli bağlantı yok, istek imzalananla aynı değil veya restoran farklı | Sınırlı tekrar |
-| `409` | `CONTENT_CONFLICT` | `eventId` başka içerik, sipariş veya restoranda; ya da kalem kimliği başka siparişte | Kalıcı hata |
-| `409` | `OTHER_EVENT_STORED` | Aynı sipariş ve sürüm farklı `eventId` ile saklı | Kalıcı hata |
-| `409` | `STALE_VERSION` | Saklanandan eski sürüm | Kalıcı hata |
-| `409` | `NEWER_VERSION_NOT_APPLIED` | Saklanandan yeni sürüm (D-02 açık) | Kalıcı hata |
-| `413` | `BODY_TOO_LARGE` | Gövde sınırı aşıldı | Kalıcı hata |
-| `415` | – | İçerik türü JSON değil | Kalıcı hata |
-| `422` | `UNSUPPORTED_EVENT_TYPE` | Dört iptal olayından biri | Kalıcı hata |
-| `503` | `TEMPORARILY_UNAVAILABLE`, `AUTHENTICATION_UNAVAILABLE` | Beklenmeyen hata | Sınırlı tekrar |
+| Durum | `code` | Ne zaman |
+|---|---|---|
+| `204` | – | Uygulandı veya aynı olayın tekrarı |
+| `400` | `INVALID_ORDER_EVENT` | Sözleşmeye uymayan gövde, bilinmeyen tür veya alan |
+| `401` | `UNAUTHENTICATED` | Uç kapalı veya kimlik geçersiz |
+| `403` | `HTTPS_REQUIRED`, `REQUEST_NOT_SIGNED`, `RESTAURANT_MISMATCH` | Güvenli bağlantı yok, istek imzalananla aynı değil veya restoran farklı |
+| `409` | `CONTENT_CONFLICT` | `eventId` başka içerikle; iptal isteğinde çakışan kimlik ya da başka siparişin kalemi; reddedildiği kayıtlı bir iptalin uygulanması veya uygulandığı kayıtlı birinin reddi |
+| `409` | `OTHER_EVENT_STORED` | Sipariş başka bir olayla saklı ya da başka bir kararla iptal edilmiş; reddedilmiş istek için ikinci bir karar olayı |
+| `409` | `STALE_VERSION` | Saklanandan eski sipariş sürümü |
+| `409` | `NEWER_VERSION_NOT_APPLIED` | Kabul olayında saklanandan yeni sürüm (D-02) |
+| `409` | `UNKNOWN_ORDER` | İptal olayı Kitchen'ın tanımadığı bir sipariş için |
+| `409` | `NEEDS_RECONCILIATION` | `READY` siparişe kesin iptal (D-02) ya da iptal edilmiş siparişe onay isteği |
+| `413` | `BODY_TOO_LARGE` | Gövde sınırı aşıldı |
+| `415` | – | İçerik türü JSON değil |
+| `422` | `UNSUPPORTED_EVENT_TYPE` | Yalnız `OrderItemsCancelled` |
+| `503` | `TEMPORARILY_UNAVAILABLE`, `AUTHENTICATION_UNAVAILABLE` | Beklenmeyen hata |
 
 PR #47'de bir olay en çok 5 kez denenir ve teslim edilmeyen olay aynı siparişin sonraki olaylarını bekletir. Başarısız tek bir teslim, `dev`'deki `backend/services/order-service/ops/requeue-kitchen-delivery.sql` operatör betiğiyle yeniden sıraya alınır; **otomatik** yeniden sıraya alma yoktur.
 
-**Yeniden gönderim:** `204` dışında yanıt alan olaydan Kitchen'da kayıt kalmaz ve `eventId` kullanılmış sayılmaz. Aynı gövde her seferinde yeniden değerlendirilir: sözleşmeye uymayan gövde yine `400`, desteklenmeyen olay yine `422` alır. Geçici hatadan (`503`) sonra aynı gövde siparişi bir kez oluşturur. Desteklenmeyen olay ancak Kitchen o türü desteklediğinde uygulanabilir.
+**Yeniden gönderim:** `204` dışında yanıt alan olaydan Kitchen'da kayıt kalmaz; aynı gövde her seferinde yeniden değerlendirilir. Geçici hatadan (`503`) sonra aynı gövde siparişi bir kez oluşturur.
 
 Örnek hata gövdesi (`application/problem+json`):
 
@@ -414,25 +416,31 @@ PR #47'de bir olay en çok 5 kez denenir ve teslim edilmeyen olay aynı sipariş
 
 ### 11.5 İptal olayları
 
-`OrderCancellationRequested`, `OrderCancelled`, `OrderItemsCancelled` ve `OrderCancellationRejected` için Kitchen yalnız kimliği ve restoran kapsamını doğrular, sonra `422` döner. Olayın diğer alanları işlenmez, hiçbir kayıt oluşmaz. Hiçbir olay kısmi iptali tüm siparişin iptaline çevirmez. Uygulanmayan olaya `204` dönülmez.
+Gövde Order'ın Kitchen projeksiyonundaki alanlardır ve kabul mesajıyla aynı katılıkta okunur: `eventId`, `eventType`, `schemaVersion` (1), `occurredAt`, `correlationId`, `restaurantId`, `orderId`, `orderVersion`, `cancellationId`, `scope` (`FULL`/`PARTIAL`), `kitchenConfirmationRequired`, `items[{orderItemId, quantity, remainingQuantity}]`, `decidedAt`, `rejectionCode`, `reasons[{code}]` (yalnız `OrderCancelled`). Tutar, serbest metin ve kişi bilgisi gelmez; bilinmeyen alan reddedilir.
 
-Kitchen'ın mevcut karar servisi yalnız **kendi açtığı** iptal talebinin kararını uygular. Bu servis `requestId` (Kitchen'ın kimliği), `orderVersion` ve `decidedAt` ister; Kitchen bunların hiçbirini uydurmaz.
+| Olay | Kitchen'ın yaptığı | Tekilleştirme |
+|---|---|---|
+| `OrderCancellationRequested` (`kitchenConfirmationRequired=true`) | İsteği personelin cevabı için kaydeder (`order_cancellation_confirmations`); sipariş değişmez. Siparişte aynı anda tek bekleyen istek olur. | `(restaurant_id, request_event_id)` ve `(restaurant_id, cancellation_id)` benzersiz |
+| `OrderCancelled` (`FULL`, tüm kalemlerde `remainingQuantity=0`) | Sürüm Kitchen'ın bildiğinden büyükse `WAITING`/`PREPARING` sipariş `CANCELLED` olur ve aşağıdaki kayıtlar aynı transaction'da kapanır. `READY` sipariş iptal edilmez (`409 NEEDS_RECONCILIATION`). | Durum geçmişindeki `source_event_id` |
+| `OrderCancellationRejected` | Sipariş değişmez. İstek kaydı varsa `order_outcome=REJECTED`, Order'ın ret kodu, karar zamanı ve olay kimliği yazılır (mutfak onaylamış olsa da). Kayıt yoksa yalnız onaylanır. | Karar olayının kimliği kayıtta |
+| `OrderItemsCancelled` | Uygulanmaz: `422` | – |
 
-#### 11.5.1 Kesin tam iptal (henüz uygulanmıyor)
+**`OrderCancelled` ile kapanan kayıtlar:**
+- Aynı `cancellationId`'li Order isteği `APPLIED` olur.
+- Cevaplanmamış başka bir istek `SUPERSEDED` olur; artık cevaplanamaz.
+- Cevaplanmış ama sonucu bilinmeyen istek, kendi cevap tesliminin yanıtını bekler.
+- Mutfağın açık kendi talebi `REJECTED` olur; kod `ORDER_ALREADY_CANCELLED`, zaman, sürüm ve olay kimliği bu olaydandır. Bu olay mutfağın kendi talebinden doğmuş olamaz: Order, Kitchen'ın kendi iptalini Kitchen'a göndermez. Bu yüzden talep artık uygulanamaz.
 
-Belirlenen neden biçimi: `"reasons": [ { "code": "CHANGED_MIND" } ]`; neden yoksa `"reasons": []`. Serbest metin gönderilmez; sonradan eklenen neden ayrı olay üretmez. `dev`'deki Order bu alanı `OrderCancelled` mesajında gönderir. Bu biçimdeki mesaj `WAITING`, `PREPARING` ve `READY` durumlarının hepsinde `422` alır.
+Mutfağın kendi talebi siparişi iptal ettiğinde, cevaplanmamış bir Order isteği de `SUPERSEDED` olur.
 
-Bugünkü sonuçları:
+§11.2.4'teki koşul (yeni olay türü `eventId` ile kalıcı tekilleştirilmeden uygulanmaz) bu üç türde sağlanır: aynı gövdenin 30 saniye içinde tekrar gönderilmesi ikinci bir değişiklik yapamaz.
 
-- Order'da iptal kesinleşse de sipariş mutfak kuyruğunda kalır ve mutfak hazırlamaya devam edebilir.
-- Bu siparişe sonradan gönderilecek hazırlık bilgisine Order `IGNORED_ORDER_CLOSED`, yeni bir Kitchen iptal talebine `ORDER_ALREADY_CANCELLED` döner. Daha önce işlenmiş aynı talebin tekrarında ilk karar geçerlidir.
-- Uygulanmadan önce karar gereken konular: `READY` siparişin durumu (D-02), o sırada açık Kitchen iptal talebinin nasıl kapanacağı ve yerel talebi olmayan iptalin kalıcı tekilleştirilmesi için şema değişikliği.
+Kitchen yalnız Order'ın kararıyla iptal eder. Kitchen'ın kendi talebinin sonucu için Order olay göndermez (§12.4).
 
-#### 11.5.2 Mutfak onayı bekleyen iptal (henüz uygulanmıyor)
-
-Order bu talebi süre dolunca kendiliğinden reddetmez; 15 dakika yalnız yönetici görünümündeki dikkat süresidir. Talep açıkken hazırlık `READY`'ye ilerleyebilir ve `READY` talebi kapatmaz. Sonradan verilen onayı Order yeniden denetler ve `ORDER_ALREADY_PREPARED` ile reddedebilir. Açık talep varken Kitchen'ın yeni talebine `409 CANCELLATION_ALREADY_PENDING` ve mevcut `cancellationId` döner; karar o talep üzerinden beklenir.
-
-Kitchen bugün Order'ın açık talebini **bilemez** (olay `422` alır). Bu yüzden aynı sipariş için yeni yerel talep kabul edebilir (`202`). Gönderim kurulduğunda Order bunu `409` ile reddeder ve yerel talebi kapatacak bir yol bugün yoktur. Bu akış kurulmadan Kitchen iptal talebi gönderimi açılmamalıdır.
+**Açık ürün kararları (D-02, uygulanmadı).** Gerçek iki servisle gözlenen etkileri:
+- **Kısmi iptal:** `OrderItemsCancelled` `422` alır ve Order'da `FAILED` olur. Order bir siparişin sonraki olaylarını bu teslimden sonra göndermediği için **aynı siparişin sonraki tam iptali de Kitchen'a ulaşmaz**: Order'da `CANCELLED` olan sipariş mutfakta `WAITING` görünmeye devam eder.
+- **Gecikmiş kesin iptal:** Order siparişi `RECEIVED` iken anında iptal eder, ama mutfak hazırlayıp `READY` yapmışsa `OrderCancelled` `409` alır ve Order'da `FAILED` olur. Order `CANCELLED`, mutfak `READY` kalır. Bu durumda `PREPARING`/`READY` teslimleri `IGNORED_ORDER_CLOSED` ile onaylanır; Kitchen uyarı loglar.
+- **`READY` siparişe gelen onay isteği:** mutfak yalnız reddedebilir. Cevaplanmayan istek Order'da açık kalır.
 
 ### 11.6 Kitchen → Order
 
@@ -444,13 +452,13 @@ Gönderim yalnız `kitchen-order` profiliyle çalışır (§12); profil kapalıy
 | `KitchenOrderReady` | `preparationStatus: READY`, `startedAt`, `readyAt` |
 | `KitchenCancellationRequested` | `requestId`, `orderId`, `reasonCode` (`OUT_OF_STOCK`, `CUSTOMER_REQUEST`, `KITCHEN_ERROR`, `OTHER`), stok nedeninde `productId`, `orderItemId`; **yalnız `OTHER`'da** `reasonText` (diğer kodlarda alan hiç yoktur) |
 
-Her olayın `eventId` değeri saklanır; tekrar denemede aynı kalır. İptal talebi bütün siparişi kapsar. Order'a eşlemede `cancelAll: true` ve `OUT_OF_STOCK` → `ITEM_UNAVAILABLE` gönderim geliştirilirken uygulanacaktır; diğer üç kod Order kataloğunda aynı adla vardır.
+Her olayın `eventId` değeri saklanır; tekrar denemede aynı kalır. İptal talebi bütün siparişi kapsar. Order'a eşleme (`cancelAll: true`, `OUT_OF_STOCK` → `ITEM_UNAVAILABLE`, diğer üç kod aynı adla) §12.1'dedir.
 
 **`OTHER` açıklaması.** Personel API'sinde (`POST /api/v1/kitchen/orders/{orderId}/cancellation-requests`) `OTHER` için `reasonText` zorunludur. Baştaki ve sondaki boşluklar atıldıktan sonra 1–300 karakter olmalıdır; uzunluk Order'daki gibi sayılır (bir emoji 2). Metin eksikse, boşsa, yalnız boşluksa (bölünmez boşluk dahil), 300'ü aşıyorsa ya da ASCII dışı kontrol karakteri veya eşsiz surrogate içeriyorsa yanıt `400 INVALID_REASON_TEXT` olur. ASCII kontrol karakteri ve 500'ü aşan metin genel doğrulamada `code` alanı olmayan `400` alır. İki durumda da kayıt oluşmaz. Diğer kodlarda metin isteğe bağlıdır (en çok 500) ve Kitchen'da kalır. (§11.5.1'deki "serbest metin gönderilmez" kuralı yalnız Order → Kitchen tam iptal mesajı içindir.)
 
-> **Metni misafir okuyabilir.** Gönderim kurulduğunda `OTHER` açıklamasını Order'daki iptal ayrıntısında **siparişin sahibi olan misafir** ile aynı restoranın yetkili garsonu ve yöneticisi okuyabilir. Metin için ayrı bir otomatik silme süresi görülmemiştir. Açıklamaya kişisel bilgi veya mutfak içi not yazılmamalıdır. Personel ekranında bu uyarı henüz yoktur; bu çalışmada frontend değiştirilmedi.
+> **Metni misafir okuyabilir.** Gönderilen `OTHER` açıklamasını Order'daki iptal ayrıntısında **siparişin sahibi olan misafir** ile aynı restoranın yetkili garsonu ve yöneticisi okuyabilir. Metin için ayrı bir otomatik silme süresi görülmemiştir. Açıklamaya kişisel bilgi veya mutfak içi not yazılmamalıdır. Personel ekranında bu uyarı henüz yoktur; bu çalışmada frontend değiştirilmedi.
 
-Bu kuraldan önce açıklamasız kaydedilmiş bir `OTHER` talebinin olayında metin yoktur ve Order onu reddeder; sonradan metin üretilmez. Aynı `Idempotency-Key` ile açıklamasız tekrar artık `400` alır.
+Bu kuraldan önce açıklamasız kaydedilmiş bir `OTHER` talebinin olayında metin yoktur; gönderici onu göndermez (`FAILED`, `REASON_TEXT_MISSING`) ve sonradan metin üretilmez. Aynı `Idempotency-Key` ile açıklamasız tekrar artık `400` alır.
 
 Sıra kuralı hazırdır:
 
@@ -460,7 +468,7 @@ Sıra kuralı hazırdır:
 
 #### 11.6.1 Order'ın iptal talebi yanıtı
 
-PR #47, Kitchen'ın **kendi** iptal talebinin sonucunu Kitchen'a sonradan olay olarak göndermez; sonuç yalnız HTTP yanıtında gelir. Bu yanıt için yerel doğrulama hazırdır (`OrderCancellationReceipt`); onu çağıran bir istemci yoktur.
+PR #47, Kitchen'ın **kendi** iptal talebinin sonucunu Kitchen'a sonradan olay olarak göndermez; sonuç yalnız HTTP yanıtında gelir. Gönderici bu yanıtı `OrderCancellationReceipt` ile okur ve kararı kaydeder (§12.4).
 
 | Yanıt | Yerel sonuç |
 |---|---|
@@ -472,117 +480,98 @@ Yanıtın kendi olay kimliği olmadığı için karar, gönderilen Kitchen olay�
 
 **Kalan risk:** Eksik yanıtta `outcome: APPLIED` ise Order siparişi iptal etmiştir, Kitchen ise siparişi aktif görmeye devam eder. Bu durum yalnız talebin `REQUESTED` kalmasından anlaşılır; uzlaştırmayı kimin nasıl yapacağı belirlenmemiştir. Order'ın `eventId` ile ilk karar bağını inbox saklama süresi boyunca koruma önerisi uygulanırsa geç tekrar da eksiksiz olabilir; bu öneri henüz uygulanmamıştır.
 
-#### 11.6.2 Gönderim geliştirilirken yanıtların eşlenmesi (öneri; uygulanan eşleme §12.5)
+#### 11.6.2 Yanıtların eşlenmesi
 
-| Order'ın yanıtı | Kitchen teslim kaydı |
-|---|---|
-| Hazırlık olayına `200`: `APPLIED`, `IGNORED_STALE`, `IGNORED_ORDER_CLOSED` | Teslim edildi |
-| İptal talebine eksiksiz `200` | Karar önce yerelde uygulanır, sonra teslim edildi |
-| İptal talebine eksik veya uyuşmayan `200` | Teslim edildi sayılmaz; görünür bir hata koduyla (ör. `ORDER_RECEIPT_INCOMPLETE`) uzlaştırma bekler |
-| `409 ORDER_ALREADY_CANCELLED`, `409 CANCELLATION_ALREADY_PENDING` | Başarısız; hata kodu saklanır. Yerel talebin kapanışı §11.5.1 ve §11.5.2'deki kararlara bağlıdır |
-| Zaman aşımı, bağlantı hatası, `5xx` | Sonuç belirsiz; aynı `eventId` ile yeniden denenir |
+Uygulanan eşleme §12.3–§12.6'dadır. `409 ORDER_ALREADY_CANCELLED` ve `409 CANCELLATION_ALREADY_PENDING` artık başarısızlık değil, deneme harcamayan beklemedir (§12.6).
 
 ### 11.7 Doğrulamanın sınırı
 
-Davranış Kitchen'ın yerel testleriyle doğrulandı: test amaçlı imzalayıcı, test sırasında üretilen anahtarlar ve gerçek sunucuda geçici sertifikalı TLS. Order yanıtları testlerde PR #47'nin yanıt biçimine göre elle yazıldı. PR #47'nin imzalayıcı sınıfının ürettiği kimlik, önceki bir yerel denemede Kitchen doğrulayıcısından geçti. **Çalışan bir Order servisine bağlanılmadı;** gerçek mesaj akışı, anahtar dağıtımı ve ortak ortam doğrulanmadı.
+Davranış Kitchen'ın yerel testleriyle doğrulandı: test amaçlı imzalayıcı, test sırasında üretilen anahtarlar ve gerçek sunucuda geçici sertifikalı TLS. Order yanıtları testlerde PR #47'nin yanıt biçimine göre elle yazıldı. PR #47'nin imzalayıcı sınıfının ürettiği kimlik, önceki bir yerel denemede Kitchen doğrulayıcısından geçti. Gerçek Order ile geçici bir ortamda yapılan iki yönlü deneme §12.9'dadır; anahtar dağıtımı ve ortak ortam doğrulanmadı.
 
 Yukarıdaki `OTHER` kuralı dışında personel uçları bu bölümün kapsamında değildir (§2–§5).
 
 ## 12. Kitchen → Order olay teslimatı (KITCHEN-INT-03)
 
-- **Tarih:** 27 Kasım 2026
-- **Dayanak:** `dev` `49aa16a` üzerindeki Order uçları. Servis kimliği ve Order'ın Kitchen'a gönderdiği iptal isteği o tarihte yalnız [PR #47](https://github.com/software-lecture-labs/Restofy/pull/47)'de yazılıydı; bu iki konu için o sözleşme kullanıldı. PR #47 artık `dev`'dedir (`218fe7f`).
-- **Durum:** Kitchen tarafı yazıldı ve yerel bir HTTP test sunucusuyla test edildi. İmza, PR #47'nin Order doğrulayıcısıyla izole bir çalışma alanında denendi. **Çalışan bir Order servisiyle doğrulanmadı.**
+- **Güncelleme:** 1 Aralık 2026. Kitchen–Order iptal yaşam döngüsü bu PR'da tamamlandı; ayrı bir bağlantı PR'ı yoktur.
+- **Order tarafı:** `dev`'deki Order (`f0decbb`; PR #47, #79, #82 dahil). Servis kimliği ve Order'ın Kitchen'a gönderdiği iptal isteği PR #47'nin sözleşmesidir.
+- **Durum:** Kitchen tarafı yazıldı, yerel testlerle ve gerçek Order ile geçici bir ortamda doğrulandı (§12.9). **Ortak ortamda etkinleştirilmedi.**
 - **Order'dan beklenenler:** [kitchen-order-requests-01.md](integration/kitchen-order-requests-01.md)
 
-### 12.1 Akışların durumu
-
-| Akış | Kitchen'da | Açılması için kalan |
+| Akış | Kitchen'da | Doğrulama |
 |---|---|---|
-| A. Hazırlık başladı (`PREPARING`) | Gönderim ve imza hazır | Order doğrulayıcısı `dev`'de (KO3-01), anahtar değişimi, HTTPS |
-| B. Hazır (`READY`) | Gönderim ve imza hazır; `READY`, aynı siparişin `PREPARING` teslimine kadar bekletilir (§12.6) | A'dakiler |
-| C. Kitchen'ın kendi iptal talebi | Gövde eşlemesi hazır, ama **talepler gönderilmez, bekletilir** (§12.4) | Order cevabının uygulanması (yerel doğrulama §11.6.1'de, bağlanmadı); `OTHER` açıklaması olayda var ama gönderici henüz göndermiyor (§12.2); A'dakiler |
-| D. Order isteğine Kitchen'ın onay/ret cevabı | Kayıt, personel ucu, cevap olayı ve gönderim hazır | Order'ın isteği Kitchen'a göndermesi (KO3-02); §11'deki alıcının bu olayı kayda bağlaması (bugün `422`, §11.5); A'dakiler |
+| Sipariş kabulü (`OrderAccepted`) | Uygulandı (§11) | Kitchen testleri; gerçek iki servis |
+| `PREPARING` / `READY` gönderimi | Uygulandı; `READY`, `PREPARING` teslim edilmeden seçilmez | Kitchen testleri; gerçek iki servis |
+| Kitchen'ın kendi iptal talebi | Uygulandı; Order'ın kararı yanıttan kaydedilir (§12.4); çakışmada deneme harcamadan bekler (§12.6) | Kitchen testleri; gerçek iki servis |
+| Order'ın onay isteği → mutfak cevabı → Order'ın sonucu | Uygulandı; cevap ve sonuç ayrı saklanır (§12.5) | Kitchen testleri; gerçek iki servis |
+| Order'ın kesin tam iptali (`OrderCancelled`) | `WAITING`/`PREPARING` sipariş iptal edilir ve açık kayıtlar kapanır; `READY` için uygulanmaz (D-02) | Kitchen testleri; gerçek iki servis |
+| Order'ın reddi (`OrderCancellationRejected`) | İlgili isteğe sonuç ve Order'ın kodu yazılır | Kitchen testleri; gerçek iki servis (ödeme durumu elle ayarlandı) |
+| İptal ve "Hazır" yarışı | Karara bağlanmamış tam iptal varken `READY` engellenir (§12.7) | Kitchen testleri (eşzamanlı denemeler dahil); gerçek iki servis |
+| Kısmi iptal (`OrderItemsCancelled`) | **Uygulanmaz:** `422` (D-02 açık) | Gerçek iki servisle etkisi gözlendi (§11.5) |
+| İki yönlü imza ve HTTPS | Uygulandı | Gerçek iki servis; sertifika ve host adı doğrulaması açık |
+| Personel uçları (#61) | Gerçek cookie/JWT/rol/CSRF zinciri; okuma teyitsiz, cevap Auth teyitli (§2, §12.5) | Kitchen testleri; gerçek iki servis |
 
-Order'ın kesinleşmiş iptal olaylarının (`OrderCancelled`, `OrderItemsCancelled`, `OrderCancellationRejected`) Kitchen'da işlenmesi bu işin kapsamında değildir (Order → Kitchen yönü). Bu olayların alıcısı §11'dedir ve bugün `422` döner; işlenmeleri sonraki bir Kitchen işidir ve `READY` + iptal durumu için D-02 kararı gerektirir.
+Kaynak, Kitchen outbox'ındaki `ORDER` hedefli teslimatlardır; yalnız `kitchen-order` profiliyle gönderilir. `NOTIFICATION` teslimatlarına dokunulmaz.
 
-### 12.2 Olay → uç → gövde eşlemesi
-
-Kaynak, Kitchen outbox'ındaki `ORDER` hedefli teslimatlardır. `NOTIFICATION` teslimatlarına dokunulmaz.
+### 12.1 Olay → uç → gövde
 
 | Kitchen işlemi | Outbox olayı | Order ucu (`/api/v1/internal/order-events`) | Gönderilen alanlar |
 |---|---|---|---|
 | Hazırlığı başlat | `KitchenPreparationStarted` | `POST /kitchen` | `eventId`, `restaurantId`, `orderId`, `kitchenStatus: "PREPARING"`, `occurredAt` |
 | Hazır işaretle | `KitchenOrderReady` | `POST /kitchen` | aynı alanlar, `kitchenStatus: "READY"` |
-| İptal talebi (**bekletilir**) | `KitchenCancellationRequested` | `POST /kitchen-cancellation-request` | `eventId`, `restaurantId`, `orderId`, `cancelAll: true`, `reasonCodes` (tek kod) |
-| Order isteğine cevap | `KitchenCancellationDecided` | `POST /kitchen-cancellation` | `eventId`, `restaurantId`, `orderId`, `cancellationId`, `decision` (`APPROVED`/`REJECTED`), rette `rejectionCode: "KITCHEN_DECLINED"` |
+| Kitchen iptal talebi | `KitchenCancellationRequested` | `POST /kitchen-cancellation-request` | `eventId`, `restaurantId`, `orderId`, `cancelAll: true`, `reasonCodes` (tek kod); yalnız `OTHER`'da `reasonText` |
+| Order isteğine cevap | `KitchenCancellationDecided` | `POST /kitchen-cancellation` | `eventId`, `restaurantId`, `orderId`, `cancellationId`, `decision`; rette `rejectionCode: "KITCHEN_DECLINED"` |
 
-Neden kodları: `OUT_OF_STOCK` → `ITEM_UNAVAILABLE`; `CUSTOMER_REQUEST` ve `KITCHEN_ERROR` aynen. `OTHER` için Order açıklama zorunlu tutar. Kitchen olayı açıklamayı artık taşır (§11.6), ama gönderici onu henüz göndermez: bekletme kalktığında `OTHER` talebi gönderilmez ve `FAILED` (`REASON_TEXT_MISSING`) olur.
+Neden kodları: `OUT_OF_STOCK` → `ITEM_UNAVAILABLE`; `CUSTOMER_REQUEST`, `KITCHEN_ERROR`, `OTHER` aynen. Açıklaması olmayan eski bir `OTHER` kaydı gönderilmez (`FAILED`, `REASON_TEXT_MISSING`). Ret kodu Order sözleşmesindeki örnektir; Kitchen'da ret nedeni kataloğu yoktur, ret notu gönderilmez. Order bilinmeyen alanı reddettiği için başka alan eklenmez; personel bilgisi, iç not ve fiyat gönderilmez. Başlıklar: `Authorization: Service <token>`, `Content-Type`, `Accept` ve varsa `X-Correlation-Id`.
 
-Ret kodu: Order bir kod zorunlu tutar ve sözleşmesinde örnek olarak `KITCHEN_DECLINED` verir. Kitchen'da ret nedeni kataloğu yoktur; personel yalnız evet/hayır seçer. Ret notu (`rejectionNote`) gönderilmez.
+### 12.2 İmza, taşıma ve restoran sınırı
 
-Order bilinmeyen alanı reddettiği için gövdeye başka alan eklenmez. Ürün, personel kimliği, iç not ve fiyat gönderilmez.
+- Her denemede yeni RS256 token (`OrderRequestSigner`): `iss=restofy-kitchen`, `sub=kitchen-service`, `aud=restofy-order`, `scope=order:kitchen-events`, `token_type=service`, UUID `jti`, `iat = nbf`, `exp = iat + 30 sn`, `restaurant_id`, `method=POST`, `target`, `body_sha256`. Token başka restoran, yol veya gövde için kullanılamaz.
+- Anahtar yalnız Kitchen'da: `KITCHEN_ORDER_SIGNING_KEY_ID`, `KITCHEN_ORDER_SIGNING_PRIVATE_KEY` (Base64 PKCS#8 RSA, en az 2048 bit). Eksik veya geçersizse profil açılmaz; hata mesajı değeri yazmaz. Order'a yalnız açık anahtar ve `kid` verilir. Anahtar, token, istek ve yanıt gövdesi loglanmaz; saklanan hata kodu yalnız HTTP durumu ve Order'ın büyük harfli hata kodudur.
+- `ORDER_SERVICE_URL` yalnız yolsuz HTTPS adresi olabilir (düz HTTP yalnız loopback). Sertifika ve hostname doğrulaması kapatılmaz; yönlendirme izlenmez; yanıtın en çok 16 KiB'ı okunur. Order'ın doğrulayıcısı da Kitchen isteklerini yalnız HTTPS ile kabul eder.
+- Giden isteklerde `restaurantId` kayıtlı outbox olayından gelir ve imzaya bağlıdır. CSRF, çerez ve `Origin` bu servis çağrısında yoktur.
 
-Başlıklar: `Authorization: Service <token>`, `Content-Type: application/json`, `Accept: application/json` ve olayda varsa `X-Correlation-Id`. Order tekrar eden teslimi gövdedeki `eventId` ile tanır.
+### 12.3 Teslim onayı
 
-### 12.3 Güvenlik
+- Teslimat yalnız `200` ve sözleşmeye uyan gövdeyle `DELIVERED` olur: `orderId` aynı, `outcome` ucun değeri (`/kitchen`: `APPLIED`, `IGNORED_STALE`, `IGNORED_ORDER_CLOSED`; `/kitchen-cancellation`: `APPLIED`, `IGNORED_STALE` ve aynı `cancellationId`).
+- `/kitchen-cancellation` yanıtında ayrıca `cancellationStatus` `APPLIED` veya `REJECTED` olmalıdır; başka değer onay sayılmaz. Bu değer Order'ın nihai sonucu olarak kaydedilmeden teslimat `DELIVERED` olmaz; kayıttakiyle çelişirse `FAILED` (`DECISION_CONFLICT`).
+- Kesin retler (`400`, `415`, `422 VALIDATION_ERROR` / `UNKNOWN_ORDER_ITEM` / `CANCEL_QUANTITY_EXCEEDED`, `409 IDEMPOTENCY_CONFLICT`) hemen `FAILED`; `409 INVALID_STATUS_TRANSITION`, diğer `409`, `401`, `403`, `404`, `408`, `429`, `5xx`, `3xx`, zaman aşımı, bağlantı hatası ve sözleşmeye uymayan `200` yeniden denenir. Mutfağın kendi talebine özel iki yanıt bekleme sayılır (§12.6). Okunamayan kayıtlı olay gönderilmez; bir kez `FAILED` (`UNREADABLE_EVENT`) olur.
+- **Teslim, uygulama değildir.** `/kitchen` için `IGNORED_ORDER_CLOSED` teslimi tamamlar, ama durum Order'da uygulanmamıştır; Kitchen bunu uyarı olarak loglar.
+- Teslim durumu yalnız `outbox_deliveries` satırını değiştirir; Kitchen'da bir siparişi `CANCELLED` yapan tek yol Order'ın kararıdır (§12.4, §11.5).
 
-| Konu | Uygulanan |
-|---|---|
-| Servis kimliği | `OrderRequestSigner`: her denemede yeni bir RS256 token. Claim'ler PR #47'nin Kitchen sözleşmesindeki değerler: `iss=restofy-kitchen`, `sub=kitchen-service`, `aud=restofy-order`, `scope=order:kitchen-events`, `token_type=service`, UUID `jti`, `iat = nbf`, `exp = iat + 30 sn`. İsteğe bağlanan claim'ler: `restaurant_id`, `method=POST`, `target`, `body_sha256`. Token başka restoran, yol veya gövde için kullanılamaz. |
-| Anahtar | Yalnız Kitchen'da: `KITCHEN_ORDER_SIGNING_PRIVATE_KEY` (Base64 PKCS#8 RSA, en az 2048 bit) ve `KITCHEN_ORDER_SIGNING_KEY_ID`. Eksik veya geçersizse profil açılmaz; hata mesajı değeri tekrar etmez. Order'a yalnız açık anahtar ve `kid` verilir. |
-| Taşıma | `ORDER_SERVICE_URL` yalnız yolsuz bir HTTPS adresi olabilir. Düz HTTP yalnız `localhost`, `127.0.0.1` ve `::1` için kabul edilir. Sertifika ve hostname doğrulaması Java varsayılanıdır, kapatılmaz. PR #47'deki Order doğrulayıcısı da Kitchen isteklerini yalnız HTTPS ile kabul eder. |
-| Yönlendirme, yanıt | Yönlendirme izlenmez. Yanıtın en çok 16 KiB'ı okunur. |
-| Loglar | Anahtar, token, istek gövdesi ve yanıt gövdesi loglanmaz. Saklanan hata kodu yalnız HTTP durumu ve Order'ın büyük harfli hata kodudur. |
-| CSRF, çerez, `Origin` | Uygulanmaz: tarayıcı oturumu kullanılmayan servis çağrısıdır; çerez ve `Origin` gönderilmez. |
-| Personel ucu (D) | `GET` KITCHEN ve ADMIN, `POST` yalnız KITCHEN. Mevcut güvenlik zinciri değişmedi. Restoran ve kullanıcı doğrulanmış kimlikten alınır; başka restoranın isteği `404` döner. `Idempotency-Key` zorunlu. |
-| Restoran sınırı | Giden isteklerde `restaurantId` kayıtlı outbox olayından gelir ve imzaya bağlıdır. |
+### 12.4 Kitchen talebinin kararı (ACK ile karar ayrı)
 
-### 12.4 Teslim onayı ile iş kararı ayrımı
+Order, Kitchen'ın kendi talebini aldığı anda karara bağlar (`APPLIED` = iptal edildi, `REJECTED` = edilmedi). Karar yalnız bu yanıttadır.
 
-- Teslimat yalnız `200` **ve** sözleşmeye uyan gövde ile `DELIVERED` olur. Gövdedeki `orderId` gönderilenle aynı olmalı, `outcome` da ucun tanımladığı bir değer olmalı:
-  - `/kitchen`: `APPLIED`, `IGNORED_STALE`, `IGNORED_ORDER_CLOSED`.
-  - `/kitchen-cancellation`: `APPLIED`, `IGNORED_STALE`; ayrıca gövdedeki `cancellationId` aynı olmalı.
-- Teslimat durumu yalnız `outbox_deliveries` satırını değiştirir. Hazırlık durumu, geçmiş, talepler ve inbox değişmez.
-- **Kitchen talepleri bekletilir (kod koruması).** Order, Kitchen'ın kendi talebini aldığı anda karara bağlar ve karar yalnız o yanıttadır. Kitchen bu yanıtı henüz uygulayamadığı için HTTP göndericisi `KitchenCancellationRequested` olaylarını almaz (`heldEventTypes`):
-  - Bu teslimatlar seçilmez ve sahiplenilmez; `PENDING` kalır ve deneme harcamaz.
-  - Talep Kitchen'da `REQUESTED` görünür.
-  - Bekletme ancak yanıt doğrulanıp `OrderDecisionService.apply` ile aynı akışta uygulandığında kaldırılmalı. Kaldırmadan önce birikmiş talepler incelenmeli.
-- **D cevabı iptal değildir.** `APPROVED`, mutfağın kabul ettiğini söyler; Order siparişi o anki durumuna göre yeniden değerlendirir ve kendisi de reddedebilir. Kitchen siparişi değişmez. Kesin sonuç Order'ın sonraki olayıyla gelir; o olayın işlenmesi sonraki bir iştir (§12.1).
-- Kitchen'da bir siparişi `CANCELLED` yapan tek yol `OrderDecisionService.apply` olarak kalır.
+1. Yanıt, `OrderCancellationReceipt` ile **gönderilen talebe göre** okunur: restoran, sipariş ve talep kimliği yanıttan alınmaz.
+2. Tam karar `OrderDecisionService` ile kaydedilir: inbox, sürüm ve zaman kuralları geçerlidir. `APPLIED` → Kitchen siparişi `CANCELLED`, talep `APPROVED`; `REJECTED` → talep `REJECTED`, sipariş aynı.
+3. Teslimat ancak karar kaydedilip **Kitchen kayıtları o kararla uyuştuğunda** `DELIVERED` olur. Kayıt sırasında hata → yeniden deneme; Order aynı `eventId` için ilk kararı tekrar döner ve inbox kararı bir kez uygular. Alınan ama uygulanamayan karar `FAILED` kalır: `DECISION_STALE`, `DECISION_NEEDS_RECONCILIATION`, ya da talep başka türlü karara bağlanmışsa `DECISION_CONFLICT`.
+4. İlk kararın değerleri olmayan geç yanıt (`DECISION_INCOMPLETE`) ya da başka talebe ait yanıt (`DECISION_MISMATCH`) hiçbir şey uygulamadan `FAILED` olur ve uzlaştırma ister.
+5. Order'ın karar saati Kitchen'ın sipariş kabul saatinden en çok 5 dakika geride, şimdiden en çok 5 dakika ileride olabilir.
 
-### 12.5 Yanıt sınıflandırması
+Yanıt yapılandırılmış Order adresine TLS ile kurulan bağlantıdan gelir; gönderici Order kabul edilir.
 
-| Order'ın cevabı | Teslimat |
-|---|---|
-| `200` + uygun gövde | `DELIVERED` |
-| `400 INVALID_REQUEST`, `415 UNSUPPORTED_MEDIA_TYPE`, `422 VALIDATION_ERROR` / `UNKNOWN_ORDER_ITEM` / `CANCEL_QUANTITY_EXCEEDED`, `409 IDEMPOTENCY_CONFLICT` / `ORDER_ALREADY_CANCELLED` | Hemen `FAILED` |
-| `409 INVALID_STATUS_TRANSITION` (eksik adım; Order bunu hatırlamaz) | Yeniden denenir |
-| `404 ORDER_NOT_FOUND` / `CANCELLATION_NOT_FOUND`, diğer `409`, `401`, `403`, `408`, `429`, `5xx`, `3xx` | Yeniden denenir |
-| Order'ın hata kodunu taşımayan hata gövdesi | Yeniden denenir (cevap aradaki bir bileşenden gelmiş olabilir) |
-| `200` ama boş, okunamayan, büyük veya uyumsuz gövde; `200` dışındaki `2xx` | Yeniden denenir |
-| Zaman aşımı, bağlantı hatası, yanıtsız kapanan bağlantı | Yeniden denenir |
-| Okunamayan kayıtlı olay (bilinmeyen tür, bozuk gövde) | Gönderilmez; hemen `FAILED` (`UNREADABLE_EVENT`) |
+Order'ın kendi isteği mutfak cevabı beklerken Kitchen yeni bir Kitchen talebi açmaz (`409 ORDER_CANCELLATION_AWAITING_ANSWER`): Order bu talebi `CANCELLATION_ALREADY_PENDING` ile reddederdi. Order isteği, Kitchen talebi açıldıktan **sonra** gelirse bkz. §12.6.
 
-### 12.6 Idempotency ve sıralama
+### 12.5 Mutfak cevabı (personel) ve Order'ın sonucu
 
-- Teslim **en az bir kez** modelidir; "tam bir kez" garantisi yoktur. Cevap kaybolursa veya gönderici sonucu yazmadan durursa aynı olay yeniden gider.
-- Yeniden denemede ve elle yeniden sıraya almada `eventId` ve gövde baytları değişmez (testli). Token her denemede yeniden üretilir.
-- Order'ın aynı `eventId`'yi tek kez işlediği **çalışan Order ile doğrulanmadı**.
-- Aynı komutun tekrarı yeni olay üretmez:
-  - Hazırlık komutları: mevcut davranış.
-  - D cevabı: aynı `Idempotency-Key` ve aynı cevap `200` döner ve ikinci olay üretmez. Aynı anahtar başka bir cevap için `409 COMMAND_ID_CONFLICT`, cevaplanmış istek `409 CANCELLATION_ALREADY_ANSWERED` döner.
-  - Veritabanı her isteğe tek cevap olayı izin verir.
-- Order'ın aynı isteği yeniden göndermesi (D kaydı) `eventId` ile tanınır: aynı içerik tekrar sayılır, farklı içerik çakışmadır.
-- **Sıra:** Gönderici vadesi gelenleri en eski vade önce gönderir.
-  - Bir siparişin `READY` teslimatı, aynı siparişin `PREPARING` teslimatı `DELIVERED` olana kadar seçilmez ve sahiplenilmez; deneme harcamaz (§11.6'daki sıra kuralı). `PREPARING` `FAILED` ise `READY` bekler; önce `PREPARING` yeniden sıraya alınır (§12.7).
-  - D cevabının diğer olaylarla bir sıra bağı yoktur; Order cevabı siparişin o anki durumuyla değerlendirir.
+- **İsteğin kaydı:** §11'deki alıcı `OrderCancellationRequested` (`kitchenConfirmationRequired=true`) olayını `OrderCancellationConfirmationService.register` ile kaydeder (`V90`). Önce sipariş satırı kilitlenir; biçim, sipariş ve kalemlerin bu siparişe ait olması denetlenir; aynı olayın tekrarı yeni kayıt açmaz, aynı kimlikle farklı içerik çakışmadır; iptal edilmiş sipariş kaydedilmez; siparişte aynı anda tek bekleyen istek olur.
+- `GET /api/v1/kitchen/orders/{orderId}/order-cancellations`: KITCHEN ve ADMIN; teyitsiz okumalardandır (§2). Her istekte kapsam (`FULL`/`PARTIAL`), istenen kalem ve adetler, mutfağın cevabı (`status`) ve **ayrı olarak** Order'ın sonucu (`orderOutcome`: `APPLIED`, `REJECTED`, `SUPERSEDED` veya `null`), varsa `orderDecidedAt` ve `orderRejectionCode` bulunur. `status=APPROVED`, `orderOutcome=REJECTED` geçerli bir sonuçtur: mutfak onayladı, Order iptal etmedi. Zaman ve kod yalnız Order olayından gelir; boş olabilir.
+- `POST .../order-cancellations/{cancellationId}/answer`: yalnız KITCHEN, Auth teyidi ve CSRF (§2), `Idempotency-Key` zorunlu, gövde `{"decision":"APPROVED"|"REJECTED"}`. İlk cevap `202`, aynı cevabın tekrarı `200`. Restoran ve kullanıcı doğrulanmış kimlikten alınır; başka restoranın isteği `404` döner.
+- Retler: aynı anahtar başka cevap için `409 COMMAND_ID_CONFLICT`; cevaplanmış istek `409 CANCELLATION_ALREADY_ANSWERED`; Order'ın karara bağladığı istek `409 ORDER_CANCELLATION_CLOSED`; `READY` veya `CANCELLED` siparişe `APPROVED` `409 ORDER_STATE_CONFLICT`. `REJECTED` her sipariş durumunda verilebilir.
+- Cevap ve `KitchenCancellationDecided` olayı aynı transaction'da yazılır; mutfak siparişi değişmez. Siparişi yalnız Order'ın `OrderCancelled` olayı iptal eder.
+- Cevap ve sonuç birer kez yazılır; satır silinmez (veritabanı tetikleyicileri). Kısmi (`PARTIAL`) bir isteğe verilen cevap da yalnız bir cevaptır; kısmi iptalin mutfak ekranına yansıması D-02'ye bağlıdır.
+
+### 12.6 Sıra, bekleme, idempotency ve yeniden deneme
+
+- Teslim **en az bir kez**dir; "tam bir kez" garantisi yoktur. Yeniden denemede ve elle yeniden sıraya almada `eventId` ve gövde baytları değişmez; token her denemede yenilenir.
+- **Bekleyen teslim deneme harcamaz:**
+  - `READY`, aynı siparişin `PREPARING` teslimi `DELIVERED` olmadan seçilmez (`PREPARING` `FAILED` olsa da; §11.6'daki sıra kuralı).
+  - Mutfağın kendi talebi, o siparişte Order'ın sonucu bilinmeyen bir isteği varken seçilmez.
+  - Order, Kitchen'a henüz ulaşmamış bir isteği yüzünden `409 CANCELLATION_ALREADY_PENDING` dönerse, ya da iptal olayı henüz gelmeden `409 ORDER_ALREADY_CANCELLED` dönerse, teslim `PENDING` kalır, deneme sayılmaz ve 15 saniye sonra yeniden sorulur. İkincisinde iptal olayı talebi kapattıktan sonra aynı yanıt teslimi `DELIVERED` yapar.
+  - Bekleme süresizdir. Takılan bir teslim `last_error_code` ile görünür; neden genellikle Order'ın aynı siparişteki `FAILED` bir `KITCHEN` teslimidir.
+- Diğer geçici hatalarda gecikmeler 5, 10, 20, 40, 80, 160, 320 sn; 8. denemeden sonra `FAILED` (`MAX_ATTEMPTS_EXCEEDED`). Bekleme sürelerinin toplamı 10 dk 35 sn'dir (istek süreleri ve zamanlayıcı aralığı hariç). Kayıt ve olay silinmez.
+- Her deneme satır kilidiyle 60 sn sahiplenilir; HTTP çağrısı sırasında transaction ve kilit açık değildir. Birden çok örnek aynı anda çalışabilir; duran göndericinin işi süre dolunca yeniden alınır. İstemci kendi başına yeniden denemez; Kitchen komutları Order'ı beklemez.
 - Bir siparişin teslim hatası başka siparişleri durdurmaz.
-
-### 12.7 Yeniden deneme, zaman aşımı ve yeniden sıraya alma
-
-- Gecikmeler: 5, 10, 20, 40, 80, 160, 320 saniye. 8. deneme de başarısız olursa teslimat `FAILED` (`MAX_ATTEMPTS_EXCEEDED`).
-- **Sınır:** Bekleme sürelerinin toplamı **10 dakika 35 saniyedir** (istek süreleri ve zamanlayıcı aralığı hariç). Order bundan uzun süre kapalı kalırsa bekleyen teslimatlar `FAILED` olur. Kayıt ve olay silinmez.
 - Başarısızları görmek (Kitchen veritabanında, salt okunur):
 
   ```sql
@@ -593,87 +582,74 @@ Başlıklar: `Authorization: Service <token>`, `Content-Type: application/json`,
   ORDER BY e.restaurant_id, e.occurred_at;
   ```
 
-- **Yeniden sıraya alma:** Neden giderildikten sonra Kitchen veritabanında yazma yetkisi olan operatör, tek bir teslimatı [`requeue-order-delivery.sql`](../../backend/services/kitchen-service/ops/requeue-order-delivery.sql) ile `PENDING`'e döndürür:
+- **Yeniden sıraya alma:** neden giderildikten sonra Kitchen veritabanında yetkili operatör tek bir `FAILED` teslimatı [`requeue-order-delivery.sql`](../../backend/services/kitchen-service/ops/requeue-order-delivery.sql) ile aynı olay ve gövdeyle `PENDING`'e döndürür; yalnız verilen restorana ait, `ORDER` hedefli ve `FAILED` teslimat değişir. Önceki deneme sayısını, hata kodunu ve işlemi yapanı döner; satır dönmezse yeniden sıraya alınacak teslimat yoktur. Aynı siparişte önce `PREPARING`, sonra `READY`. Talebi sonradan kapanmış bir `FAILED` teslim de yeniden sıraya alınınca `DELIVERED` olur.
 
   ```text
   psql -X -v ON_ERROR_STOP=1 -d <KITCHEN_DATABASE> -v restaurant_id=<RESTAURANT_UUID> -v event_id=<EVENT_UUID> -f backend/services/kitchen-service/ops/requeue-order-delivery.sql
   ```
 
-  - **Kapsam:** yalnız verilen restorana ait, `ORDER` hedefli ve `FAILED` durumundaki teslimat değişir. Olay, `eventId` ve gövde aynı kalır.
-  - **Sonuç:** önceki deneme sayısı, hata kodu ve işlemi yapan veritabanı kullanıcısı döner; bunları olay kaydına ekleyin. Satır dönmezse yeniden sıraya alınacak bir teslimat yoktur.
-  - **Sıra:** aynı siparişte önce `PREPARING`, sonra `READY` yeniden sıraya alınır.
-- Her denemeden önce teslimat satır kilidiyle 60 saniyeliğine sahiplenilir. HTTP çağrısı sırasında transaction ve kilit açık değildir; bu yüzden birden çok örnek aynı anda çalışabilir ve duran bir göndericinin işi süre dolunca yeniden alınır.
-- İstemci kendi başına yeniden denemez. Okuma zaman aşımı yanıt gövdesini de kapsar.
-- Kitchen komutları Order'ı beklemez; Order kapalıyken de işlemler başarılı olur ve olay outbox'ta kalır.
+### 12.7 "Hazır" koruması
 
-### 12.8 D akışı: Order isteğine mutfak cevabı
+`mark-ready`, siparişin tamamı için bir iptal Kitchen ile Order arasında açıkken `409 ORDER_CANCELLATION_UNDECIDED` döner (`retryable: true`):
+- mutfağın karara bağlanmamış kendi talebi (`REQUESTED`), ya da
+- mutfağın onayladığı `FULL` Order isteği; Order sonucu boş veya `APPLIED`.
 
-1. **İsteğin kaydı:** Order, `PREPARING` bir siparişin iptalini mutfağa sorduğunda (`kitchenConfirmationRequired=true`) istek `OrderCancellationConfirmationService.register` ile kaydedilir (`V90__create_order_cancellation_confirmations.sql`). §11'deki alıcı bu olayı henüz `422` ile reddeder ve bu servisi çağırmaz; bu yüzden **üretimde henüz çağıranı yok**. Kurallar:
-   - Önce sipariş satırı kilitlenir.
-   - Biçim (tür, kapsam, kalemler), sipariş ve kalemlerin bu siparişe ait olması denetlenir.
-   - Aynı olay tekrarı yeni kayıt açmaz; aynı kimlikle farklı içerik çakışmadır.
-   - İptal edilmiş sipariş kaydedilmez.
-   - Bir siparişte aynı anda tek bekleyen istek olabilir.
-   - Reddedilen istek hiçbir şey yazmaz.
-2. **Görüntüleme:** `GET /api/v1/kitchen/orders/{orderId}/order-cancellations` siparişin isteklerini en yeniden eskiye listeler: kapsam (`FULL`/`PARTIAL`), istenen kalem ve adetler, durum ve cevap.
-3. **Cevap:** `POST /api/v1/kitchen/orders/{orderId}/order-cancellations/{cancellationId}/answer` ile `{"decision":"APPROVED"}` veya `{"decision":"REJECTED"}` gönderilir; `Idempotency-Key` zorunlu. İlk cevap `202`, aynı cevabın tekrarı `200` döner. Cevap ve `KitchenCancellationDecided` olayı aynı transaction'da yazılır.
-4. **Kalıcılık:** İstenen alanlar değişmez, cevap kesindir, satır silinmez (veritabanı tetikleyicileri). Mutfak siparişinin durumu değişmez.
-5. **Mutfağın cevabı ile Order'ın nihai sonucu ayrıdır:**
-   - `status` mutfağın cevabıdır.
-   - `orderOutcome` Order'ın ne yaptığıdır: `APPLIED`, `REJECTED` (mutfak onaylasa da olabilir) veya `SUPERSEDED` (cevaptan önce sipariş başka bir kararla iptal edildi). Karar verilene kadar `null`.
-   - Cevap tesliminin yanıtındaki `cancellationStatus` bu alana yazılır; ancak ondan sonra teslimat `DELIVERED` olur. Kayıttakiyle çelişen bir yanıt `FAILED` (`DECISION_CONFLICT`) olur; `APPLIED`/`REJECTED` dışındaki bir değer onay sayılmaz.
-   - `orderDecidedAt` ve `orderRejectionCode` yalnız Order'ın olayından gelir; boş kalabilir.
-   - Bir kez yazılan sonuç ve cevap değişmez (veritabanı tetikleyicisi).
-6. **Cevap koşulları:**
-   - `APPROVED` yalnız mutfak siparişi `WAITING` veya `PREPARING` iken kabul edilir; `READY` veya `CANCELLED` siparişte `409 ORDER_STATE_CONFLICT`. `REJECTED` her zaman verilebilir.
-   - Order'ın karara bağladığı (`orderOutcome` dolu) istek cevaplanamaz: `409 ORDER_CANCELLATION_CLOSED`.
-7. **"Hazır" koruması:** Tüm sipariş (`FULL`) için verilen onay Order'da sonuçlanmadan (`orderOutcome` boş) ya da Order iptali uygulamışken (`APPLIED`) `mark-ready` `409 ORDER_CANCELLATION_UNDECIDED` döner (`retryable: true`). Order reddedince ("`REJECTED`") aynı komut çalışır.
-   - Order cevabı kesin olarak hiç kabul etmediyse (`FAILED` ve kesin ret kodu ya da `UNREADABLE_EVENT`) koruma kalkar. Order'da istek açık kalır; neden giderilince teslimat yeniden sıraya alınır.
-   - Denemeler tükendiyse (`MAX_ATTEMPTS_EXCEEDED`) sonuç bilinmez ve koruma sürer; teslimat yeniden sıraya alınmalıdır (§12.7).
-   - Kısmi (`PARTIAL`) onay ve cevaplanmamış istek "Hazır"ı engellemez; cevaplanmamış istek için engel ürün kararıdır.
+Sebebi: Order bu iptali uygulayabilir; mutfak o arada `READY` olursa iki servis farklı sonuca varır. Koruma, sipariş satırı kilidi altında okunur; onay, talep ve `mark-ready` birbirini geçemez.
 
-Kısmi (`PARTIAL`) bir isteğe verilen cevap da yalnız bir cevaptır. Kısmi iptalin mutfak ekranına yansıması D-02'ye bağlıdır ve bu işte yapılmadı.
+- **Koruma kalkar:** ilgili teslim, Order'ın hiç kabul etmediği biçimde `FAILED` olduysa (`HTTP_4xx` kesin ret, `409 IDEMPOTENCY_CONFLICT` hariç; `UNREADABLE_EVENT`; `REASON_TEXT_MISSING`; `UNMAPPED_REASON`). Talep veya istek kayıtta açık kalır; neden giderilince teslim yeniden sıraya alınır.
+- **Koruma sürer:** sonuç bilinmiyorsa (`MAX_ATTEMPTS_EXCEEDED`, `IDEMPOTENCY_CONFLICT`, `DECISION_*`). Order 10 dakikadan uzun kapalı kalırsa operatör teslimi yeniden sıraya almadan sipariş `READY` yapılamaz.
+- `kitchen-order` profili kapalıyken olaylar gönderilmez ve koruma sürer: kuyruktaki olay profil açılınca Order'a gidecektir.
+- Kısmi (`PARTIAL`) onay ve cevaplanmamış Order isteği `READY`'yi engellemez.
 
-### 12.9 Yapılandırma
+### 12.8 Yapılandırma
 
-| Ayar | Tür | Not |
+| Ayar | Yön | Not |
 |---|---|---|
-| `kitchen-order` Spring profili | `SPRING_PROFILES_ACTIVE` | Gönderici, imzalayıcı ve zamanlayıcı yalnız bu profille oluşur |
-| `KITCHEN_ORDER_SIGNING_KEY_ID`, `KITCHEN_ORDER_SIGNING_PRIVATE_KEY` | **yeni ENV** | Kitchen'ın imza anahtarı. `.env.example`'da değersiz. `docker-compose` bu değerleri geçirmez, çünkü oradaki Order adresi HTTP'dir ve bu profil orada çalışamaz. |
-| `ORDER_SERVICE_URL` | mevcut ENV | HTTPS gerekir. `.env.example` içindeki yerel değer `http://order-service:8080` bu profille reddedilir. |
-| `REST_CLIENT_CONNECT_TIMEOUT_MS`, `REST_CLIENT_READ_TIMEOUT_MS` | mevcut ENV | Varsayılan 3000 / 5000. Pozitif ve toplamı 60 saniyeden kısa olmalı. |
-| `restofy.kitchen.order-delivery.interval` | düz uygulama ayarı | Varsayılan `PT2S`; her turda en çok 20 teslimat |
+| `KITCHEN_ORDER_CALLER_PUBLIC_KEYS`, `ORDER_KITCHEN_SERVICE_RESTAURANTS` | Order → Kitchen | §11.2.1 |
+| `kitchen-order` Spring profili | Kitchen → Order | Gönderici, imzalayıcı ve zamanlayıcı yalnız bu profille oluşur |
+| `KITCHEN_ORDER_SIGNING_KEY_ID`, `KITCHEN_ORDER_SIGNING_PRIVATE_KEY` | Kitchen → Order | `.env.example`'da boş; `docker-compose` geçirmez, çünkü oradaki Order adresi HTTP'dir ve bu profil orada çalışamaz |
+| `ORDER_SERVICE_URL` | Kitchen → Order | HTTPS; yerel değer `http://order-service:8080` bu profille reddedilir |
+| `REST_CLIENT_CONNECT_TIMEOUT_MS`, `REST_CLIENT_READ_TIMEOUT_MS` | Kitchen → Order | Varsayılan 3000 / 5000; pozitif, toplamı 60 sn'den kısa |
+| `restofy.kitchen.order-delivery.interval` | Kitchen → Order | Düz uygulama ayarı; varsayılan `PT2S`, turda en çok 20 teslimat |
 
-Yeni bağımlılık yok. Migration: `V90` (Kitchen aralığının son numarası; bundan sonra Kitchen migration'ı için aralık kararı gerekir).
+Yeni bağımlılık yok. **Migration `V90`** (Kitchen aralığının son numarası): `order_cancellation_confirmations`; Order'ın sonucunu tutan sütunlar dahil. Bundan sonraki Kitchen şema değişikliği için ekipten yeni aralık istenmelidir.
+
+### 12.9 Doğrulama
+
+| Kontrol | Sonuç |
+|---|---|
+| Kitchen testleri | Gerçek PostgreSQL (Testcontainers): imzalı alıcı, HTTP gönderici, karar kaydı, sıra, bekleme, yeniden başlatma, yeniden sıraya alma, #61 kimlik ve CSRF zinciri. Yaşam döngüsü matrisi: `OrderCancellationMatrixTests`, `OrderCancellationLifecycleTests`; alım: `OrderCancellationEventApiTests`; gönderim: `HttpOrderEventSinkTests`, `OrderHttpDeliveryIntegrationTests`. Order burada bir test karşılığıdır |
+| Gerçek iki servis (1 Aralık 2026, geçici, commit edilmedi) | `dev`'deki Order (`f0decbb`) ve bu PR'ın Kitchen'ı iki ayrı uygulama olarak, ayrı PostgreSQL veritabanları ve gerçek `order-kitchen` / `kitchen-order` profilleriyle; iki yönde gerçek HTTPS (sertifika ve host adı doğrulaması açık) ve gerçek RS256 imzaları; Kitchen personel çağrıları #61'in gerçek cookie/JWT/rol/CSRF zincirinden. **17/17 senaryo geçti** |
+
+Gerçek iki servisle geçen senaryolar:
+- Sipariş kabulü (masa numarası dahil), `PREPARING` → `READY`.
+- Mutfağın kendi talebi (`WAITING` ve `PREPARING`, `OTHER` açıklamasıyla) ve karar beklerken "Hazır" engeli (`409`).
+- Order isteği: ret ve ardından `READY`; onay ve iptalin mutfağa yansıması; `READY` siparişte onayın reddi (`409 ORDER_STATE_CONFLICT`); Order isteği beklerken yeni mutfak talebi `409 ORDER_CANCELLATION_AWAITING_ANSWER`.
+- Mutfak onayından sonra Order'ın kendi reddi (`ORDER_ALREADY_PAID`).
+- Kuyruktaki mutfak talebi varken anında iptal (talep `REJECTED:ORDER_ALREADY_CANCELLED`); kesişen iki talep (mutfak talebi Order isteği sonuçlanana kadar deneme harcamadan bekledi); Order isteği Kitchen'a henüz ulaşmamışken `409 CANCELLATION_ALREADY_PENDING` (deneme sayısı 0/0, Kitchen yeniden başlatıldı).
+- İki yönde onayın kaybolması ve yeniden teslim (ikinci uygulama olmadı); Order kapalıyken hazırlık ve iki servisin yeniden başlatılması (`READY`, `PREPARING`'den sonra gitti).
+- İmzasız ve sahte imzalı istekler iki yönde `401`; personel cookie'si olmadan `401`.
+- #61 zinciri: `GET .../order-cancellations` KITCHEN ve ADMIN için `200` ve Auth'a sormadı; WAITER `403`; cevapta ADMIN `403`, CSRF kanıtı olmadan `403`, `Idempotency-Key` olmadan `400`, Auth reddinde `401` ve hiçbir şey yazılmadı; geçerli cevap Auth'a tam bir kez sordu.
+- Loglarda parola, özel anahtar, servis veya personel token'ı ve CSRF değeri bulunmadı.
+
+Gözlemler (karar bekleyen, Kitchen hatası değil):
+- **Order tarafı:** Kitchen yaklaşık 78 sn kapalıyken Order `OrderPlaced` teslimini 5 denemeden sonra `FAILED` yaptı; Kitchen açılınca sipariş operatör yeniden sıraya almadan gelmedi, Order'ın betiğiyle geldi.
+- **D-02 kısmi iptal:** `OrderItemsCancelled` `422` → Order'da `FAILED`; aynı siparişin sonraki tam iptali gönderilmedi (`PENDING`). Order `CANCELLED`, mutfak `WAITING`.
+- **D-02 gecikmiş kesin iptal:** mutfak `READY` iken gelen `OrderCancelled` `409` → Order'da `FAILED`. Order `CANCELLED`, mutfak `READY`.
+
+**Bu denemede test karşılığı olanlar:**
+- Order'ın Menu ve Auth bağlantıları: projenin kendi bellek içi adaptörleri.
+- QR: her misafir token'ını A1 masasında ayrı bir misafire eşleyen geçici bir karşılık.
+- Kitchen personeli için Auth'un `/session` yanıtı: yerel bir HTTPS sunucusu; personel token'ları test anahtarıyla imzalandı.
+- Ödeme durumu: Payment entegre olmadığı için SQL ile ayarlandı.
+
+**Doğrulanmadı:** gerçek Auth, QR, Menu ve Payment ile birlikte çalışma; ortak ortam, anahtar dağıtımı ve `kid` değişimi; iki sunucu arasındaki saat farkı.
 
 ### 12.10 Açmadan önce
 
-1. Order'da Kitchen doğrulayıcısı `dev`'de, Kitchen'ın açık anahtarı ve `kid` Order'a tanımlı (KO3-01).
-2. Order için HTTPS adresi ve iki servis arasında saat eşitlemesi.
-3. Birikmiş `PENDING` olaylar incelendi; profil açılınca hepsi gönderilmeye başlar.
-
-D akışı için ayrıca KO3-02 ve §11'deki alıcının bu olayı işlemesi gerekir. Kitchen talepleri (C) için §12.4'teki koşullar gerekir. Gerçek siparişlerle uçtan uca deneme için Order'ın sipariş kabulünü Kitchen'a göndermesi (§11) ve personel oturumu (§2) da gerekir. `GET .../order-cancellations` teyitsiz okumalardandır (§2); cevap ucu Auth teyidi ister.
-
-### 12.11 Doğrulama
-
-`backend/` klasöründe (Docker çalışırken):
-
-```text
-.\services\kitchen-service\mvnw.cmd -B -ntp -f pom.xml -pl services/kitchen-service -am clean test
-```
-
-| Test sınıfı | Gösterdiği |
-|---|---|
-| `HttpOrderEventSinkTests` | Gerçek `RestClient` ile uç, başlık, gövde, yanıt sınıflandırması, zaman aşımı, bağlantı hatası, yönlendirme; D cevabının eşlemesi |
-| `OrderRequestSignerTests` | Token alanları, süre, isteğe bağlama, anahtar ayarı hataları |
-| `OrderHttpDeliveryIntegrationTests` | PostgreSQL üzerinde komut → outbox → HTTP: onay, kayıp cevap, kesinti, deneme sınırı, yeniden sıraya alma betiği, talep bekletme, okunamayan olay, paralel gönderici, duran gönderici, D cevabının teslimi |
-| `OrderDeliveryDispatcherTests` | `kitchen-order` profiliyle zamanlanmış teslim, gerçek imzalayıcı, her denemede yeni token |
-| `OrderCancellationConfirmationServiceTests`, `KitchenOrderCancellationApiTests` | D kaydı kuralları, personel ucu, yetki, idempotency, veritabanı korumaları |
-| `OrderDeliveryConfigurationTests` | Profil, anahtar, adres ve zaman aşımı kuralları |
-
-**Geçici çapraz doğrulama (commit edilmedi):** Kitchen'ın derlenmiş imzalayıcısı, PR #47'nin Order `KitchenServiceIdentityVerifier` ve `ServiceAuthenticationFilter` sınıflarıyla izole bir çalışma alanında denendi:
-
-- Doğru restoran: kabul edildi.
-- İzin verilmeyen restoran ve değiştirilmiş gövde: reddedildi.
-
-Test sunucusu ve bu deneme çalışan Order Service değildir. Gerçek Order'ın idempotent işleyişi ve durum sıralaması doğrulanmadı.
+1. Anahtar değişimi: Kitchen'ın açık anahtarı ve `kid` → Order `ORDER_KITCHEN_SERVICE_PUBLIC_KEYS`; Order'ın açık anahtarı ve `kid` → Kitchen `KITCHEN_ORDER_CALLER_PUBLIC_KEYS`; iki tarafta `ORDER_KITCHEN_SERVICE_RESTAURANTS`. Özel anahtarlar paylaşılmaz.
+2. İki servis için HTTPS adresi ve sertifika güveni; Kitchen'ın kendi TLS dinleyicisi (§11.2.2); saat eşitlemesi (iki yönde de ileri tarihli `iat` reddedilir).
+3. Order'da birikmiş `KITCHEN` teslimleri: Order bunları profil kapalıyken de yazar; açılınca eski siparişler Kitchen'a gelir. Açmadan önce nasıl ayıklanacağı Order ile kararlaştırılmalı.
+4. Kısa kesintide kaybolan teslimler: Order'ın Kitchen'a deneme süresi (gerçek denemede yaklaşık 75 sn, §12.9) Order ile ele alınmalı.
+5. D-02: kısmi iptal ve gecikmiş kesin iptal kararı (§11.5).
+6. Profil ilk açıldığında Kitchen'da birikmiş `PENDING` olaylar da gönderilmeye başlar; önce incelenmeli.
