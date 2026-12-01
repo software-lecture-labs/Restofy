@@ -7,6 +7,7 @@ import com.restofy.kitchen.application.port.MenuAvailabilityPort;
 import com.restofy.kitchen.domain.entity.ProductAvailabilityCommand;
 import com.restofy.kitchen.domain.enums.CommandOutcome;
 import com.restofy.kitchen.domain.exception.CommandIdConflictException;
+import com.restofy.kitchen.infrastructure.config.MenuIntegrationConfiguration;
 import com.restofy.kitchen.infrastructure.persistence.repository.ProductAvailabilityCommandRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -152,6 +153,12 @@ public class ProductAvailabilityService {
 			commands.confirm(recordId, clock.instant());
 			return answer;
 		}
+		if (MenuIntegrationConfiguration.NOT_INTEGRATED.equals(answer.failure().getCode())
+				&& earlierAttemptMayHaveReachedMenu(commands.findById(recordId).orElseThrow())) {
+			// This attempt reached nothing, but an earlier one may have been applied: keep that earlier code on record
+			// and never say "nothing was changed".
+			return new Settlement(null, ProductAvailabilityException.afterUnknownEarlierAttempt(answer.failure().getCode()), false);
+		}
 		if (answer.definitive()) {
 			commands.reject(recordId, answer.failure().getCode());
 		} else if (answer.failure().getKind() == MenuAvailabilityPort.Kind.UNAVAILABLE
@@ -174,6 +181,19 @@ public class ProductAvailabilityService {
 			return failure(rejectedKind(stored.getOutcomeCode()), stored.getOutcomeCode(), true);
 		}
 		return answer;
+	}
+
+	/**
+	 * An unconfirmed command whose earlier attempt either ended with anything but "not integrated" or has not recorded its
+	 * answer yet (more than one attempt counted, no code): that attempt may have reached Menu. The first attempt, and one
+	 * after attempts that were all "not integrated", reached nothing.
+	 */
+	private static boolean earlierAttemptMayHaveReachedMenu(ProductAvailabilityCommand stored) {
+		if (stored.getOutcome() != CommandOutcome.UNCONFIRMED) {
+			return false;
+		}
+		String earlier = stored.getOutcomeCode();
+		return earlier == null ? stored.getAttemptCount() > 1 : !MenuIntegrationConfiguration.NOT_INTEGRATED.equals(earlier);
 	}
 
 	/** What Menu's answer means for this command. An inconsistent or mismatching confirmation is never a success. */

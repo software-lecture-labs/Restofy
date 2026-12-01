@@ -159,6 +159,10 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
 
 	/** No reliable answer about a change: not a success, not a failure. */
 	private static ResponseEntity<ProblemDetail> outcomeUnknown(ProductAvailabilityException e) {
+		if (e.isEarlierAttemptUnknown()) {
+			return retryLater(MENU_UNAVAILABLE, "The Menu service cannot be reached now, and an earlier attempt of this command "
+					+ "may or may not have been applied. Retry with the same Idempotency-Key later or check the product");
+		}
 		if (MenuIntegrationConfiguration.NOT_INTEGRATED.equals(e.getCode()) && !e.isConfirmedEarlier()) {
 			return problem(HttpStatus.SERVICE_UNAVAILABLE, MenuIntegrationConfiguration.NOT_INTEGRATED, false,
 					"The Menu service is not integrated yet; nothing was changed");

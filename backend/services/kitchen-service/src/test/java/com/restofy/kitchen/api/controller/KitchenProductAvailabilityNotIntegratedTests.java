@@ -21,8 +21,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
- * The production wiring today (no Menu adapter exists): a valid command is answered 503 MENU_NOT_INTEGRATED, never a
- * success, and the attempt is on record as unconfirmed.
+ * The production wiring with the Menu adapter switched off (no caller key configured): a valid command that never
+ * reached Menu is answered 503 MENU_NOT_INTEGRATED, never a success, and the attempt is on record as unconfirmed. After
+ * an earlier attempt whose outcome is unknown see {@code KitchenProductAvailabilityAfterUnknownAttemptTests}.
  */
 @SpringBootTest
 @AutoConfigureMockMvc
