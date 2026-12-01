@@ -78,6 +78,8 @@
   --color-brand-fg: var(--brand-fg);
   --color-brand-text: var(--brand-text);
   --color-danger: var(--danger);
+  --shadow-panel: 0 1px 2px rgb(28 20 14 / 0.06), 0 24px 48px -28px rgb(28 20 14 / 0.4);
+  --shadow-brand: 0 10px 24px -12px rgb(var(--glow) / 0.8);
   --font-sans:
     ui-sans-serif, system-ui, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
 }

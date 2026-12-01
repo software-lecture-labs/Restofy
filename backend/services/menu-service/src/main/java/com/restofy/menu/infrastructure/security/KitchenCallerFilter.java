@@ -25,15 +25,15 @@ import java.security.NoSuchAlgorithmException;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.Collections;
-import java.util.Date;
 import java.util.HexFormat;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
 /**
- * Verifies the request-bound service credential of the Kitchen service on its two internal routes (KITCHEN-REQUEST-01):
- * the availability command ({@code POST}) and the closed-products list ({@code GET}). It knows no other caller and nothing a
+ * Verifies the request-bound service credential of the Kitchen service on its three internal routes (KITCHEN-REQUEST-01):
+ * the availability command ({@code POST}), the closed-products list ({@code GET}) and the one-product availability read
+ * ({@code GET}, MENU-06). It knows no other caller and nothing a
  * browser sends: a request with a {@code Cookie}, {@code Origin} or {@code Content-Encoding} header is refused, and the staff
  * and guest identities of Menu never reach this chain.
  *
@@ -45,7 +45,8 @@ import java.util.UUID;
  *       {@code token_type=service}; {@code iat==nbf}, a lifetime of at most 30 seconds from {@code iat}, not valid in the
  *       future and not expired (a 5 second clock skew is allowed either way); a canonical UUID {@code jti}.</li>
  *   <li>A known route (method and exact path), its own {@code scope} ({@code menu:availability-command} for the command,
- *       {@code menu:closed-products-read} for the list), a canonical {@code restaurant_id}, {@code method} and {@code target}
+ *       {@code menu:closed-products-read} for the list, {@code menu:product-availability-read} for the one-product read), a
+ *       canonical {@code restaurant_id}, {@code method} and {@code target}
  *       (path plus the exact query string) bound to this request, and the SHA-256 of the exact body. For a command a
  *       canonical {@code on_behalf_of} user id is required too; for a read it is optional. It is audit information and
  *       grants nothing; a malformed one is refused.</li>
@@ -60,16 +61,22 @@ import java.util.UUID;
  * {@code CALLER_REFUSED} ("this attempt did nothing"). Without this, a command refused the first time (for example
  * {@code VERSION_CONFLICT}, which leaves no record) could be applied by re-sending the same signed request once the state had
  * changed, although Kitchen treats every refusal as final. If the record cannot be written the request is refused with 503
- * (an unknown outcome for Kitchen), never let through. The read-only list does not consume its credential.
+ * (an unknown outcome for Kitchen), never let through. The two reads do not consume their credential.
  */
 final class KitchenCallerFilter extends OncePerRequestFilter {
 
+    @SuppressWarnings("java:S1075") // a fixed route of the signed contract (ADR-MENU-010), never configurable: the security matchers and the signature bind it
     static final String COMMAND_PATH = "/api/v1/internal/menu/kitchen/availability-commands";
+    @SuppressWarnings("java:S1075") // a fixed route of the signed contract (ADR-MENU-010), never configurable: the security matchers and the signature bind it
     static final String CLOSED_PRODUCTS_PATH = "/api/v1/internal/menu/kitchen/closed-products";
+    @SuppressWarnings("java:S1075") // a fixed route of the signed contract (MENU-06), never configurable: the security matchers and the signature bind it
+    static final String PRODUCT_AVAILABILITY_PATH = "/api/v1/internal/menu/kitchen/product-availability";
     static final String COMMAND_SCOPE = "menu:availability-command";
     static final String CLOSED_PRODUCTS_SCOPE = "menu:closed-products-read";
+    static final String PRODUCT_AVAILABILITY_SCOPE = "menu:product-availability-read";
     static final String COMMAND_AUTHORITY = "KITCHEN_AVAILABILITY_COMMAND";
     static final String CLOSED_PRODUCTS_AUTHORITY = "KITCHEN_CLOSED_PRODUCTS_READ";
+    static final String PRODUCT_AVAILABILITY_AUTHORITY = "KITCHEN_PRODUCT_AVAILABILITY_READ";
     static final String ISSUER = "restofy-kitchen";
     static final String SUBJECT = "kitchen-service";
     static final String AUDIENCE = "restofy-menu";
@@ -106,6 +113,8 @@ final class KitchenCallerFilter extends OncePerRequestFilter {
     private static final Route COMMAND = new Route("POST", COMMAND_PATH, COMMAND_SCOPE, COMMAND_AUTHORITY, true);
     private static final Route CLOSED_PRODUCTS = new Route("GET", CLOSED_PRODUCTS_PATH, CLOSED_PRODUCTS_SCOPE,
             CLOSED_PRODUCTS_AUTHORITY, false);
+    private static final Route PRODUCT_AVAILABILITY = new Route("GET", PRODUCT_AVAILABILITY_PATH, PRODUCT_AVAILABILITY_SCOPE,
+            PRODUCT_AVAILABILITY_AUTHORITY, false);
 
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
@@ -146,7 +155,7 @@ final class KitchenCallerFilter extends OncePerRequestFilter {
 
     /** Records the command credential as used; false (and the response written) for a second use or an unavailable record. */
     private boolean firstUse(Verified verified, HttpServletResponse response) throws IOException {
-        Instant acceptableUntil = verified.claims().getExpiration().toInstant().plusSeconds(SKEW_SECONDS);
+        Instant acceptableUntil = JwtClock.instant(verified.claims().getExpiration()).plusSeconds(SKEW_SECONDS);
         try {
             if (replayGuard.firstUse(verified.keyId(), UUID.fromString(verified.claims().getId()), acceptableUntil)) {
                 return true;
@@ -161,7 +170,13 @@ final class KitchenCallerFilter extends OncePerRequestFilter {
     }
 
     private static Route route(HttpServletRequest request) {
-        return COMMAND.is(request) ? COMMAND : CLOSED_PRODUCTS.is(request) ? CLOSED_PRODUCTS : null;
+        if (COMMAND.is(request)) {
+            return COMMAND;
+        }
+        if (CLOSED_PRODUCTS.is(request)) {
+            return CLOSED_PRODUCTS;
+        }
+        return PRODUCT_AVAILABILITY.is(request) ? PRODUCT_AVAILABILITY : null;
     }
 
     private Verified authenticate(String header) {
@@ -170,18 +185,18 @@ final class KitchenCallerFilter extends OncePerRequestFilter {
         }
         var jws = Jwts.parser().keyLocator(h -> settings.key(h.get("kid") instanceof String id ? id : null))
                 .sig().clear().add(Jwts.SIG.RS256).and()
-                .clock(() -> Date.from(clock.instant())).clockSkewSeconds(SKEW_SECONDS)
+                .clock(JwtClock.of(clock)).clockSkewSeconds(SKEW_SECONDS)
                 .requireIssuer(ISSUER).requireSubject(SUBJECT).requireAudience(AUDIENCE).require("token_type", "service")
                 .build().parseSignedClaims(header.substring(SCHEME.length()));
         Claims claims = jws.getPayload();
-        Date issued = claims.getIssuedAt();
-        Date notBefore = claims.getNotBefore();
-        Date expiration = claims.getExpiration();
+        Instant issued = JwtClock.instant(claims.getIssuedAt());
+        Instant notBefore = JwtClock.instant(claims.getNotBefore());
+        Instant expiration = JwtClock.instant(claims.getExpiration());
         Instant now = clock.instant();
         if (issued == null || !issued.equals(notBefore) || expiration == null
-                || issued.toInstant().isAfter(now.plusSeconds(SKEW_SECONDS))
-                || expiration.toInstant().isBefore(now.minusSeconds(SKEW_SECONDS)) || !expiration.after(issued)
-                || expiration.toInstant().isAfter(issued.toInstant().plusSeconds(MAX_LIFETIME_SECONDS))
+                || issued.isAfter(now.plusSeconds(SKEW_SECONDS))
+                || expiration.isBefore(now.minusSeconds(SKEW_SECONDS)) || !expiration.isAfter(issued)
+                || expiration.isAfter(issued.plusSeconds(MAX_LIFETIME_SECONDS))
                 || !standardUuid(claims.getId()) || !Set.of(AUDIENCE).equals(claims.getAudience())) {
             throw new IllegalArgumentException("Invalid Kitchen credential lifetime or identifier");
         }

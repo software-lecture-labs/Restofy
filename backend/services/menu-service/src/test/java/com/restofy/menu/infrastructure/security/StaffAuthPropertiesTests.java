@@ -66,7 +66,8 @@ class StaffAuthPropertiesTests {
         for (String bad : new String[] {"*", "https://*.example.com", "https://app.example.com/", "https://app.example.com/path",
                 "https://user@app.example.com", "https://app.example.com?x=1", "https://app.example.com#f", "ftp://app.example.com",
                 "app.example.com", "https://app.example.com:99999", "null", "http://"}) {
-            var failure = assertThrows(IllegalStateException.class, () -> new StaffAuthProperties("", "", List.of(bad)), bad);
+            List<String> origins = List.of(bad);
+            var failure = assertThrows(IllegalStateException.class, () -> new StaffAuthProperties("", "", origins), bad);
             assertTrue(failure.getMessage().contains("CORS_ALLOWED_ORIGINS"));
             assertFalse(failure.getMessage().contains(bad) && bad.length() > 6, "the value must not be echoed: " + bad);
         }

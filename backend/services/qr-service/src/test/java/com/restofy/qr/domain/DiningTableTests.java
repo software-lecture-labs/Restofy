@@ -96,4 +96,28 @@ class DiningTableTests {
         assertThatThrownBy(table::occupy).isInstanceOf(TableConflictException.class);
         assertThat(table.getOperationalStatus()).isEqualTo(status);
     }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void archivingAnIdleTableDisablesItForGood(boolean active) {
+        var table = new DiningTable(UUID.randomUUID(), "1", null, null);
+        table.changeActive(active);
+        assertThat(table.getArchivedAt()).isNull();
+        table.archive();
+        assertThat(table.isActive()).isFalse();
+        assertThat(table.getOperationalStatus()).isEqualTo(TableOperationalStatus.DISABLED);
+        assertThat(table.getArchivedAt()).isNotNull();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"OCCUPIED", "CLEANING"})
+    void refusesArchivingTablesInUse(String state) {
+        var table = new DiningTable(UUID.randomUUID(), "1", null, null);
+        var status = TableOperationalStatus.valueOf(state);
+        ReflectionTestUtils.setField(table, "operationalStatus", status);
+        assertThatThrownBy(table::archive).isInstanceOf(TableConflictException.class);
+        assertThat(table.isActive()).isTrue();
+        assertThat(table.getOperationalStatus()).isEqualTo(status);
+        assertThat(table.getArchivedAt()).isNull();
+    }
 }

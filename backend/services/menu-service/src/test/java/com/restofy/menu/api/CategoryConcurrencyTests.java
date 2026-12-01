@@ -8,6 +8,7 @@ import com.restofy.menu.domain.exception.CategoryVersionConflictException;
 import com.restofy.menu.domain.exception.DuplicateCategoryNameException;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.function.ThrowingSupplier;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -17,7 +18,6 @@ import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
@@ -56,7 +56,7 @@ class CategoryConcurrencyTests {
                     try {
                         service.updateRoot(admin, id, new UpdateCategoryCommand(newName, null, null, 0L));
                         return "OK";
-                    } catch (CategoryVersionConflictException conflict) {
+                    } catch (CategoryVersionConflictException _) {
                         return "CONFLICT";
                     }
                 };
@@ -66,15 +66,11 @@ class CategoryConcurrencyTests {
             go.countDown();
             long wins = 0, conflicts = 0;
             for (Future<String> result : results) {
-                try {
-                    String outcome = result.get();
-                    if (outcome.equals("OK")) {
-                        wins++;
-                    } else {
-                        conflicts++;
-                    }
-                } catch (ExecutionException unexpected) {
-                    fail("Only OK or a version conflict is acceptable, got " + unexpected.getCause());
+                String outcome = assertDoesNotThrow((ThrowingSupplier<String>) result::get, "Only OK or a version conflict is acceptable");
+                if (outcome.equals("OK")) {
+                    wins++;
+                } else {
+                    conflicts++;
                 }
             }
             assertEquals(1, wins);
@@ -98,7 +94,7 @@ class CategoryConcurrencyTests {
                     try {
                         service.createRoot(admin, "Drinks", 0);
                         return "OK";
-                    } catch (DuplicateCategoryNameException duplicate) {
+                    } catch (DuplicateCategoryNameException _) {
                         return "CONFLICT";
                     }
                 }));

@@ -69,6 +69,7 @@ public final class StaffRequestFilter extends OncePerRequestFilter {
             case POST -> route.equals(TABLES);
             case "PUT" -> route.matches(TABLE);
             case PATCH -> route.matches(TABLE+"/active");
+            case "DELETE" -> route.matches(TABLE);
             default -> false;
         };
     }

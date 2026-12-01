@@ -54,7 +54,7 @@ class KitchenClosedProductsApiTests {
 	private MenuClosedProductsPort menu;
 
 	private static ClosedProduct product(ProductAvailabilityStatus status, Instant changedAt) {
-		return new ClosedProduct(UUID.randomUUID(), "Burger", status, "STOCK", "Bitti", changedAt, UUID.randomUUID(), 2L, true);
+		return new ClosedProduct(UUID.randomUUID(), "Burger", status, "STOCK", "Bitti", changedAt, UUID.randomUUID(), 2L, true, true);
 	}
 
 	private void menuAnswers(List<ClosedProduct> items, long total) {
@@ -118,7 +118,7 @@ class KitchenClosedProductsApiTests {
 		UUID restaurant = UUID.randomUUID();
 		ClosedProduct named = product(ProductAvailabilityStatus.OUT_OF_STOCK, T.plusSeconds(10));
 		ClosedProduct bare = new ClosedProduct(UUID.randomUUID(), null, ProductAvailabilityStatus.TEMPORARILY_CLOSED, null, null, T, null, 1L,
-				null);
+				null, null);
 		menuAnswers(List.of(named, bare), 7);
 
 		read(restaurant, "?size=2").andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(7))
@@ -132,7 +132,9 @@ class KitchenClosedProductsApiTests {
 				.andExpect(jsonPath("$.content[1].reasonCode").value((Object) null))
 				.andExpect(jsonPath("$.content[1].reasonText").value((Object) null))
 				.andExpect(jsonPath("$.content[1].changedByUserId").value((Object) null))
+				.andExpect(jsonPath("$.content[0].active").value(true))
 				.andExpect(jsonPath("$.content[1].published").value((Object) null))
+				.andExpect(jsonPath("$.content[1].active").value((Object) null))
 				.andExpect(header().string("Cache-Control", Matchers.containsString("no-store")));
 	}
 
@@ -186,9 +188,14 @@ class KitchenClosedProductsApiTests {
 		withNull.add(null);
 		contradictions.add(new ClosedProductsPage(withNull, 1));
 		contradictions.add(new ClosedProductsPage(List.of(new ClosedProduct(null, "x", ProductAvailabilityStatus.OUT_OF_STOCK, null, null, T,
-				null, 1L, null)), 1));
+				null, 1L, null, null)), 1));
 		contradictions.add(new ClosedProductsPage(List.of(new ClosedProduct(UUID.randomUUID(), "x", ProductAvailabilityStatus.OUT_OF_STOCK,
-				null, null, null, null, 1L, null)), 1));
+				null, null, null, null, 1L, null, null)), 1));
+		contradictions.add(new ClosedProductsPage(List.of(new ClosedProduct(UUID.randomUUID(), "x", ProductAvailabilityStatus.OUT_OF_STOCK,
+				null, null, T, null, -1L, null, null)), 1));
+		// nothing listed although the answer itself counts closed products on this page: not "nothing is closed"
+		contradictions.add(new ClosedProductsPage(List.of(), 1));
+		contradictions.add(new ClosedProductsPage(List.of(), 3));
 
 		for (ClosedProductsPage page : contradictions) {
 			doReturn(MenuClosedProductsPort.Result.ok(page)).when(menu).list(any());

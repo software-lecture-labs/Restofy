@@ -37,6 +37,13 @@ class KitchenInternalSecurityConfiguration {
         return KitchenCallerSettings.parse(publicKeys, restaurants);
     }
 
+    /**
+     * CSRF protection is switched off on purpose (java:S4502, reviewed): CSRF protects a browser's ambient credentials (cookies,
+     * HTTP auth), and this chain accepts none. It is stateless, a request with a {@code Cookie} or {@code Origin} header is
+     * refused, and every request must carry its own signed, request-bound service credential, which a cross-site page cannot
+     * produce. The staff and customer chains keep their own CSRF and Origin proof.
+     */
+    @SuppressWarnings("java:S4502")
     @Bean
     @Order(-1)
     SecurityFilterChain kitchenInternalChain(HttpSecurity http, KitchenCallerSettings settings,
@@ -59,6 +66,8 @@ class KitchenInternalSecurityConfiguration {
                         .hasAuthority(KitchenCallerFilter.COMMAND_AUTHORITY)
                         .requestMatchers(HttpMethod.GET, KitchenCallerFilter.CLOSED_PRODUCTS_PATH)
                         .hasAuthority(KitchenCallerFilter.CLOSED_PRODUCTS_AUTHORITY)
+                        .requestMatchers(HttpMethod.GET, KitchenCallerFilter.PRODUCT_AVAILABILITY_PATH)
+                        .hasAuthority(KitchenCallerFilter.PRODUCT_AVAILABILITY_AUTHORITY)
                         .anyRequest().denyAll());
         return http.build();
     }

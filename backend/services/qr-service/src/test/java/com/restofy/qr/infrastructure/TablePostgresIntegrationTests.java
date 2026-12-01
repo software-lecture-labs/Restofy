@@ -4,7 +4,7 @@ import com.restofy.qr.api.controller.TableController;
 import com.restofy.qr.api.dto.request.*;
 import com.restofy.qr.api.dto.response.TableResponse;
 import com.restofy.qr.api.exception.ApiExceptionHandler;
-import com.restofy.qr.application.service.TableManagementService;
+import com.restofy.qr.application.service.*;
 import com.restofy.qr.domain.enums.TableOperationalStatus;
 import com.restofy.qr.domain.exception.*;
 import com.restofy.qr.infrastructure.persistence.repository.DiningTableRepository;
@@ -37,6 +37,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @SpringBootTest(properties = "qr.payload.encryption-key=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=")
 class TablePostgresIntegrationTests extends com.restofy.qr.support.Q5TestSecuritySupport {
     @Autowired TableManagementService service;
+    @Autowired QrCodeCreationService qrCreation;
+    @Autowired QrCodeLifecycleService qrLifecycle;
+    @Autowired QrCodeQueryService qrQueries;
+    @Autowired TableSessionStatisticsService statistics;
     @Autowired DiningTableRepository repository;
     @Autowired JdbcTemplate jdbc;
     @Autowired Flyway flyway;
@@ -65,7 +69,7 @@ class TablePostgresIntegrationTests extends com.restofy.qr.support.Q5TestSecurit
     @Test
     void flywayAndJpaValidateActualPostgresSchema() {
         flyway.validate();
-        assertThat(flyway.info().current().getVersion().getVersion()).isEqualTo("129");
+        assertThat(flyway.info().current().getVersion().getVersion()).isEqualTo("130");
         assertThat(jdbc.queryForObject("select count(*) from flyway_schema_history where version='21' and success", Integer.class)).isEqualTo(1);
         assertThat(jdbc.queryForList("select indexname from pg_indexes where tablename='dining_tables'", String.class))
                 .contains("dining_tables_pkey", "uq_dining_tables_restaurant_number", "ix_dining_tables_restaurant_state");
@@ -212,7 +216,8 @@ class TablePostgresIntegrationTests extends com.restofy.qr.support.Q5TestSecurit
     @ParameterizedTest
     @ValueSource(strings = {"capacity=0", "capacity=-1", "operational_status='UNKNOWN'", "version=-1",
             "table_number=' '", "table_number=E'\\t'", "table_number=' leading'", "display_name=' '",
-            "is_active=false", "updated_at=created_at - interval '1 second'"})
+            "is_active=false", "archived_at=now()",
+            "is_active=false, operational_status='DISABLED', archived_at='infinity'", "updated_at=created_at - interval '1 second'"})
     void postgresConstraintsRejectInvalidState(String assignment) {
         var table = create("1");
         // Assignments are fixed test constants, never request data.
@@ -286,5 +291,116 @@ class TablePostgresIntegrationTests extends com.restofy.qr.support.Q5TestSecurit
                 .content("{\"isActive\":false,\"version\":0}"))
                 .andExpect(status().isConflict());
         assertThat(service.get(table.id()).isActive()).isTrue();
+    }
+
+    private void archive(UUID id, long version) {
+        service.archive(id, new QrCodeVersionRequest(version));
+    }
+
+    @Test
+    void httpArchivesTheTableAndItsNumberCanBeUsedAgain() throws Exception {
+        var table = create("1");
+        api.perform(delete("/api/v1/qr/tables/{id}?version=0", table.id()))
+                .andExpect(status().isNoContent()).andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(content().string(""));
+        // The row stays: sessions, scans and receipts still refer to it.
+        assertThat(jdbc.queryForMap("select is_active, operational_status, version, archived_at from dining_tables where id=?", table.id()))
+                .containsEntry("is_active", false).containsEntry("operational_status", "DISABLED").containsEntry("version", 1L)
+                .extractingByKey("archived_at").isNotNull();
+        var replacement = create("1");
+        assertThat(replacement.id()).isNotEqualTo(table.id());
+        assertThat(service.list(null, null, 0, 20, "tableNumber", "asc").content())
+                .extracting(TableResponse::id).containsExactly(replacement.id());
+        assertThatThrownBy(() -> create("1")).isInstanceOf(DataIntegrityViolationException.class);
+    }
+
+    @Test
+    void aDisabledTableCanBeArchivedToo() {
+        var table = create("1");
+        var disabled = service.changeActive(table.id(), new ChangeTableActiveRequest(false, 0L));
+        archive(table.id(), disabled.version());
+        assertThat(service.list(false, null, 0, 20, "tableNumber", "asc").content()).isEmpty();
+    }
+
+    @Test
+    void anArchivedTableIsGoneFromEveryManagementUseCase() {
+        var table = create("1");
+        UUID id = table.id();
+        var code = qrCreation.create(id);
+        UUID qrId = code.id();
+        archive(id, 0);
+        var version = new QrCodeVersionRequest(1L);
+        assertThatThrownBy(() -> service.get(id)).isInstanceOf(TableNotFoundException.class);
+        assertThatThrownBy(() -> service.update(id, new UpdateTableRequest("2", null, null, 1L))).isInstanceOf(TableNotFoundException.class);
+        assertThatThrownBy(() -> service.changeActive(id, new ChangeTableActiveRequest(true, 1L))).isInstanceOf(TableNotFoundException.class);
+        assertThatThrownBy(() -> archive(id, 1)).isInstanceOf(TableNotFoundException.class);
+        assertThatThrownBy(() -> qrCreation.create(id)).isInstanceOf(TableNotFoundException.class);
+        assertThatThrownBy(() -> qrCreation.rotate(id, qrId, version)).isInstanceOf(TableNotFoundException.class);
+        assertThatThrownBy(() -> qrLifecycle.changeActive(id, qrId, new ChangeQrCodeActiveRequest(true, 1L))).isInstanceOf(TableNotFoundException.class);
+        assertThatThrownBy(() -> qrLifecycle.delete(id, qrId, version)).isInstanceOf(TableNotFoundException.class);
+        assertThatThrownBy(() -> qrQueries.list(id, 0, 20)).isInstanceOf(TableNotFoundException.class);
+        assertThatThrownBy(() -> qrQueries.detail(id, qrId)).isInstanceOf(QrCodeNotFoundException.class);
+        assertThatThrownBy(() -> qrQueries.image(id, qrId)).isInstanceOf(QrCodeNotFoundException.class);
+        assertThatThrownBy(() -> statistics.get(id)).isInstanceOf(TableNotFoundException.class);
+        assertThat(service.list(null, null, 0, 20, "tableNumber", "asc").totalElements()).isZero();
+        assertThat(service.list(false, TableOperationalStatus.DISABLED, 0, 20, "tableNumber", "asc").totalElements()).isZero();
+    }
+
+    @Test
+    void archivingRevokesEveryUsableQrAndKeepsEarlierRevocations() {
+        var table = create("1");
+        var first = qrCreation.create(table.id());
+        var second = qrCreation.rotate(table.id(), first.id(), new QrCodeVersionRequest(0L));
+        qrLifecycle.changeActive(table.id(), second.id(), new ChangeQrCodeActiveRequest(false, second.version()));
+        var third = qrCreation.create(table.id());
+        var revokedBefore = revokedAt(first.id());
+        archive(table.id(), 0);
+        assertThat(jdbc.queryForList("select distinct status from qr_codes where table_id=?", String.class, table.id()))
+                .containsExactly("REVOKED");
+        assertThat(revokedAt(first.id())).isEqualTo(revokedBefore);
+        assertThat(revokedAt(second.id())).isNotNull();
+        assertThat(revokedAt(third.id())).isNotNull();
+    }
+
+    private Object revokedAt(UUID qrId) {
+        return jdbc.queryForMap("select revoked_at from qr_codes where id=?", qrId).get("revoked_at");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"OCCUPIED", "CLEANING"})
+    void aTableInUseCannotBeArchivedAndKeepsItsQr(String state) throws Exception {
+        var table = create("1");
+        var code = qrCreation.create(table.id());
+        jdbc.update("update dining_tables set operational_status=? where id=?", state, table.id());
+        api.perform(delete("/api/v1/qr/tables/{id}?version=0", table.id())).andExpect(status().isConflict());
+        assertThat(service.get(table.id()).isActive()).isTrue();
+        assertThat(revokedAt(code.id())).isNull();
+    }
+
+    @Test
+    void archivingRejectsStaleMissingAndNegativeVersionsAndOtherRestaurants() throws Exception {
+        var table = create("1");
+        api.perform(delete("/api/v1/qr/tables/{id}?version=1", table.id())).andExpect(status().isConflict());
+        for (String query : List.of("", "?version=", "?version=-1", "?version=no")) {
+            api.perform(delete("/api/v1/qr/tables/" + table.id() + query)).andExpect(status().isBadRequest());
+        }
+        api.perform(delete("/api/v1/qr/tables/not-a-uuid?version=0")).andExpect(status().isBadRequest());
+        api.perform(delete("/api/v1/qr/tables/{id}?version=0", UUID.randomUUID())).andExpect(status().isNotFound());
+        UUID owner = restaurant.get();
+        restaurant.set(UUID.randomUUID());
+        api.perform(delete("/api/v1/qr/tables/{id}?version=0", table.id())).andExpect(status().isNotFound());
+        restaurant.set(owner);
+        assertThat(service.get(table.id()).version()).isZero();
+        api.perform(delete("/api/v1/qr/tables/{id}?version=0", table.id())).andExpect(status().isNoContent());
+        api.perform(delete("/api/v1/qr/tables/{id}?version=1", table.id())).andExpect(status().isNotFound());
+    }
+
+    @Test
+    void concurrentArchivesHaveExactlyOneWinner() throws Exception {
+        var table = create("1");
+        Callable<?> command = () -> { archive(table.id(), 0); return "archived"; };
+        var outcomes = race(command, command);
+        assertThat(outcomes.stream().filter("archived"::equals)).hasSize(1);
+        assertThat(outcomes.stream().filter(TableNotFoundException.class::isInstance)).hasSize(1);
     }
 }

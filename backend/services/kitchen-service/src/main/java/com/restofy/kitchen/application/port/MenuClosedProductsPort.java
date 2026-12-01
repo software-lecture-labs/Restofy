@@ -6,8 +6,8 @@ import com.restofy.kitchen.application.contract.ClosedProductsQuery;
 /**
  * Read side of the Menu boundary: which products are closed right now. The Menu service is the only source of
  * truth, so Kitchen keeps no copy and no cache; an empty list means "Menu says nothing is closed", never "Menu could
- * not be asked". There is NO production adapter yet (Menu has no such endpoint): the default bean answers
- * {@code MENU_NOT_INTEGRATED}.
+ * not be asked". The production adapter is {@code HttpMenuClient}, used only when Kitchen's Menu caller
+ * key is configured; otherwise the default bean answers {@code MENU_NOT_INTEGRATED}.
  *
  * <p>Contract an adapter must honour: only the query's restaurant, only the requested statuses, ordered
  * {@code changedAt DESC, productId ASC} so that paging is deterministic, {@code totalElements} counted over the same

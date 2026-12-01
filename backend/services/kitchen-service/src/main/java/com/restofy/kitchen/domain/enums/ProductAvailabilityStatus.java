@@ -12,4 +12,9 @@ public enum ProductAvailabilityStatus {
 	public boolean isClosed() {
 		return this != AVAILABLE;
 	}
+
+	/** Closing needs a reason code (K-1, as in Menu); AVAILABLE may carry an optional one. */
+	public boolean requiresReason() {
+		return isClosed();
+	}
 }

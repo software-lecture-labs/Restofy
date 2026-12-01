@@ -23,9 +23,9 @@ import java.util.stream.Stream;
  * later endpoint with a fixed word in that place ({@code /orders/export}) would be routed to its own handler but still
  * be taken for the listed read here, and would skip the confirmation.
  *
- * <p>The closed products read asks the Menu service through a port that passes the restaurant only. If a Menu adapter
- * ever sends a staff identity or delegation with it, this endpoint must be reviewed again before that: it would pass on
- * a session Auth has not confirmed.
+ * <p>The closed products read and the one-product availability read (MENU-06) ask the Menu service through ports that
+ * pass the restaurant only. If a Menu adapter ever sends a staff identity or delegation with them, these endpoints must
+ * be reviewed again before that: they would pass on a session Auth has not confirmed.
  */
 public final class StaffReadEndpoints {
 
@@ -33,7 +33,9 @@ public final class StaffReadEndpoints {
 			"/api/v1/kitchen/orders",
 			"/api/v1/kitchen/orders/{orderId}",
 			"/api/v1/kitchen/orders/{orderId}/cancellation-requests",
+			"/api/v1/kitchen/orders/{orderId}/order-cancellations",
 			"/api/v1/kitchen/products/closed",
+			"/api/v1/kitchen/products/{productId}/availability",
 			"/api/v1/kitchen/reports/daily",
 			"/api/v1/kitchen/waste");
 

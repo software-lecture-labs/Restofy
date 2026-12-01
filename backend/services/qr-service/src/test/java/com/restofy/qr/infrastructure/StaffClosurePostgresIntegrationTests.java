@@ -3,6 +3,7 @@ package com.restofy.qr.infrastructure;
 import com.restofy.qr.application.service.StaffClosureService;
 import com.restofy.qr.api.controller.StaffClosureController;
 import com.restofy.qr.api.controller.WaiterClosureController;
+import com.restofy.qr.api.dto.request.QrCodeVersionRequest;
 import com.restofy.qr.api.dto.request.StaffCloseRequest;
 import com.restofy.qr.api.exception.ApiExceptionHandler;
 import com.restofy.qr.api.dto.response.StaffClosureResponse.State;
@@ -197,6 +198,19 @@ class StaffClosurePostgresIntegrationTests extends TransitionIntegrationSupport 
         assertThatThrownBy(() -> staffClosure.close(request, Origin.STAFF)).isInstanceOf(expected);
         assertThat(transitions.findCommand(tenant, request.commandId())).isEmpty();
         assertThat(sessions.findById(main(fixture)).orElseThrow().getStatus()).isEqualTo(TableSessionStatus.OPEN);
+    }
+
+    @Test void aClosureCanStillBeReplayedAfterItsTableIsArchived() {
+        var fixture = create(); state(fixture, Knowledge.SETTLED, Set.of());
+        var request = request(fixture);
+        assertThat(staffClosure.close(request, Origin.STAFF).state()).isEqualTo(State.CLOSED);
+        lifecycle.cleaned(request.tableSessionId(), tables.get(request.tableId()).version());
+        tables.archive(request.tableId(), new QrCodeVersionRequest(tables.get(request.tableId()).version()));
+
+        assertThat(staffClosure.close(request, Origin.STAFF).state()).isEqualTo(State.CLOSED);
+        assertThat(staffClosure.status(tenant, request.tableId(), request.tableSessionId(), request.commandId(), Origin.STAFF).state())
+                .isEqualTo(State.CLOSED);
+        verify(source, times(1)).prepare(any());
     }
 
     @Test void lostPrepareReplyHasAReadOnlyStatusAndResumesTheSameDurableCommand() {

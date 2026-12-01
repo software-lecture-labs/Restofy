@@ -1,0 +1,49 @@
+import { screen, within } from "@testing-library/react";
+import type { ReactNode } from "react";
+import { describe, expect, it, vi } from "vitest";
+import { renderWithIntl } from "@test/render-with-intl";
+
+const redirect = vi.hoisted(() => vi.fn());
+vi.mock("next/navigation", () => ({
+  redirect,
+  usePathname: () => "/admin/tables",
+}));
+vi.mock("@/features/auth", () => ({
+  useSignOut: () => ({ signOut: vi.fn(), signingOut: false }),
+  StaffGate: ({ children }: { children: ReactNode }) => <div data-testid="gate">{children}</div>,
+}));
+vi.mock("next-intl/server", () => ({ getTranslations: async (scope: string) => (key: string) => `${scope}.${key}` }));
+vi.mock("@/shared/lib/theme/actions", () => ({ setTheme: vi.fn() }));
+
+import * as kitchen from "./kitchen/page";
+import AdminLayout, { metadata } from "./layout";
+import * as menu from "./menu/page";
+import AdminIndexPage from "./page";
+import * as tables from "./tables/page";
+import * as waiter from "./waiter/page";
+
+describe("admin routes", () => {
+  it("keeps the panel out of search engines", () => {
+    expect(metadata.robots).toEqual({ index: false, follow: false });
+  });
+
+  it("opens the first section", () => {
+    AdminIndexPage();
+    expect(redirect).toHaveBeenCalledWith("/admin/tables");
+  });
+
+  it.each([
+    ["tables", tables, "Masalar"],
+    ["kitchen", kitchen, "Mutfak"],
+    ["waiter", waiter, "Garson"],
+    ["menu", menu, "Menü yönetimi"],
+  ])("renders %s inside the panel, behind the session check, with its own title", async (key, page, heading) => {
+    renderWithIntl(
+      <AdminLayout>
+        <page.default />
+      </AdminLayout>,
+    );
+    expect(within(screen.getByTestId("gate")).getByRole("heading", { level: 1, name: heading })).toBeInTheDocument();
+    expect(await page.generateMetadata()).toEqual({ title: `admin.sections.${key}.title | Restofy` });
+  });
+});

@@ -59,8 +59,8 @@ class KitchenClosedProductsProductionWiringTests {
 
     @Test
     void everyQueryIsRefusedAsUnauthenticated() {
-        assertThrows(UnauthenticatedException.class,
-                () -> closed.list(Set.of(AvailabilityStatus.OUT_OF_STOCK, AvailabilityStatus.TEMPORARILY_CLOSED), 0, 20));
+        Set<AvailabilityStatus> both = Set.of(AvailabilityStatus.OUT_OF_STOCK, AvailabilityStatus.TEMPORARILY_CLOSED);
+        assertThrows(UnauthenticatedException.class, () -> closed.list(both, 0, 20));
         assertThrows(UnauthenticatedException.class, () -> closed.list(null, -1, 0));
     }
 

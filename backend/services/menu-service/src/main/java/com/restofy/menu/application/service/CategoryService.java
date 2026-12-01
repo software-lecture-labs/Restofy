@@ -87,12 +87,11 @@ public class CategoryService {
         if (command.sortOrder() != null) {
             category.changeSortOrder(command.sortOrder());
         }
-        if (command.active() != null) {
-            if (command.active()) {
-                category.activate();
-            } else {
-                category.deactivate();
-            }
+        // null means "leave unchanged"; only an explicit true or false changes the state.
+        if (Boolean.TRUE.equals(command.active())) {
+            category.activate();
+        } else if (Boolean.FALSE.equals(command.active())) {
+            category.deactivate();
         }
     }
 
@@ -106,7 +105,7 @@ public class CategoryService {
                 throw new DuplicateCategoryNameException();
             }
             throw failure;
-        } catch (ObjectOptimisticLockingFailureException failure) {
+        } catch (ObjectOptimisticLockingFailureException _) {
             throw new CategoryVersionConflictException();
         }
     }

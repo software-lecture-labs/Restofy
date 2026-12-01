@@ -31,7 +31,7 @@ describe("StaffHome", () => {
     renderWithIntl(<StaffHome />);
 
     expect(await screen.findByText("Garson")).toBeInTheDocument();
-    expect(screen.getByText(/sonraki adımlarda eklenecek/)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Panele git" })).toHaveAttribute("href", "/admin/waiter");
     expect(replace).not.toHaveBeenCalled();
   });
 

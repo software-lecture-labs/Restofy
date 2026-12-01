@@ -50,6 +50,11 @@ V21,V22,V26–V30,V121–V123,V125–V128.
 (HMAC'li kova anahtarı, sayaç, pencere sonu; yalnız QR'ın kendi veritabanında) olarak
 onayladı. Güncel QR zinciri V21,V22,V26–V30,V121–V123,V125–V129; V130 boş.
 
+2 Aralık 2026: Masa arşivleme için Alper, V130'u `dining_tables.archived_at` ve masa
+numarası tekilliğinin arşivlenmemiş masalara daraltılması olarak onayladı. Veri silinmez.
+Güncel QR zinciri V21,V22,V26–V30,V121–V123,V125–V130. QR aralıkları doldu; sıradaki QR
+migration'ı için ekip yeni bir aralık ayırmalıdır.
+
 11 Kasım 2026: Order sorumlusu Hamza, Order <-> Kitchen entegrasyon kararını (iptal nedeni
 kataloğuna CUSTOMER_REQUEST ve order_cancellations.decided_order_version: kararın sipariş
 sürümü, bir kez yazılır) V50 olarak ekledi. dev'de paylaşılmış V47 DEĞİŞTİRİLMEDİ; checksum'ı
@@ -71,7 +76,20 @@ V132        - ORDER-SERVICE (EK SÜRÜM) - HAMZA
 23 Kasım 2026: V132, WAITER-03 servis edildi komutunun ilk sonucunu kalıcı olarak
 saklamak için Order'a ayrıldı. Order zinciri V41–V50 ve V131–V132.
 
+27 Kasım 2026: KITCHEN-INT-03 kapsamında Kitchen V90'ı, Order'ın mutfak onayı bekleyen
+iptal isteklerini ve mutfağın cevabını tutan `order_cancellation_confirmations` tablosu için
+kullandı. Kitchen zinciri V81–V90; Kitchen aralığında boş numara kalmadı, yeni bir Kitchen
+migration'ı için aralık genişletme kararı gerekir.
+
 V133        - ORDER-SERVICE (EK SÜRÜM) - HAMZA
 
 28 Kasım 2026: V133, ORDER-INT-07 için Order veritabanında paylaşılan hız sınırı
 sayaçlarına ayrıldı. Order zinciri V41–V50 ve V131–V133.
+
+V134        - KITCHEN-SERVICE (EK SÜRÜM) - NISA
+
+2 Aralık 2026: K-2 (Kitchen availability komutlarında `expectedVersion`) kararıyla V134, Kitchen
+`product_availability_commands` tablosuna komutun karar verildiği availability sürümünü (`expected_version`)
+eklemek için kullanıldı. K-2 öncesi kayıtlarda değer NULL kalır (sürümsüz gönderilmişlerdir; değer uydurulmaz).
+Numara, `dev`'de ve uzak dallarda kullanılan en yüksek sürümden (V133) sonraki ilk boş numaradır.
+Onaylayan: Alper, 2 Aralık 2026 (PR #85 incelemesi). Kitchen zinciri V81–V90 ve V134.

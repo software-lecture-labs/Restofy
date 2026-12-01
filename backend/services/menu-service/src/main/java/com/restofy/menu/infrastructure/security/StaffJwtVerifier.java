@@ -9,7 +9,6 @@ import io.jsonwebtoken.Jwts;
 
 import java.time.Clock;
 import java.time.Instant;
-import java.util.Date;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.regex.Pattern;
@@ -49,7 +48,7 @@ public final class StaffJwtVerifier {
         this.parser = properties.staffAuthenticationEnabled()
                 ? Jwts.parser().verifyWith(properties.rsaPublicKey())
                         .sig().clear().add(Jwts.SIG.RS256).and()
-                        .clock(() -> Date.from(clock.instant()))
+                        .clock(JwtClock.of(clock))
                         .requireIssuer(properties.issuer()).requireAudience(AUDIENCE)
                         .require("token_type", "access").require("auth_state", "AUTHENTICATED")
                         .require("auth_policy", POLICY).build()
@@ -74,7 +73,7 @@ public final class StaffJwtVerifier {
     private Optional<AuthenticatedActor> actor(Claims claims) {
         if (claims.getAudience() == null || claims.getAudience().size() != 1 || claims.getIssuedAt() == null
                 || claims.getNotBefore() == null || claims.getExpiration() == null
-                || !lifetimeIsValid(claims.getIssuedAt().toInstant(), claims.getExpiration().toInstant())) {
+                || !lifetimeIsValid(JwtClock.instant(claims.getIssuedAt()), JwtClock.instant(claims.getExpiration()))) {
             return Optional.empty();
         }
         UUID userId = identifier(claims.getSubject());

@@ -1,0 +1,46 @@
+/* The old upper half falls first; then the new lower half lands. */
+.flip-upper {
+  transform-origin: bottom;
+  animation: flip-upper 0.3s ease-in both;
+}
+
+.flip-lower {
+  transform-origin: top;
+  animation: flip-lower 0.3s ease-out 0.3s backwards;
+}
+
+/* A word of the date that turns up into its place. */
+.flip-word {
+  transform-origin: bottom;
+  animation: flip-word 0.5s cubic-bezier(0.16, 1, 0.3, 1) backwards;
+}
+
+@keyframes flip-word {
+  from {
+    opacity: 0;
+    transform: rotateX(90deg);
+  }
+}
+
+@keyframes flip-upper {
+  to {
+    transform: rotateX(-90deg);
+  }
+}
+
+@keyframes flip-lower {
+  from {
+    transform: rotateX(90deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .flip-upper {
+    display: none;
+  }
+
+  .flip-lower,
+  .flip-word {
+    animation: none;
+  }
+}

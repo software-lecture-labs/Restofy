@@ -75,6 +75,8 @@ class InternalTableHttpTests extends Q5TestSecuritySupport {
         UUID oldTable = table(TENANT, "OLD", "DISABLED", false);
         expected.add(oldTable);
         closedSession(TENANT, oldTable);
+        UUID archived = table(TENANT, "ARCHIVED", "DISABLED", false);
+        jdbc.update("UPDATE dining_tables SET archived_at=now() WHERE id=?", archived);
 
         var first = waiter(GET, TABLES + "?restaurantId=" + TENANT + "&page=0&size=200");
         var second = waiter(GET, TABLES + "?restaurantId=" + TENANT + "&page=1&size=200");
@@ -99,7 +101,11 @@ class InternalTableHttpTests extends Q5TestSecuritySupport {
             }
         }
         assertThat(seen).containsExactlyInAnyOrderElementsOf(expected.stream().map(UUID::toString).toList())
-                .doesNotContain(foreign.toString());
+                .doesNotContain(foreign.toString(), archived.toString());
+        // A single read still answers for an archived table, because a waiter command may be replayed for it.
+        var archivedDetail = waiter(GET, TABLES + "/" + archived);
+        assertThat(archivedDetail.statusCode()).isEqualTo(200);
+        assertThat(json.readTree(archivedDetail.body()).get("active").asBoolean()).isFalse();
 
         JsonNode live = find(firstPage, secondPage, occupied);
         assertThat(live.get("operationalStatus").asString()).isEqualTo("OCCUPIED");

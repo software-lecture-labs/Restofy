@@ -1,5 +1,7 @@
 package com.restofy.menu.api;
 
+import java.time.Duration;
+import com.restofy.menu.support.TestWaits;
 import com.restofy.menu.support.SwitchableRateLimitStore;
 import com.restofy.menu.support.TestActorConfiguration;
 import com.restofy.menu.support.TestActorProvider;
@@ -45,13 +47,11 @@ abstract class AbstractRateLimitApiTest {
     @Autowired SwitchableRateLimitStore store;
 
     @BeforeEach
-    void emptyCountersInASafeWindow() throws InterruptedException {
+    void emptyCountersInASafeWindow() {
         store.recover();
         jdbc.update("DELETE FROM api_rate_limit_windows");
-        long left = secondsLeftInWindow();
-        if (left < 30) {
-            Thread.sleep((left + 1) * 1000);
-        }
+        // A test never straddles a window boundary: when the hour is about to end, wait for the next one.
+        TestWaits.until("a window with at least 30 seconds left", Duration.ofSeconds(60), () -> secondsLeftInWindow() >= 30);
         jdbc.update("DELETE FROM api_rate_limit_windows");
     }
 

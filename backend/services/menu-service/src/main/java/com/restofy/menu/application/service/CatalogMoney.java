@@ -47,7 +47,7 @@ final class CatalogMoney {
         try {
             long minor = amount.movePointRight(digits).longValueExact();
             return minor < 0 || minor > MAX_MINOR ? Conversion.refused(PriceIssue.AMOUNT_OUT_OF_RANGE) : Conversion.of(minor);
-        } catch (ArithmeticException e) {
+        } catch (ArithmeticException _) {
             return Conversion.refused(PriceIssue.AMOUNT_OUT_OF_RANGE);
         }
     }
@@ -56,7 +56,7 @@ final class CatalogMoney {
     private static int fractionDigits(String currencyCode) {
         try {
             return Currency.getInstance(currencyCode).getDefaultFractionDigits();
-        } catch (IllegalArgumentException | NullPointerException e) {
+        } catch (IllegalArgumentException | NullPointerException _) {
             return -1;
         }
     }
@@ -70,7 +70,7 @@ final class CatalogMoney {
         try {
             int value = bps.intValueExact();
             return value < 0 || value > 10_000 ? null : value;
-        } catch (ArithmeticException e) {
+        } catch (ArithmeticException _) {
             return null;
         }
     }

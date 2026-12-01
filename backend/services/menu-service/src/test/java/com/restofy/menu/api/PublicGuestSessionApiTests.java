@@ -28,6 +28,7 @@ import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -291,7 +292,7 @@ class PublicGuestSessionApiTests {
     @Test
     void theGuestCredentialIsNotAStaffCredentialAndTheGuestCheckDoesNotTouchManagementEndpoints() throws Exception {
         MvcResult management = read("/api/v1/menu/categories", ALPHA_GUEST);
-        assertTrue(management.getResponse().getStatus() != 200, "a guest cookie must not open a management endpoint");
+        assertNotEquals(200, management.getResponse().getStatus(), "a guest cookie must not open a management endpoint");
         mvc.perform(withGuest(post("/api/v1/menu/categories").contentType("application/json").content("{\"name\":\"x\"}"), ALPHA_GUEST))
                 .andExpect(status().is4xxClientError());
         assertEquals(List.of(), qr.asked());

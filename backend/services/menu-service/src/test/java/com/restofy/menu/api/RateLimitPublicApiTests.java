@@ -27,6 +27,9 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
  */
 class RateLimitPublicApiTests extends AbstractRateLimitApiTest {
 
+    private static final java.util.regex.Pattern SERVER_DERIVED_SUBJECT = java.util.regex.Pattern.compile(
+            "restaurant:[0-9a-f-]{36}|actor:[0-9a-f-]{36}:[0-9a-f-]{36}|peer:[0-9A-Fa-f:.%]{1,64}|guest:[0-9a-f]{64}");
+
     private static final String ALPHA = "/api/v1/menu/public/restaurants/" + TestPublicScopeConfiguration.ALPHA_REF;
     private static final String BETA = "/api/v1/menu/public/restaurants/" + TestPublicScopeConfiguration.BETA_REF;
     private static final String UNKNOWN = "/api/v1/menu/public/restaurants/not-vouched-for";
@@ -160,7 +163,7 @@ class RateLimitPublicApiTests extends AbstractRateLimitApiTest {
             assertTrue(code == 404 || code == 429 || code == 400, reference + " -> " + code);
         }
         for (String subject : subjects()) {
-            assertTrue(subject.matches("restaurant:[0-9a-f-]{36}|actor:[0-9a-f-]{36}:[0-9a-f-]{36}|peer:[0-9A-Fa-f:.%]{1,64}"),
+            assertTrue(SERVER_DERIVED_SUBJECT.matcher(subject).matches(),
                     "a counter subject must be server-derived, not client text: " + subject);
         }
     }

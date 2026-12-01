@@ -8,10 +8,11 @@ import java.util.UUID;
 import java.util.regex.Pattern;
 
 /**
- * Proposed, versioned decision of the Order service on a cancellation request (schemaVersion 1). NOT agreed with or
- * implemented by the Order service, and there is no production transport for it: nothing receives it in production
- * (D-09 service identity and D-10 transport are open). It reaches Kitchen only through
- * {@code OrderDecisionService#apply}, which a future AUTHENTICATED adapter must call with the verified sender; the body
+ * The Order service's decision on the kitchen's own cancellation request (schemaVersion 1). The Order service decides
+ * such a request at once and sends no later event about it: the decision is only in its HTTP answer to the request.
+ * With the {@code kitchen-order} profile, {@code HttpOrderEventSink} reads that answer against the request it sent
+ * ({@link OrderCancellationReceipt}), builds this message and applies it through {@code OrderDecisionService#apply} with
+ * the Order service as source: the answer came on Kitchen's own TLS connection to the configured Order address. The body
  * never says who sent it.
  *
  * <p>{@code eventType} is {@value #TYPE_APPROVED} only for an approval and {@value #TYPE_REJECTED} only for a refusal,

@@ -30,6 +30,8 @@ public class DiningTable {
     private Instant createdAt;
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;
+    @Column(name = "archived_at")
+    private Instant archivedAt;
 
     protected DiningTable() {
         // JPA
@@ -82,6 +84,16 @@ public class DiningTable {
         this.operationalStatus = enabled ? TableOperationalStatus.AVAILABLE : TableOperationalStatus.DISABLED;
     }
 
+    public void archive() {
+        if (operationalStatus != TableOperationalStatus.AVAILABLE
+                && operationalStatus != TableOperationalStatus.DISABLED) {
+            throw new TableConflictException("An occupied or cleaning table cannot be archived.");
+        }
+        active = false;
+        operationalStatus = TableOperationalStatus.DISABLED;
+        archivedAt = Instant.now();
+    }
+
     public void occupy() {
         if (!active || operationalStatus != TableOperationalStatus.AVAILABLE) {
             throw new TableConflictException("Only an active available table can open a main session.");
@@ -131,4 +143,5 @@ public class DiningTable {
     public long getVersion() { return version; }
     public Instant getCreatedAt() { return createdAt; }
     public Instant getUpdatedAt() { return updatedAt; }
+    public Instant getArchivedAt() { return archivedAt; }
 }

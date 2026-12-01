@@ -35,6 +35,13 @@ class OrderInternalSecurityConfiguration {
         return OrderCallerSettings.parse(publicKeys, restaurants);
     }
 
+    /**
+     * CSRF protection is switched off on purpose (java:S4502, reviewed): CSRF protects a browser's ambient credentials (cookies,
+     * HTTP auth), and this chain accepts none. It is stateless, a request with a {@code Cookie} or {@code Origin} header is
+     * refused, and every request must carry its own signed, request-bound service credential, which a cross-site page cannot
+     * produce. The staff and customer chains keep their own CSRF and Origin proof.
+     */
+    @SuppressWarnings("java:S4502")
     @Bean
     @Order(0)
     SecurityFilterChain orderInternalChain(HttpSecurity http, OrderCallerSettings settings) {

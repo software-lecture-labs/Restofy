@@ -1,5 +1,7 @@
 package com.restofy.menu.infrastructure.ratelimit;
 
+import java.util.concurrent.atomic.AtomicReference;
+import com.restofy.menu.support.TestWaits;
 import com.restofy.menu.application.ratelimit.RateLimitDecision;
 import com.restofy.menu.application.ratelimit.RateLimitScope;
 import org.junit.jupiter.api.AfterEach;
@@ -53,15 +55,13 @@ class PostgresRateLimitStoreTests {
     }
 
     /** Waits out the end of a one-minute window so a test never straddles it. */
-    private void inASafeMinute() throws InterruptedException {
-        long left = jdbc.queryForObject("SELECT 60 - mod(floor(extract(epoch FROM clock_timestamp()))::bigint, 60)", Long.class);
-        if (left < 8) {
-            Thread.sleep((left + 1) * 1000);
-        }
+    private void inASafeMinute() {
+        TestWaits.until("a minute with at least 8 seconds left", Duration.ofSeconds(30), () -> jdbc.queryForObject(
+                "SELECT 60 - mod(floor(extract(epoch FROM clock_timestamp()))::bigint, 60)", Long.class) >= 8);
     }
 
     @Test
-    void countsEachRequestAndRefusesTheOnesOverTheLimit() throws Exception {
+    void countsEachRequestAndRefusesTheOnesOverTheLimit() {
         inASafeMinute();
         String subject = subject();
         for (int expected = 1; expected <= 3; expected++) {
@@ -76,7 +76,7 @@ class PostgresRateLimitStoreTests {
     }
 
     @Test
-    void scopesAndSubjectsNeverShareACount() throws Exception {
+    void scopesAndSubjectsNeverShareACount() {
         inASafeMinute();
         String a = subject();
         String b = subject();
@@ -88,7 +88,7 @@ class PostgresRateLimitStoreTests {
     }
 
     @Test
-    void severalInstancesCountAgainstOneSharedLimit() throws Exception {
+    void severalInstancesCountAgainstOneSharedLimit() {
         inASafeMinute();
         PostgresRateLimitStore instanceA = new PostgresRateLimitStore(named);
         PostgresRateLimitStore instanceB = new PostgresRateLimitStore(named);
@@ -129,15 +129,20 @@ class PostgresRateLimitStoreTests {
     }
 
     @Test
-    void aFinishedWindowStartsAFreshCount() throws Exception {
+    void aFinishedWindowStartsAFreshCount() {
         String subject = subject();
         RateLimitDecision decision = null;
         for (int i = 0; i < 40 && (decision == null || decision.allowed()); i++) {
             decision = store.hit(RateLimitScope.ADMIN_READ, subject, 2, 2);
         }
         assertFalse(decision.allowed(), "a burst of requests exhausts a two-second budget of two");
-        Thread.sleep(decision.retryAfterSeconds() * 1000L + 200);
-        RateLimitDecision again = store.hit(RateLimitScope.ADMIN_READ, subject, 2, 2);
+        // After Retry-After the next window is open: the first request that is let through is the first of a fresh count.
+        AtomicReference<RateLimitDecision> next = new AtomicReference<>();
+        TestWaits.until("the next window", Duration.ofSeconds(decision.retryAfterSeconds() + 5), () -> {
+            next.set(store.hit(RateLimitScope.ADMIN_READ, subject, 2, 2));
+            return next.get().allowed();
+        });
+        RateLimitDecision again = next.get();
         assertTrue(again.allowed(), "after Retry-After the next window is open");
         assertEquals(1, again.count());
     }

@@ -43,7 +43,7 @@ public class QrCodeQueryService {
     public QrCodePageResponse list(UUID tableId, int page, int size) {
         UUID restaurantId = access.requireRestaurantId();
         PageLimits.validate(page, size);
-        tables.findByRestaurantIdAndId(restaurantId, tableId).orElseThrow(TableNotFoundException::new);
+        tables.findByRestaurantIdAndIdAndArchivedAtIsNull(restaurantId, tableId).orElseThrow(TableNotFoundException::new);
         var result = codes.findByRestaurantIdAndTableId(restaurantId, tableId,
                 PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "issuedAt", "id")));
         return new QrCodePageResponse(result.map(QrCodeQueryService::metadata).getContent(), page, size,
@@ -52,15 +52,13 @@ public class QrCodeQueryService {
 
     public QrCodeResponse detail(UUID tableId, UUID qrId) {
         UUID restaurantId = access.requireRestaurantId();
-        var code = codes.findByRestaurantIdAndTableIdAndId(restaurantId, tableId, qrId)
-                .orElseThrow(QrCodeNotFoundException::new);
+        var code = requireCode(restaurantId, tableId, qrId);
         return metadata(code);
     }
 
     public byte[] image(UUID tableId, UUID qrId) {
         UUID restaurantId = access.requireRestaurantId();
-        var code = codes.findByRestaurantIdAndTableIdAndId(restaurantId, tableId, qrId)
-                .orElseThrow(QrCodeNotFoundException::new);
+        var code = requireCode(restaurantId, tableId, qrId);
         if (code.getStatus() == QrCodeStatus.REVOKED) {
             throw new QrCodeConflictException();
         }
@@ -69,6 +67,12 @@ public class QrCodeQueryService {
             throw new IllegalStateException("QR credential storage is inconsistent.");
         }
         return renderer.render(entryUrl.forToken(token));
+    }
+
+    private QrCode requireCode(UUID restaurantId, UUID tableId, UUID qrId) {
+        return codes.findByRestaurantIdAndTableIdAndId(restaurantId, tableId, qrId)
+                .filter(code -> tables.findByRestaurantIdAndIdAndArchivedAtIsNull(restaurantId, tableId).isPresent())
+                .orElseThrow(QrCodeNotFoundException::new);
     }
 
     private static QrCodeResponse metadata(QrCode code) {

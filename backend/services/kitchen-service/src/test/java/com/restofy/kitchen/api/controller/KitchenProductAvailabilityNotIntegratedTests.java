@@ -21,8 +21,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
- * The production wiring today (no Menu adapter exists): a valid command is answered 503 MENU_NOT_INTEGRATED, never a
- * success, and the attempt is on record as unconfirmed.
+ * The production wiring with the Menu adapter switched off (no caller key configured): a valid command that never
+ * reached Menu is answered 503 MENU_NOT_INTEGRATED, never a success, and the attempt is on record as unconfirmed. After
+ * an earlier attempt whose outcome is unknown see {@code KitchenProductAvailabilityAfterUnknownAttemptTests}.
  */
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -39,7 +40,7 @@ class KitchenProductAvailabilityNotIntegratedTests {
 		UUID key = UUID.randomUUID();
 
 		mvc.perform(patch("/api/v1/kitchen/products/" + UUID.randomUUID() + "/availability").header("Idempotency-Key", key.toString())
-				.contentType("application/json").content("{\"status\":\"OUT_OF_STOCK\",\"reasonCode\":\"OUT_OF_STOCK\"}")
+				.contentType("application/json").content("{\"expectedVersion\":0,\"status\":\"OUT_OF_STOCK\",\"reasonCode\":\"OUT_OF_STOCK\"}")
 				.with(kitchen(restaurant)).with(csrf())).andExpect(status().isServiceUnavailable())
 				.andExpect(jsonPath("$.code").value("MENU_NOT_INTEGRATED")).andExpect(jsonPath("$.retryable").value(false))
 				.andExpect(header().doesNotExist("Retry-After")).andExpect(jsonPath("$.productId").doesNotExist());
@@ -58,15 +59,15 @@ class KitchenProductAvailabilityNotIntegratedTests {
 
 		mvc.perform(patch("/api/v1/kitchen/products/" + UUID.randomUUID() + "/availability").header("Idempotency-Key", key.toString())
 				.contentType("application/json")
-				.content("{\"status\":\"TEMPORARILY_CLOSED\"}")
+				.content("{\"expectedVersion\":0,\"status\":\"TEMPORARILY_CLOSED\",\"reasonCode\":\"EQUIPMENT_FAILURE\"}")
 				.with(kitchen(restaurant)).with(csrf())).andExpect(status().isServiceUnavailable())
 				.andExpect(jsonPath("$.code").value("MENU_NOT_INTEGRATED")).andExpect(jsonPath("$.status").value(503));
 
 		Map<String, Object> commandRow = jdbc.queryForMap(
 				"SELECT * FROM product_availability_commands WHERE restaurant_id = ? AND command_id = ?", restaurant, key);
 		assertEquals("TEMPORARILY_CLOSED", commandRow.get("target_status"));
-		assertNull(commandRow.get("reason_code"), "no reason was given and none is invented");
-		assertNull(commandRow.get("reason_text"));
+		assertEquals("EQUIPMENT_FAILURE", commandRow.get("reason_code"));
+		assertNull(commandRow.get("reason_text"), "no description was given and none is invented");
 		assertEquals("UNCONFIRMED", commandRow.get("outcome"));
 		assertNull(commandRow.get("confirmed_at"));
 	}
@@ -85,7 +86,7 @@ class KitchenProductAvailabilityNotIntegratedTests {
 		UUID key = UUID.randomUUID();
 
 		mvc.perform(patch("/api/v1/kitchen/products/" + UUID.randomUUID() + "/availability").header("Idempotency-Key", key.toString())
-				.contentType("application/json").content("{\"status\":\"AVAILABLE\"}").with(kitchen(restaurant)).with(csrf()))
+				.contentType("application/json").content("{\"expectedVersion\":0,\"status\":\"AVAILABLE\"}").with(kitchen(restaurant)).with(csrf()))
 				.andExpect(status().isServiceUnavailable()).andExpect(jsonPath("$.code").value("MENU_NOT_INTEGRATED"));
 
 		Map<String, Object> commandRow = jdbc.queryForMap(
