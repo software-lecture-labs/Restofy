@@ -1,5 +1,6 @@
 package com.restofy.kitchen.infrastructure.client;
 
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import com.restofy.kitchen.api.dto.request.RequestOrderCancellationRequest;
 import com.restofy.kitchen.application.port.OrderEventSink;
 import com.restofy.kitchen.application.service.CancellationRequestService;
@@ -61,6 +62,10 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 @SpringBootTest
 @AutoConfigureMockMvc
 class OrderCancellationMatrixTests {
+
+	/** Kitchen sends to the Order service here (as with the kitchen-order profile), so the READY guard applies. */
+	@MockitoBean
+	private OrderEventSink orderDelivery;
 
 	private static final String OWN_REQUEST = "KitchenCancellationRequested";
 	private static final String ANSWER = "KitchenCancellationDecided";

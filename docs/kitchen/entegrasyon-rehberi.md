@@ -505,7 +505,7 @@ Yukarıdaki `OTHER` kuralı dışında personel uçları bu bölümün kapsamın
 | Order'ın onay isteği → mutfak cevabı → Order'ın sonucu | Uygulandı; cevap ve sonuç ayrı saklanır (§12.5) | Kitchen testleri; gerçek iki servis |
 | Order'ın kesin tam iptali (`OrderCancelled`) | `WAITING`/`PREPARING` sipariş iptal edilir ve açık kayıtlar kapanır; `READY` için uygulanmaz (D-02) | Kitchen testleri; gerçek iki servis |
 | Order'ın reddi (`OrderCancellationRejected`) | İlgili isteğe sonuç ve Order'ın kodu yazılır | Kitchen testleri; gerçek iki servis (ödeme durumu elle ayarlandı) |
-| İptal ve "Hazır" yarışı | Karara bağlanmamış tam iptal varken `READY` engellenir (§12.7) | Kitchen testleri (eşzamanlı denemeler dahil); gerçek iki servis |
+| İptal ve "Hazır" yarışı | Gönderim etkinken karara bağlanmamış tam iptal `READY`'yi engeller; profil kapalıyken engellemez (§12.7) | Kitchen testleri (eşzamanlı denemeler dahil); gerçek iki servis |
 | Kısmi iptal (`OrderItemsCancelled`) | **Uygulanmaz:** `422` (D-02 açık) | Gerçek iki servisle etkisi gözlendi (§11.5) |
 | İki yönlü imza ve HTTPS | Uygulandı | Gerçek iki servis; sertifika ve host adı doğrulaması açık |
 | Personel uçları (#61) | Gerçek cookie/JWT/rol/CSRF zinciri; okuma teyitsiz, cevap Auth teyitli (§2, §12.5) | Kitchen testleri; gerçek iki servis |
@@ -598,7 +598,18 @@ Sebebi: Order bu iptali uygulayabilir; mutfak o arada `READY` olursa iki servis 
 
 - **Koruma kalkar:** ilgili teslim, Order'ın hiç kabul etmediği biçimde `FAILED` olduysa (`HTTP_4xx` kesin ret, `409 IDEMPOTENCY_CONFLICT` hariç; `UNREADABLE_EVENT`; `REASON_TEXT_MISSING`; `UNMAPPED_REASON`). Talep veya istek kayıtta açık kalır; neden giderilince teslim yeniden sıraya alınır.
 - **Koruma sürer:** sonuç bilinmiyorsa (`MAX_ATTEMPTS_EXCEEDED`, `IDEMPOTENCY_CONFLICT`, `DECISION_*`). Order 10 dakikadan uzun kapalı kalırsa operatör teslimi yeniden sıraya almadan sipariş `READY` yapılamaz.
-- `kitchen-order` profili kapalıyken olaylar gönderilmez ve koruma sürer: kuyruktaki olay profil açılınca Order'a gidecektir.
+- **Koruma yalnız gönderim etkinken (`kitchen-order` profili) uygulanır.** Profil kapalıyken talep ve cevap Order'a gitmez, karar da hiç gelmez; koruma o durumda siparişi süresiz kilitlerdi. Bu yüzden profil kapalıyken `mark-ready` eskisi gibi çalışır; talep ve cevap kuyrukta (`PENDING`, deneme 0) değişmeden bekler.
+- **Profil sonradan açılırsa:** kuyruktaki mutfak talebi ya da onay cevabı, sipariş Kitchen'da `READY` olduktan sonra Order'a ulaşabilir. Talep, `READY` olayından önce kuyruğa girdiği için ondan önce gider; Order siparişi henüz `PREPARING` bildiği için iptali uygulayabilir. Kitchen `READY` siparişi iptal etmez: kendi talebinde karar `NEEDS_RECONCILIATION` olarak kaydedilir ve teslim `FAILED` (`DECISION_NEEDS_RECONCILIATION`) olur; onay cevabında Order'ın sonraki `OrderCancelled` olayı Kitchen'dan `409 NEEDS_RECONCILIATION` alır. Sonuçta Order `CANCELLED`, mutfak `READY` kalır ve elle uzlaştırma gerekir (D-02). Bunu önlemek için profil açılmadan önce aşağıdaki sorgu boş olmalıdır; boş değilse bu kayıtların nasıl ele alınacağı ekip kararıdır:
+
+  ```sql
+  SELECT e.restaurant_id, e.payload->>'orderId' AS order_id, e.event_type, e.id AS event_id
+  FROM outbox_deliveries d
+  JOIN outbox_events e ON e.id = d.event_id
+  JOIN kitchen_orders o ON o.restaurant_id = e.restaurant_id AND o.order_id = (e.payload->>'orderId')::uuid
+  WHERE d.destination = 'ORDER' AND d.status = 'PENDING' AND o.status = 'READY'
+    AND e.event_type IN ('KitchenCancellationRequested', 'KitchenCancellationDecided')
+  ORDER BY e.restaurant_id, e.occurred_at;
+  ```
 - Kısmi (`PARTIAL`) onay ve cevaplanmamış Order isteği `READY`'yi engellemez.
 
 ### 12.8 Yapılandırma
@@ -652,4 +663,4 @@ Gözlemler (karar bekleyen, Kitchen hatası değil):
 3. Order'da birikmiş `KITCHEN` teslimleri: Order bunları profil kapalıyken de yazar; açılınca eski siparişler Kitchen'a gelir. Açmadan önce nasıl ayıklanacağı Order ile kararlaştırılmalı.
 4. Kısa kesintide kaybolan teslimler: Order'ın Kitchen'a deneme süresi (gerçek denemede yaklaşık 75 sn, §12.9) Order ile ele alınmalı.
 5. D-02: kısmi iptal ve gecikmiş kesin iptal kararı (§11.5).
-6. Profil ilk açıldığında Kitchen'da birikmiş `PENDING` olaylar da gönderilmeye başlar; önce incelenmeli.
+6. Profil ilk açıldığında Kitchen'da birikmiş `PENDING` olaylar da gönderilmeye başlar; önce incelenmeli. Özellikle `READY` olmuş siparişlere ait bekleyen iptal talepleri ve onay cevapları (§12.7'deki sorgu).

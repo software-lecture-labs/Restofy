@@ -1,5 +1,7 @@
 package com.restofy.kitchen.application.service;
 
+import com.restofy.kitchen.application.port.OrderEventSink;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import com.restofy.kitchen.application.contract.OrderCancellationRequestedMessage;
 import com.restofy.kitchen.application.contract.OrderCancellationRequestedMessage.Item;
 import com.restofy.kitchen.domain.enums.ConfirmationRequestOutcome;
@@ -37,6 +39,10 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  */
 @SpringBootTest
 class OrderCancellationLifecycleTests {
+
+	/** Kitchen sends to the Order service here (as with the kitchen-order profile), so the READY guard applies. */
+	@MockitoBean
+	private OrderEventSink orderDelivery;
 
 	@Autowired
 	private OrderCancellationConfirmationService confirmations;

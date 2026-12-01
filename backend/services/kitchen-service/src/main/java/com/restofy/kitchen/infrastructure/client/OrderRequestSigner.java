@@ -16,10 +16,10 @@ import java.util.regex.Pattern;
 
 /**
  * Kitchen's credential towards the Order service: a short-lived RS256 token bound to exactly one request. It follows
- * the Kitchen -> Order service token written down by the Order service in PR #47 (not on {@code dev} yet), which has the
- * same structure as the QR -> Order token on {@code dev}: issuer, subject, audience, scope and token type fixed; a unique
- * id; issued-at equal to not-before; at most 30 seconds valid; and the restaurant, method, path and SHA-256 of the exact
- * body bytes signed in. A token therefore cannot be replayed for another restaurant, path or body.
+ * the Kitchen -> Order service token of the Order service (PR #47, on {@code dev}), which has the same structure as the
+ * QR -> Order token: issuer, subject, audience, scope and token type fixed; a unique id; issued-at equal to not-before;
+ * at most 30 seconds valid; and the restaurant, method, path and SHA-256 of the exact body bytes signed in. A token
+ * therefore cannot be replayed for another restaurant, path or body.
  *
  * <p>The private key never leaves Kitchen and is never logged; configuration errors name the setting, never its value.
  */

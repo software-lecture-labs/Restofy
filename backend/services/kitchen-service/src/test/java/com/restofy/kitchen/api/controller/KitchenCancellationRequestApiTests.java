@@ -1,5 +1,7 @@
 package com.restofy.kitchen.api.controller;
 
+import com.restofy.kitchen.application.port.OrderEventSink;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import com.jayway.jsonpath.JsonPath;
 import com.restofy.kitchen.application.service.AcceptedOrderIngestService;
 import com.restofy.kitchen.application.service.KitchenPreparationService;
@@ -49,6 +51,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @SpringBootTest
 @AutoConfigureMockMvc
 class KitchenCancellationRequestApiTests {
+
+	/** Kitchen sends to the Order service here (as with the kitchen-order profile), so the READY guard applies. */
+	@MockitoBean
+	private OrderEventSink orderDelivery;
 
 	private static final String KEY = "Idempotency-Key";
 

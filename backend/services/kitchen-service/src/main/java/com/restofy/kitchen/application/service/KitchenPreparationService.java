@@ -1,6 +1,7 @@
 package com.restofy.kitchen.application.service;
 
 import com.restofy.kitchen.api.dto.response.KitchenOrderDetailResponse;
+import com.restofy.kitchen.application.port.OrderEventSink;
 import com.restofy.kitchen.domain.entity.KitchenOrder;
 import com.restofy.kitchen.domain.entity.KitchenStatusHistory;
 import com.restofy.kitchen.domain.enums.KitchenOrderStatus;
@@ -14,6 +15,7 @@ import com.restofy.kitchen.infrastructure.persistence.repository.KitchenStatusHi
 import com.restofy.kitchen.infrastructure.persistence.repository.OrderCancellationConfirmationRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.core.NestedExceptionUtils;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
@@ -46,17 +48,21 @@ public class KitchenPreparationService {
 	private final KitchenEventRecorder events;
 	private final OrderCancellationConfirmationRepository confirmations;
 	private final CancellationRequestRepository requests;
+	/** Present only while Kitchen sends to the Order service (the {@code kitchen-order} profile). */
+	private final ObjectProvider<OrderEventSink> orderDelivery;
 	private final Clock clock;
 
 	public KitchenPreparationService(KitchenOrderRepository orders, KitchenStatusHistoryRepository history,
 			KitchenOrderQueryService views, KitchenEventRecorder events,
-			OrderCancellationConfirmationRepository confirmations, CancellationRequestRepository requests, Clock clock) {
+			OrderCancellationConfirmationRepository confirmations, CancellationRequestRepository requests,
+			ObjectProvider<OrderEventSink> orderDelivery, Clock clock) {
 		this.orders = orders;
 		this.history = history;
 		this.views = views;
 		this.events = events;
 		this.confirmations = confirmations;
 		this.requests = requests;
+		this.orderDelivery = orderDelivery;
 		this.clock = clock;
 	}
 
@@ -75,7 +81,8 @@ public class KitchenPreparationService {
 	 * the same command (id, actor, order, target) and the order is still READY. WAITING -> READY does not exist.
 	 * Refused while a cancellation of the whole order is open between the kitchen and the Order service: the kitchen's own
 	 * undecided request, or its agreement to an Order request ({@link OrderCancellationUndecidedException}). The same
-	 * command can be sent again once it is decided.
+	 * command can be sent again once it is decided. Only while Kitchen sends to the Order service: without that delivery
+	 * no decision can ever come back, so the order would stay blocked for good; then READY behaves as it did before.
 	 */
 	@Transactional
 	public KitchenOrderDetailResponse markReady(UUID restaurantId, UUID actorUserId, UUID commandId, UUID orderId) {
@@ -87,8 +94,15 @@ public class KitchenPreparationService {
 		});
 	}
 
-	/** Read under the order's row lock, so no answer or decision can slip in between this check and the transition. */
+	/**
+	 * Read under the order's row lock, so no answer or decision can slip in between this check and the transition. With
+	 * the Order delivery off (no {@code kitchen-order} profile) nothing counts as undecided: the request or the answer is
+	 * not sent, so the Order service could never decide it.
+	 */
 	private boolean hasUndecidedCancellation(UUID restaurantId, UUID orderId) {
+		if (orderDelivery.getIfAvailable() == null) {
+			return false;
+		}
 		return requests.hasOpenRequest(restaurantId, orderId) || confirmations.hasAgreedFullCancellation(restaurantId, orderId);
 	}
 
