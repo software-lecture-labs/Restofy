@@ -29,7 +29,7 @@ public class GuestSessionAuthenticationFilter extends OncePerRequestFilter {
 
     private static final String SESSION_COOKIE = "restofy_guest";
     private static final String CSRF_COOKIE = "restofy_guest_csrf";
-    static final String CSRF_HEADER = "X-Guest-CSRF";
+    private static final String CSRF_HEADER = "X-Guest-CSRF";
     private static final Pattern CREDENTIAL = Pattern.compile("[A-Za-z0-9_-]{43}");
     private static final Pattern ORDER_PATH = Pattern.compile("/api/v1/orders(?:/[^/]+(?:/(?:history|cancellations))?)?");
     private static final Pattern CANCEL_PATH = Pattern.compile("/api/v1/orders/[^/]+/cancellations");

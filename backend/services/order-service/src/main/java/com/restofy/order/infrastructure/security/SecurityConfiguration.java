@@ -175,10 +175,11 @@ public class SecurityConfiguration {
         }
         // The orders collection lists orders for staff (GET) and is where a guest checks out (POST). Without POST here
         // the CORS filter rejects every browser checkout before the guest filter can verify its Origin and CSRF proof.
+        // Only the method is added. X-Guest-CSRF is deliberately not allowed in a preflight: guest requests are not
+        // CORS-enabled elsewhere (carts have no CORS configuration, cancellations do not allow that header), so a
+        // cross-origin guest flow is not supported. A same-origin proxy sends no preflight and needs only the method.
         var orders = new CorsConfiguration(read);
         orders.setAllowedMethods(List.of("GET", "POST"));
-        orders.setAllowedHeaders(List.of(HttpHeaders.AUTHORIZATION, HttpHeaders.CONTENT_TYPE,
-                StaffCsrfProtection.CSRF_HEADER, "Idempotency-Key", GuestSessionAuthenticationFilter.CSRF_HEADER));
         source.registerCorsConfiguration(ORDERS, orders);
         var patch = new CorsConfiguration(read);
         patch.setAllowedMethods(List.of("PATCH"));

@@ -266,13 +266,17 @@ class StaffCookieAuthenticationApiTests {
     }
 
     @Test
-    void guestCheckoutPreflightAllowsOnlyTheConfiguredOriginAndTheGuestHeaders() throws Exception {
+    void checkoutPreflightIsLimitedToTheConfiguredOriginAndDoesNotEnableCrossOriginGuestHeaders() throws Exception {
         var request = options("/api/v1/orders").header(HttpHeaders.ORIGIN, ORIGIN)
                 .header(HttpHeaders.ACCESS_CONTROL_REQUEST_METHOD, "POST")
-                .header(HttpHeaders.ACCESS_CONTROL_REQUEST_HEADERS, "content-type, idempotency-key, x-guest-csrf");
+                .header(HttpHeaders.ACCESS_CONTROL_REQUEST_HEADERS, "content-type, idempotency-key");
         mvc.perform(request).andExpect(status().isOk())
                 .andExpect(header().string(HttpHeaders.ACCESS_CONTROL_ALLOW_ORIGIN, ORIGIN))
                 .andExpect(header().string(HttpHeaders.ACCESS_CONTROL_ALLOW_CREDENTIALS, "true"));
+        // The guest CSRF header is not a CORS-allowed header: cross-origin guest requests are not supported.
+        mvc.perform(options("/api/v1/orders").header(HttpHeaders.ORIGIN, ORIGIN)
+                .header(HttpHeaders.ACCESS_CONTROL_REQUEST_METHOD, "POST")
+                .header(HttpHeaders.ACCESS_CONTROL_REQUEST_HEADERS, "x-guest-csrf")).andExpect(status().isForbidden());
         mvc.perform(options("/api/v1/orders").header(HttpHeaders.ORIGIN, "https://other.example.test")
                 .header(HttpHeaders.ACCESS_CONTROL_REQUEST_METHOD, "POST")).andExpect(status().isForbidden());
         mvc.perform(options("/api/v1/orders").header(HttpHeaders.ORIGIN, ORIGIN)
