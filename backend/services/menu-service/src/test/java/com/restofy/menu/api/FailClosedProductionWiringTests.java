@@ -27,6 +27,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  */
 @SpringBootTest
 @AutoConfigureMockMvc
+// Its own Spring context (a property value no other class uses): the assertions below hold only while this class is the first
+// to send MockMvc requests through the staff chain, and any other class sharing the default context that ran before it (the
+// class order differs between machines) changed the answer from 401 to 403. A private context makes the result independent of that.
+@org.springframework.test.context.TestPropertySource(properties = "restofy.test.context-owner=fail-closed-production-wiring")
 class FailClosedProductionWiringTests {
 
     @Autowired MockMvc mvc;
