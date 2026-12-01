@@ -10,10 +10,10 @@ import java.security.interfaces.RSAPublicKey;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.Base64;
-import java.util.Date;
 import java.util.UUID;
 
 import com.restofy.auth.application.service.revocation.RevocationTransactions.Operation;
+import com.restofy.auth.infrastructure.security.JjwtTime;
 import com.restofy.auth.infrastructure.security.QrRevocationReceipts;
 import io.jsonwebtoken.Jwts;
 import org.springframework.core.env.Environment;
@@ -56,9 +56,9 @@ public class QrRevocationClient implements AutoCloseable {
         if (TransactionSynchronizationManager.isActualTransactionActive()) throw new IllegalStateException("HTTP inside transaction");
         try {
             var now = clock.instant();
-            String credential = Jwts.builder().issuer("auth-service").subject(operation.id().toString())
-                    .audience().add("restofy-qr-revocation").and().issuedAt(Date.from(now)).notBefore(Date.from(now))
-                    .expiration(Date.from(now.plusSeconds(30))).id(UUID.randomUUID().toString())
+            var unsigned = Jwts.builder().issuer("auth-service").subject(operation.id().toString())
+                    .audience().add("restofy-qr-revocation").and();
+            String credential = JjwtTime.validity(unsigned, now, now.plusSeconds(30)).id(UUID.randomUUID().toString())
                     .claim("token_type", "service").claim("scope", "staff:revocation:write")
                     .claim("restaurant_id", operation.restaurantId().toString())
                     .claim("generation", operation.consumerGeneration().toString())
@@ -111,8 +111,8 @@ public class QrRevocationClient implements AutoCloseable {
         if (TransactionSynchronizationManager.isActualTransactionActive()) throw new IllegalStateException("HTTP inside transaction");
         try {
             var now = clock.instant();
-            var builder = Jwts.builder().issuer("auth-service").subject(id.toString()).audience().add("restofy-qr-revocation").and()
-                    .issuedAt(Date.from(now)).notBefore(Date.from(now)).expiration(Date.from(now.plusSeconds(30)))
+            var unsigned = Jwts.builder().issuer("auth-service").subject(id.toString()).audience().add("restofy-qr-revocation").and();
+            var builder = JjwtTime.validity(unsigned, now, now.plusSeconds(30))
                     .id(UUID.randomUUID().toString()).claim("token_type", "service").claim("scope", scope)
                     .claim("restaurant_id", restaurant.toString()).claim("generation", requestGeneration.toString()).claim("manifest", manifest);
             if (nonce != null) builder.claim("nonce", nonce.toString());

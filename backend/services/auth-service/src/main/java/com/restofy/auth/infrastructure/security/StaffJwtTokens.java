@@ -2,7 +2,6 @@ package com.restofy.auth.infrastructure.security;
 
 import java.time.Clock;
 import java.time.Instant;
-import java.util.Date;
 import java.util.Set;
 import java.util.UUID;
 
@@ -35,9 +34,9 @@ public class StaffJwtTokens {
             expiry = session.getAbsoluteExpiresAt();
         }
         if (expiry.isAfter(session.idleExpiresAt())) expiry = session.idleExpiresAt();
-        return Jwts.builder().subject(session.getStaffUserId().toString()).issuer(settings.issuer())
-                .audience().add(kind.audience).and()
-                .issuedAt(Date.from(now)).notBefore(Date.from(now)).expiration(Date.from(expiry))
+        var builder = Jwts.builder().subject(session.getStaffUserId().toString()).issuer(settings.issuer())
+                .audience().add(kind.audience).and();
+        return JjwtTime.validity(builder, now, expiry)
                 .id(UUID.randomUUID().toString()).claim("sid", session.getId().toString())
                 .claim("role", session.getRoleSnapshot().name()).claim("auth_state", session.getAuthState().name())
                 .claim("restaurant_id", settings.restaurantId().toString())
@@ -65,7 +64,7 @@ public class StaffJwtTokens {
             }
             var claims = Jwts.parser().verifyWith(settings.publicKey())
                     .sig().clear().add(Jwts.SIG.RS256).and()
-                    .clock(() -> Date.from(clock.instant())).requireIssuer(settings.issuer())
+                    .clock(JjwtTime.parserClock(clock)).requireIssuer(settings.issuer())
                     .require("restaurant_id", settings.restaurantId().toString())
                     .build().parseSignedClaims(token).getPayload();
             SessionAuthState state = SessionAuthState.valueOf(claims.get("auth_state", String.class));
@@ -76,12 +75,13 @@ public class StaffJwtTokens {
                 throw new IllegalArgumentException();
             }
             Instant now = clock.instant();
-            if (claims.getExpiration() == null || claims.getIssuedAt() == null || claims.getNotBefore() == null
-                    || claims.getId() == null || !now.isBefore(claims.getExpiration().toInstant())
-                    || claims.getIssuedAt().toInstant().isAfter(now)
-                    || !claims.getExpiration().toInstant().isAfter(claims.getIssuedAt().toInstant())
-                    || claims.getExpiration().toInstant()
-                            .isAfter(claims.getIssuedAt().toInstant().plusSeconds(lifetimeSeconds(kind)))) {
+            Instant issuedAt = JjwtTime.issuedAt(claims);
+            Instant expiresAt = JjwtTime.expiration(claims);
+            if (expiresAt == null || issuedAt == null || JjwtTime.notBefore(claims) == null
+                    || claims.getId() == null || !now.isBefore(expiresAt)
+                    || issuedAt.isAfter(now)
+                    || !expiresAt.isAfter(issuedAt)
+                    || expiresAt.isAfter(issuedAt.plusSeconds(lifetimeSeconds(kind)))) {
                 throw new IllegalArgumentException();
             }
             StaffRole role = StaffRole.valueOf(claims.get("role", String.class));

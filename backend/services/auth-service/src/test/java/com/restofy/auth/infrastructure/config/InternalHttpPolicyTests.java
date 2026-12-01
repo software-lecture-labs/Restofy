@@ -37,9 +37,11 @@ class InternalHttpPolicyTests {
     // 1. Setting off: a Compose address over HTTP is refused, as before.
     @Test
     void httpIsRefusedWhileTheSettingIsOff() {
-        assertThatThrownBy(() -> address(environment("http://auth-service:8080", null, "dev", "dev")))
+        MockEnvironment settingUnset = environment("http://auth-service:8080", null, "dev", "dev");
+        assertThatThrownBy(() -> address(settingUnset))
                 .isInstanceOf(IllegalStateException.class).hasMessageContaining("HTTPS is required");
-        assertThatThrownBy(() -> address(environment("http://auth-service:8080", "false", "dev", "dev")))
+        MockEnvironment settingOff = environment("http://auth-service:8080", "false", "dev", "dev");
+        assertThatThrownBy(() -> address(settingOff))
                 .isInstanceOf(IllegalStateException.class);
     }
 
@@ -64,7 +66,8 @@ class InternalHttpPolicyTests {
     @ParameterizedTest
     @ValueSource(strings = {"prod", "production", "PROD"})
     void theSettingStopsTheServiceWhenAppEnvIsProduction(String appEnv) {
-        assertThatThrownBy(() -> address(environment("https://mail.example.com", "true", appEnv, "dev")))
+        MockEnvironment settings = environment("https://mail.example.com", "true", appEnv, "dev");
+        assertThatThrownBy(() -> address(settings))
                 .isInstanceOf(IllegalStateException.class).hasMessageContaining("not allowed")
                 .hasMessageNotContaining("mail.example.com");
     }
@@ -72,7 +75,8 @@ class InternalHttpPolicyTests {
     @ParameterizedTest
     @ValueSource(strings = {"prod", "production"})
     void theSettingStopsTheServiceWhenAProductionProfileIsActiveEvenWithAppEnvDev(String profile) {
-        assertThatThrownBy(() -> address(environment("http://mail-service:8080", "true", "dev", "dev", profile)))
+        MockEnvironment settings = environment("http://mail-service:8080", "true", "dev", "dev", profile);
+        assertThatThrownBy(() -> address(settings))
                 .isInstanceOf(IllegalStateException.class).hasMessageContaining("not allowed");
     }
 
@@ -80,7 +84,8 @@ class InternalHttpPolicyTests {
     void productionWithTheSettingOffStillUsesHttps() {
         assertThat(address(environment("https://mail.example.com", "false", "prod", "prod")))
                 .isEqualTo(URI.create("https://mail.example.com"));
-        assertThatThrownBy(() -> address(environment("http://mail-service:8080", null, "prod", "prod")))
+        MockEnvironment settings = environment("http://mail-service:8080", null, "prod", "prod");
+        assertThatThrownBy(() -> address(settings))
                 .isInstanceOf(IllegalStateException.class).hasMessageContaining("HTTPS is required");
     }
 
@@ -88,9 +93,11 @@ class InternalHttpPolicyTests {
     @ParameterizedTest
     @ValueSource(strings = {"", " ", "staging", "Dev"})
     void httpIsRefusedWithoutANamedDevelopmentEnvironment(String appEnv) {
-        assertThatThrownBy(() -> address(environment("http://auth-service:8080", "true", appEnv, "dev")))
+        MockEnvironment settings = environment("http://auth-service:8080", "true", appEnv, "dev");
+        assertThatThrownBy(() -> address(settings))
                 .isInstanceOf(IllegalStateException.class).hasMessageContaining("HTTPS is required");
-        assertThatThrownBy(() -> address(environment("http://auth-service:8080", "true", null, "dev")))
+        MockEnvironment withoutAppEnv = environment("http://auth-service:8080", "true", null, "dev");
+        assertThatThrownBy(() -> address(withoutAppEnv))
                 .isInstanceOf(IllegalStateException.class);
     }
 
@@ -100,7 +107,8 @@ class InternalHttpPolicyTests {
             "http://0x7f000001:8080", "http://Mail-Service:8080", "http://-mail:8080", "http://mail-:8080",
             "http://[fe80::1]:8080"})
     void httpIsRefusedForHostsThatAreNotComposeNamesOrLoopback(String url) {
-        assertThatThrownBy(() -> address(environment(url, "true", "dev", "dev")))
+        MockEnvironment settings = environment(url, "true", "dev", "dev");
+        assertThatThrownBy(() -> address(settings))
                 .isInstanceOf(IllegalStateException.class).hasMessageNotContaining(url);
     }
 
@@ -114,7 +122,8 @@ class InternalHttpPolicyTests {
     @ParameterizedTest
     @ValueSource(strings = {"yes", "TRUE", "1", "", " true"})
     void anInvalidSettingStopsTheService(String value) {
-        assertThatThrownBy(() -> address(environment("https://mail.example.com", value, "dev", "dev")))
+        MockEnvironment settings = environment("https://mail.example.com", value, "dev", "dev");
+        assertThatThrownBy(() -> address(settings))
                 .isInstanceOf(IllegalStateException.class).hasMessage(InternalHttpPolicy.SETTING + " must be true or false");
     }
 
@@ -122,7 +131,8 @@ class InternalHttpPolicyTests {
     @ValueSource(strings = {"http://user:secret@mail-service:8080", "http://mail-service:8080?x=1",
             "http://mail-service:8080#x", "ftp://mail-service:8080", "mail-service:8080", "http://mail service"})
     void malformedAddressesAreRefusedWithoutEchoingThem(String url) {
-        assertThatThrownBy(() -> address(environment(url, "true", "dev", "dev")))
+        MockEnvironment settings = environment(url, "true", "dev", "dev");
+        assertThatThrownBy(() -> address(settings))
                 .isInstanceOf(IllegalStateException.class).hasMessageNotContaining("secret");
     }
 

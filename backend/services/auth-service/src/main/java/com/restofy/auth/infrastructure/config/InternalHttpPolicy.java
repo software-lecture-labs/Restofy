@@ -61,8 +61,10 @@ public final class InternalHttpPolicy {
             throw new IllegalStateException("Invalid " + name + " address: HTTPS is required (plain HTTP only with "
                     + SETTING + "=true, APP_ENV dev/local/test and a Compose service name or loopback host)");
         }
-        LOG.warn("internal_http=ENABLED setting={} address={} traffic to this service is plain text on the internal "
-                + "network", SETTING, origin(address));
+        if (LOG.isWarnEnabled()) {
+            LOG.warn("internal_http=ENABLED setting={} address={} traffic to this service is plain text on the "
+                    + "internal network", SETTING, origin(address));
+        }
         return address;
     }
 
