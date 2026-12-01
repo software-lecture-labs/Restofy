@@ -19,6 +19,7 @@ import org.springframework.security.core.authority.AuthorityUtils;
 import org.springframework.security.core.context.SecurityContextHolder;
 import tools.jackson.databind.json.JsonMapper;
 
+import java.nio.charset.StandardCharsets;
 import java.util.EnumMap;
 import java.util.UUID;
 
@@ -27,9 +28,11 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 class OrderRateLimitFilterTests {
@@ -105,6 +108,50 @@ class OrderRateLimitFilterTests {
         verify(store).hit(eq(bucket), anyString(), eq(2), eq(60), eq(100));
     }
 
+    @ParameterizedTest
+    @CsvSource({
+            "POST,/api/v1/orders/search,WAITER_READ",
+            "POST,/api/v1/orders/session-summaries,WAITER_READ",
+            "POST,/api/v1/internal/orders/order/serve,WAITER_SERVE"
+    })
+    void exhaustedWaiterDoesNotSpendTheSharedBudgetOrBlockAColleague(String method, String path, String operation)
+            throws Exception {
+        var colleague = new StaffActor(UUID.randomUUID(), staff.restaurantId(), StaffRole.WAITER);
+        String authority = operation.equals("WAITER_READ") ? WaiterAuthenticationFilter.READ_AUTHORITY
+                : WaiterAuthenticationFilter.SERVE_AUTHORITY;
+        String perWaiter = "waiter:" + operation + "_PER_USER";
+        String firstKey = waiterKey(staff);
+        String colleagueKey = waiterKey(colleague);
+        String restaurantKey = SignedServiceRequest.digest(staff.restaurantId().toString().getBytes(StandardCharsets.UTF_8));
+        when(store.hit(perWaiter, firstKey, 1, 60, 100)).thenReturn(37L);
+
+        authenticate(waiter(authority));
+        var rejected = new MockHttpServletResponse();
+        var rejectedChain = new MockFilterChain();
+        filter.doFilter(new MockHttpServletRequest(method, path), rejected, rejectedChain);
+        assertEquals(429, rejected.getStatus());
+        assertEquals("37", rejected.getHeader("Retry-After"));
+        assertNull(rejectedChain.getRequest());
+
+        authenticate(UsernamePasswordAuthenticationToken.authenticated(colleague, null,
+                AuthorityUtils.createAuthorityList(authority)));
+        var admitted = new MockHttpServletResponse();
+        var admittedChain = new MockFilterChain();
+        filter.doFilter(new MockHttpServletRequest(method, path), admitted, admittedChain);
+        assertNotNull(admittedChain.getRequest());
+        assertNull(admitted.getHeader("Retry-After"));
+
+        var calls = inOrder(store);
+        calls.verify(store).hit(perWaiter, firstKey, 1, 60, 100);
+        calls.verify(store).hit(perWaiter, colleagueKey, 1, 60, 100);
+        calls.verify(store).hit("waiter:" + operation, restaurantKey, 2, 60, 100);
+        verifyNoMoreInteractions(store);
+    }
+
+    private static String waiterKey(StaffActor actor) {
+        return SignedServiceRequest.digest((actor.restaurantId() + ":" + actor.userId()).getBytes(StandardCharsets.UTF_8));
+    }
+
     @Test
     void storeFailureRejectsLimitedRequestsWith503() throws Exception {
         authenticate(new StaffAuthentication(staff));
@@ -135,6 +182,8 @@ class OrderRateLimitFilterTests {
         for (Operation operation : Operation.values()) {
             limits.put(operation, 2);
         }
+        limits.put(Operation.WAITER_READ_PER_USER, 1);
+        limits.put(Operation.WAITER_SERVE_PER_USER, 1);
         return new OrderRateLimitProperties(60, 100, limits);
     }
 }

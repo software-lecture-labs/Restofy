@@ -335,10 +335,12 @@ Order, V41–V50 zincirini ve onaylı V131 ek sürümünü kullanır. V50, payla
 ### ORDER-INT-07 — İstek hız sınırları
 
 - Kimlik doğrulama ve HTTP yetkilendirmesinden sonra sepet okumaları, sepet değişiklikleri, checkout, sipariş okumaları ve filtreler, iptal istekleri ve personelin durum güncellemeleri sayılır. Guest kotası restoran ve guest oturumu, personel kotası restoran ve kullanıcı bazındadır.
-- QR sipariş durumu okuması, Kitchen hazırlık ve iptal uçları, Waiter tarafından delege edilen aramalar ve servis edildi komutu ayrı kotalara sahiptir. İmzalı servis çağrılarında kota doğrulanmış servis ve restoran bazındadır. Waiter kimliği doğrulanmış personelin restoran kapsamını kullanır.
+- QR sipariş durumu okuması, Kitchen hazırlık ve iptal uçları, Waiter tarafından delege edilen aramalar ve servis edildi komutu ayrı kotalara sahiptir. İmzalı servis çağrılarında kota doğrulanmış servis ve restoran bazındadır.
+- Waiter okumaları ve servis komutları önce doğrulanmış restoran ve garson kimliğine göre, ardından restoran genelinde sayılır. Varsayılan 60 saniyede bir garsona 120 okuma ve 60 servis komutu, restorana toplam 600 okuma ve 300 servis komutu izin verilir. Garson kotası dolduğunda reddedilen istekler restoranın ortak kotasını tüketmez.
 - QR kapanış hazırlığı, işlem durumu ve teyit/abort uçları, ödeme olay alıcısı ve Waiter komut sonucu sorgusu sayaç kullanmaz. Çağrılarda mevcut kimlik ve yetki kontrolleri geçerlidir.
 - Sınır aşıldığında `429 RATE_LIMIT_EXCEEDED` ve saniye cinsinden `Retry-After` döner. Kota deposuna erişilemezse limitli uçlar `503 DEPENDENCY_UNAVAILABLE` döndürür. Sayaç trafiği, iş veritabanı havuzundan ayrı ve en fazla üç bağlantı kullanan bir havuz üzerinden çalışır.
 - Kota değerleri `restofy.order.rate-limit.limits.*` ile, pencere `restofy.order.rate-limit.window-seconds` ile ayarlanır. Varsayılan pencere 60 saniyedir. Aynı veritabanına bağlı Order instance'ları aynı ayarları kullanmalıdır. V133 sayaçları Order veritabanında tutar. Sayaç anahtarlarında token veya ham kimlik saklanmaz. Süresi dolan kayıtlar temizlenir.
+- Bir sayaç grubunda kapasiteye (varsayılan 10.000) ulaşıldığında önce süresi dolmuş kayıtlar temizlenir. Yer açılamazsa bu grupta ilk kez sayaç açması gereken kimlikler `429` ve `Retry-After` alır. Mevcut sayaçlar kendi kotalarıyla çalışmaya devam eder. Aktif sayaçlar, istek hakkını pencere bitmeden yenilememek için korunur.
 
 ## 9. Açık işler
 

@@ -84,9 +84,7 @@ final class OrderRateLimitFilter extends OncePerRequestFilter {
 
         long retryAfter;
         try {
-            String key = SignedServiceRequest.digest(scope.identity().getBytes(StandardCharsets.UTF_8));
-            retryAfter = store.hit(scope.kind() + ":" + operation.name(), key, properties.limits().get(operation),
-                    properties.windowSeconds(), properties.maxBucketsPerOperation());
+            retryAfter = check(operation, scope, authentication.getPrincipal());
         } catch (DataAccessException | TransactionException failure) {
             errors.write(response, ErrorCode.DEPENDENCY_UNAVAILABLE, "Request rate limits are currently unavailable");
             return;
@@ -97,6 +95,28 @@ final class OrderRateLimitFilter extends OncePerRequestFilter {
             return;
         }
         chain.doFilter(request, response);
+    }
+
+    private long check(Operation operation, Scope scope, Object principal) {
+        Operation perWaiter = switch (operation) {
+            case WAITER_READ -> Operation.WAITER_READ_PER_USER;
+            case WAITER_SERVE -> Operation.WAITER_SERVE_PER_USER;
+            default -> null;
+        };
+        if (perWaiter != null && principal instanceof StaffActor staff) {
+            // Reject a busy waiter before they can keep spending the restaurant's shared allowance.
+            long retryAfter = hit(perWaiter, new Scope("waiter", staff.restaurantId() + ":" + staff.userId()));
+            if (retryAfter > 0) {
+                return retryAfter;
+            }
+        }
+        return hit(operation, scope);
+    }
+
+    private long hit(Operation operation, Scope scope) {
+        String key = SignedServiceRequest.digest(scope.identity().getBytes(StandardCharsets.UTF_8));
+        return store.hit(scope.kind() + ":" + operation.name(), key, properties.limits().get(operation),
+                properties.windowSeconds(), properties.maxBucketsPerOperation());
     }
 
     private static Scope scope(Object principal, Operation operation) {
