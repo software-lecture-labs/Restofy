@@ -4,6 +4,7 @@ import com.restofy.menu.application.ratelimit.RateLimiter;
 import com.restofy.menu.application.security.CurrentActorProvider;
 import com.restofy.menu.application.security.PublicRestaurantScopeResolver;
 import com.restofy.menu.infrastructure.ratelimit.AdminRateLimitInterceptor;
+import com.restofy.menu.infrastructure.ratelimit.ClientAddressResolver;
 import com.restofy.menu.infrastructure.ratelimit.PublicRateLimitInterceptor;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
 import org.springframework.context.annotation.Configuration;
@@ -26,17 +27,20 @@ class RateLimitWebConfiguration implements WebMvcConfigurer {
     private final RateLimiter limiter;
     private final PublicRestaurantScopeResolver scope;
     private final CurrentActorProvider actors;
+    private final ClientAddressResolver addresses;
 
-    RateLimitWebConfiguration(RateLimiter limiter, PublicRestaurantScopeResolver scope, CurrentActorProvider actors) {
+    RateLimitWebConfiguration(RateLimiter limiter, PublicRestaurantScopeResolver scope, CurrentActorProvider actors,
+            ClientAddressResolver addresses) {
         this.limiter = limiter;
         this.scope = scope;
         this.actors = actors;
+        this.addresses = addresses;
     }
 
     @Override
     public void addInterceptors(InterceptorRegistry registry) {
-        registry.addInterceptor(new PublicRateLimitInterceptor(limiter, scope)).addPathPatterns(PUBLIC_PATH).order(ORDER);
-        registry.addInterceptor(new AdminRateLimitInterceptor(limiter, actors)).addPathPatterns("/api/v1/menu/**")
+        registry.addInterceptor(new PublicRateLimitInterceptor(limiter, scope, addresses)).addPathPatterns(PUBLIC_PATH).order(ORDER);
+        registry.addInterceptor(new AdminRateLimitInterceptor(limiter, actors, addresses)).addPathPatterns("/api/v1/menu/**")
                 .excludePathPatterns(PUBLIC_PATH).order(ORDER);
     }
 }

@@ -24,6 +24,7 @@ import java.util.List;
 @SpringBootTest(properties = {
         "spring.datasource.hikari.maximum-pool-size=8",
         "restofy.menu.rate-limit.public-restaurant.max-requests=5", "restofy.menu.rate-limit.public-restaurant.window-seconds=3600",
+        "restofy.menu.rate-limit.public-guest.max-requests=1000", "restofy.menu.rate-limit.public-guest.window-seconds=3600",
         "restofy.menu.rate-limit.public-unverified.max-requests=3", "restofy.menu.rate-limit.public-unverified.window-seconds=3600",
         "restofy.menu.rate-limit.admin-read.max-requests=6", "restofy.menu.rate-limit.admin-read.window-seconds=3600",
         "restofy.menu.rate-limit.admin-write.max-requests=4", "restofy.menu.rate-limit.admin-write.window-seconds=3600",

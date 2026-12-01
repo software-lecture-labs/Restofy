@@ -38,7 +38,7 @@ class RateLimitSettingsTests {
 
     private static List<String> all(String... except) {
         List<String> values = new ArrayList<>();
-        for (String scope : new String[] {"public-restaurant", "public-unverified", "admin-read", "admin-write",
+        for (String scope : new String[] {"public-restaurant", "public-guest", "public-unverified", "admin-read", "admin-write",
                 "admin-restaurant-read", "admin-restaurant-write", "admin-unverified", "internal-restaurant"}) {
             if (!List.of(except).contains(scope)) {
                 values.add("restofy.menu.rate-limit." + scope + ".max-requests=10");
@@ -64,6 +64,8 @@ class RateLimitSettingsTests {
                 assertTrue(policy.windowSeconds() >= 1 && policy.windowSeconds() <= 3600, scope + " " + policy);
             }
             assertTrue(s.publicUnverified().maxRequests() < s.publicRestaurant().maxRequests(), "nothing is served to the unverified");
+            assertTrue(s.publicGuest().maxRequests() < s.publicRestaurant().maxRequests(),
+                    "one guest must never be able to use up the budget all customers of the restaurant share");
             assertTrue(s.adminWrite().maxRequests() < s.adminRead().maxRequests(), "a write is riskier than a read");
             assertTrue(s.adminRestaurantWrite().maxRequests() < s.adminRestaurantRead().maxRequests());
             assertTrue(s.adminRead().maxRequests() <= s.adminRestaurantRead().maxRequests(), "a user never gets more than the restaurant");
@@ -83,7 +85,7 @@ class RateLimitSettingsTests {
 
     @Test
     void aMissingPolicyStopsTheApplicationInsteadOfMeaningUnlimited() {
-        for (String scope : new String[] {"public-restaurant", "public-unverified", "admin-read", "admin-write",
+        for (String scope : new String[] {"public-restaurant", "public-guest", "public-unverified", "admin-read", "admin-write",
                 "admin-restaurant-read", "admin-restaurant-write", "admin-unverified", "internal-restaurant"}) {
             bare().withPropertyValues(all(scope).toArray(String[]::new)).run(context -> assertNotNull(context.getStartupFailure(), scope));
         }

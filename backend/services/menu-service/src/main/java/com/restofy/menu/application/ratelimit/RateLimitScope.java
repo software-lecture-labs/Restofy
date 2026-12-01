@@ -9,7 +9,12 @@ public enum RateLimitScope {
 
     /** The customer menu of a restaurant QR/Admin verification vouched for. Subject: that restaurant. */
     PUBLIC_RESTAURANT,
-    /** Customer menu requests nobody vouched for (they all end in the same 404). Subject: the TCP peer. */
+    /**
+     * The customer menu for ONE verified guest, counted before the restaurant's budget, so a single client cannot use up the
+     * budget every customer of that restaurant shares. Subject: a one-way fingerprint of the guest credential QR verified.
+     */
+    PUBLIC_GUEST,
+    /** Customer menu requests nobody vouched for (they all end in the same 404). Subject: the client address. */
     PUBLIC_UNVERIFIED,
     /** Management reads of a verified actor. Subject: restaurant and user. */
     ADMIN_READ,
@@ -19,7 +24,7 @@ public enum RateLimitScope {
     ADMIN_RESTAURANT_READ,
     /** Management writes of one restaurant, all its users together. Subject: the restaurant. */
     ADMIN_RESTAURANT_WRITE,
-    /** Management requests with no verified actor. Subject: the TCP peer. */
+    /** Management requests with no verified actor. Subject: the client address. */
     ADMIN_UNVERIFIED,
     /** Calls from another Menu-trusting service for one restaurant. Subject: the verified restaurant of the call. */
     INTERNAL_RESTAURANT

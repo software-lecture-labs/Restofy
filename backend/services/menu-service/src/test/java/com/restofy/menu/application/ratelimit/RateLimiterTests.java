@@ -17,7 +17,7 @@ class RateLimiterTests {
 
     private static final RateLimitSettings.Policy POLICY = new RateLimitSettings.Policy(3, 60);
     private static final RateLimitSettings SETTINGS = new RateLimitSettings(POLICY, POLICY, POLICY, POLICY, POLICY, POLICY,
-            POLICY, new RateLimitSettings.Policy(7, 30), 9);
+            POLICY, POLICY, new RateLimitSettings.Policy(7, 30), 9);
 
     private record Call(RateLimitScope scope, String subject, int max, int window) { }
 

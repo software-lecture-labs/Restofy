@@ -12,6 +12,7 @@ public final class RateLimitSubjects {
 
     private static final Pattern PEER = Pattern.compile("[0-9A-Fa-f:.%]{1,64}");
     private static final String UNKNOWN_PEER = "unknown";
+    private static final Pattern GUEST = Pattern.compile("[0-9a-f]{64}");
 
     private RateLimitSubjects() { }
 
@@ -23,10 +24,19 @@ public final class RateLimitSubjects {
         return "actor:" + restaurantId + ":" + userId;
     }
 
+    /** A verified guest: the one-way fingerprint of its credential (64 hex characters); anything else is refused. */
+    public static String guest(String fingerprint) {
+        if (fingerprint == null || !GUEST.matcher(fingerprint).matches()) {
+            throw new IllegalArgumentException("A guest subject needs a 64 character hex fingerprint.");
+        }
+        return "guest:" + fingerprint;
+    }
+
     /**
-     * The address of the connection that reached Menu ({@code request.getRemoteAddr()}). Behind the Gateway that is the
-     * Gateway's address: forwarding headers are not trusted (no trusted-proxy decision exists, SECURITY.md section 12), so
-     * this key is deliberately coarse and only ever used for requests nobody could verify.
+     * The client address as {@code ClientAddressResolver} established it: the socket peer, or, only when that peer is a
+     * configured trusted proxy (the API Gateway, {@code MENU_TRUSTED_PROXY_CIDRS}), the first untrusted address from the
+     * right of {@code X-Forwarded-For}. Without a trusted proxy behind the Gateway every client resolves to the Gateway, so
+     * this key is then coarse; it is only ever used for requests nobody could verify (and as a guest's fallback).
      */
     public static String peer(String remoteAddress) {
         return remoteAddress != null && PEER.matcher(remoteAddress).matches() ? "peer:" + remoteAddress : "peer:" + UNKNOWN_PEER;

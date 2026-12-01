@@ -14,7 +14,7 @@ import java.util.Objects;
  * <p>All windows are fixed windows aligned to the database clock, so every instance counts the same window.
  */
 @ConfigurationProperties("restofy.menu.rate-limit")
-public record RateLimitSettings(Policy publicRestaurant, Policy publicUnverified, Policy adminRead, Policy adminWrite,
+public record RateLimitSettings(Policy publicRestaurant, Policy publicGuest, Policy publicUnverified, Policy adminRead, Policy adminWrite,
         Policy adminRestaurantRead, Policy adminRestaurantWrite, Policy adminUnverified, Policy internalRestaurant,
         int failClosedRetryAfterSeconds) {
 
@@ -22,6 +22,7 @@ public record RateLimitSettings(Policy publicRestaurant, Policy publicUnverified
 
     public RateLimitSettings {
         require(publicRestaurant, "public-restaurant");
+        require(publicGuest, "public-guest");
         require(publicUnverified, "public-unverified");
         require(adminRead, "admin-read");
         require(adminWrite, "admin-write");
@@ -54,6 +55,7 @@ public record RateLimitSettings(Policy publicRestaurant, Policy publicUnverified
     public Policy policy(RateLimitScope scope) {
         return switch (scope) {
             case PUBLIC_RESTAURANT -> publicRestaurant;
+            case PUBLIC_GUEST -> publicGuest;
             case PUBLIC_UNVERIFIED -> publicUnverified;
             case ADMIN_READ -> adminRead;
             case ADMIN_WRITE -> adminWrite;

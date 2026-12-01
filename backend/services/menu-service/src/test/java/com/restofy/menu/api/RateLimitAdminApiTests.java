@@ -15,7 +15,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static com.restofy.menu.support.StaffRequests.csrf;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
@@ -161,6 +161,48 @@ class RateLimitAdminApiTests extends AbstractRateLimitApiTest {
         assertEquals(429, writeStatus());
         actor.actAs(UUID.randomUUID(), ALPHA, ActorRole.ADMIN);
         assertEquals(200, read(), "a verified actor has their own budgets");
+    }
+
+    @Test
+    void staffWithoutTheAdminRoleCannotUseUpTheRestaurantsWriteBudget() throws Exception {
+        // PR #56 review (critical): six WAITERs (403 each, the role is checked in the service) used to spend the restaurant's
+        // write budget of 6, and the ADMIN's next write was then 429.
+        for (int i = 0; i < 6; i++) {
+            actor.actAs(UUID.randomUUID(), ALPHA, ActorRole.WAITER);
+            assertEquals(403, writeStatus(), "not an ADMIN");
+        }
+        for (int i = 0; i < 6; i++) {
+            actor.actAs(UUID.randomUUID(), ALPHA, ActorRole.KITCHEN);
+            assertEquals(403, writeStatus(), "not an ADMIN");
+        }
+        assertEquals(0, count("ADMIN_RESTAURANT_WRITE", "restaurant:" + ALPHA), "only ADMIN requests count for the restaurant");
+
+        actor.actAs(UUID.randomUUID(), ALPHA, ActorRole.ADMIN);
+        assertEquals(201, writeStatus(), "the ADMIN's write is served, not 429");
+        assertEquals(1, count("ADMIN_RESTAURANT_WRITE", "restaurant:" + ALPHA));
+    }
+
+    @Test
+    void staffWithoutTheAdminRoleCannotUseUpTheRestaurantsReadBudgetEither() throws Exception {
+        for (int i = 0; i < 12; i++) {
+            actor.actAs(UUID.randomUUID(), ALPHA, ActorRole.WAITER);
+            assertEquals(403, read(), "not an ADMIN");
+        }
+        assertEquals(0, count("ADMIN_RESTAURANT_READ", "restaurant:" + ALPHA));
+        actor.actAs(UUID.randomUUID(), ALPHA, ActorRole.ADMIN);
+        assertEquals(200, read());
+    }
+
+    @Test
+    void aNonAdminIsStillLimitedOnTheirOwnBudget() throws Exception {
+        UUID waiter = UUID.randomUUID();
+        actor.actAs(waiter, ALPHA, ActorRole.WAITER);
+        for (int i = 0; i < 4; i++) {
+            assertEquals(403, writeStatus());
+        }
+        assertEquals(429, writeStatus(), "a WAITER cannot flood the service: their own write budget of 4 applies");
+        assertEquals(5, count("ADMIN_WRITE", "actor:" + ALPHA + ":" + waiter), "every attempt is counted on the user's own budget");
+        assertEquals(0, count("ADMIN_RESTAURANT_WRITE", "restaurant:" + ALPHA), "and none on the restaurant's");
     }
 
     @Test
