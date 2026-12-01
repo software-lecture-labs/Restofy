@@ -13,14 +13,21 @@ import jakarta.persistence.LockModeType;
 import org.springframework.data.repository.query.Param;
 
 public interface DiningTableRepository extends JpaRepository<DiningTable, UUID> {
+    // Archived tables stay readable here so that earlier commands can still be replayed.
     Optional<DiningTable> findByRestaurantIdAndId(UUID restaurantId, UUID id);
+
+    Optional<DiningTable> findByRestaurantIdAndIdAndArchivedAtIsNull(UUID restaurantId, UUID id);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select t from DiningTable t where t.restaurantId = :restaurantId and t.id = :id")
     Optional<DiningTable> findForQrManagement(@Param("restaurantId") UUID restaurantId, @Param("id") UUID id);
 
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select t from DiningTable t where t.restaurantId = :restaurantId and t.id = :id and t.archivedAt is null")
+    Optional<DiningTable> findUnarchivedForQrManagement(@Param("restaurantId") UUID restaurantId, @Param("id") UUID id);
+
     @Query("""
-            select t from DiningTable t where t.restaurantId = :restaurantId
+            select t from DiningTable t where t.restaurantId = :restaurantId and t.archivedAt is null
               and (:active is null or t.active = :active)
               and (:status is null or t.operationalStatus = :status)
             """)

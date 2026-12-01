@@ -43,6 +43,14 @@ public class TableController {
         return response(service.changeActive(id, request));
     }
 
+    @DeleteMapping("/{id}")
+    @Operation(summary = "Archive a table without an open session using the current version query parameter",
+            description = "Revokes the table's QR codes and frees its number. History is kept.")
+    public ResponseEntity<Void> archive(@PathVariable UUID id, @Valid @ModelAttribute QrCodeVersionRequest request) {
+        service.archive(id, request);
+        return ResponseEntity.noContent().cacheControl(CacheControl.noStore()).build();
+    }
+
     @GetMapping("/{id}")
     @Operation(summary = "Get a table in the verified restaurant")
     public ResponseEntity<TableResponse> get(@PathVariable UUID id) {

@@ -8,6 +8,7 @@ import com.restofy.qr.application.service.*;
 import com.restofy.qr.domain.entity.TableSession;
 import com.restofy.qr.domain.enums.TableOperationalStatus;
 import com.restofy.qr.domain.exception.InvalidQrCodeException;
+import com.restofy.qr.domain.exception.TableConflictException;
 import com.restofy.qr.infrastructure.persistence.repository.*;
 import com.restofy.qr.infrastructure.security.TableManagementAccess;
 import java.sql.Timestamp;
@@ -243,7 +244,7 @@ class TableSessionPostgresIntegrationTests extends com.restofy.qr.support.Q5Test
     @Test
     void databaseEnforcesLiveUniquenessAndTenantForeignKeyIndependentlyOfServiceChecks() {
         flyway.validate();
-        assertThat(flyway.info().current().getVersion().getVersion()).isEqualTo("129");
+        assertThat(flyway.info().current().getVersion().getVersion()).isEqualTo("130");
         var code = create("1");
         var first = opening.open(code.qrToken()).session();
         var duplicate = new TableSession(code.restaurantId(), code.tableId(), first.openedAt());
@@ -283,7 +284,7 @@ class TableSessionPostgresIntegrationTests extends com.restofy.qr.support.Q5Test
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"rotate", "disableQr", "disableTable", "delete", "expire"})
+    @ValueSource(strings = {"rotate", "disableQr", "disableTable", "archiveTable", "delete", "expire"})
     void openingWaitsForTheMutationCommitAndRevalidatesBeforeWriting(String operation) throws Exception {
         var code = create("1");
         String token = code.qrToken();
@@ -294,6 +295,7 @@ class TableSessionPostgresIntegrationTests extends com.restofy.qr.support.Q5Test
                     case "rotate" -> creation.rotate(code.tableId(), code.id(), new QrCodeVersionRequest(0L));
                     case "disableQr" -> lifecycle.changeActive(code.tableId(), code.id(), new ChangeQrCodeActiveRequest(false, 0L));
                     case "disableTable" -> tables.changeActive(code.tableId(), new ChangeTableActiveRequest(false, 0L));
+                    case "archiveTable" -> tables.archive(code.tableId(), new QrCodeVersionRequest(0L));
                     case "delete" -> lifecycle.delete(code.tableId(), code.id(), new QrCodeVersionRequest(0L));
                     case "expire" -> expire(code);
                     default -> throw new IllegalArgumentException("Unknown test operation");
@@ -331,6 +333,54 @@ class TableSessionPostgresIntegrationTests extends com.restofy.qr.support.Q5Test
         assertThat(tables.get(code.tableId()).isActive()).isTrue();
         assertThat(tables.get(code.tableId()).operationalStatus()).isEqualTo(TableOperationalStatus.OCCUPIED);
         assertThat(count(code.tableId())).isEqualTo(1);
+    }
+
+    @Test
+    void openingFirstPreventsAConcurrentArchive() throws Exception {
+        var code = create("1");
+        var orderState = opening.prepare(code.qrToken());
+        try (var executor = Executors.newSingleThreadExecutor()) {
+            Future<Object> archive = new TransactionTemplate(transactions).execute(transaction -> {
+                opening.openLocked(code.qrToken(), orderState);
+                var future = executor.submit(() -> {
+                    try { tables.archive(code.tableId(), new QrCodeVersionRequest(0L)); return "archived"; }
+                    catch (TableConflictException exception) { return (Object) exception; }
+                });
+                awaitTableLock();
+                return future;
+            });
+            assertThat(archive).isNotNull();
+            assertThat(archive.get(15, TimeUnit.SECONDS)).isInstanceOf(TableConflictException.class);
+        }
+        assertThat(tables.get(code.tableId()).operationalStatus()).isEqualTo(TableOperationalStatus.OCCUPIED);
+        assertThat(opening.open(code.qrToken()).created()).isFalse();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"OPEN", "CLOSING"})
+    void aLiveSessionBlocksArchivingEvenIfTheTableLooksAvailable(String state) {
+        var code = create("1");
+        var opened = opening.open(code.qrToken()).session();
+        if (state.equals("CLOSING")) {
+            jdbc.update("update table_sessions set status='CLOSING',closing_at=last_activity_at where id=?", opened.id());
+        }
+        UUID tableId = code.tableId();
+        var request = new QrCodeVersionRequest(tables.get(tableId).version());
+        assertThatThrownBy(() -> tables.archive(tableId, request)).isInstanceOf(TableConflictException.class);
+        jdbc.update("update dining_tables set operational_status='AVAILABLE' where id=?", tableId);
+        assertThatThrownBy(() -> tables.archive(tableId, request)).isInstanceOf(TableConflictException.class)
+                .hasMessageContaining("open session");
+        assertThat(tables.get(tableId).isActive()).isTrue();
+        assertThat(jdbc.queryForObject("select status from qr_codes where id=?", String.class, code.id())).isEqualTo("ACTIVE");
+    }
+
+    @Test
+    void theQrOfAnArchivedTableCannotOpenASession() throws Exception {
+        var code = create("1");
+        tables.archive(code.tableId(), new QrCodeVersionRequest(0L));
+        api.perform(post("/api/v1/qr/table-sessions/open").contentType(MediaType.APPLICATION_JSON).content(body(code.qrToken())))
+                .andExpect(status().isNotFound());
+        assertThat(count(code.tableId())).isZero();
     }
 
     @ParameterizedTest

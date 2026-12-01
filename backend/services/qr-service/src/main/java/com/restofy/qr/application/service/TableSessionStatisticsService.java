@@ -49,7 +49,7 @@ public class TableSessionStatisticsService {
     }
 
     private TableSessionStatisticsResponse snapshot(UUID restaurantId, UUID tableId, OrderSessionState state) {
-        var table = tables.findByRestaurantIdAndId(restaurantId, tableId).orElseThrow(TableNotFoundException::new);
+        var table = tables.findByRestaurantIdAndIdAndArchivedAtIsNull(restaurantId, tableId).orElseThrow(TableNotFoundException::new);
         var now = clock.instant();
         var live = sessions.findByRestaurantIdAndTableIdAndStatusIn(restaurantId, tableId,
                 List.of(TableSessionStatus.OPEN, TableSessionStatus.CLOSING));

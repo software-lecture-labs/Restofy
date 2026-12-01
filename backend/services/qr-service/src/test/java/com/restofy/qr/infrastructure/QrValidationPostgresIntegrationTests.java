@@ -109,6 +109,15 @@ class QrValidationPostgresIntegrationTests extends com.restofy.qr.support.Q5Test
     }
 
     @Test
+    void theQrOfAnArchivedTableIsRejectedLikeAnyInvalidQr() throws Exception {
+        var code = create("1");
+        tables.archive(code.tableId(), new QrCodeVersionRequest(0L));
+        api.perform(post("/api/v1/qr/validate").contentType(MediaType.APPLICATION_JSON).content(body(code.qrToken())))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.detail").value("QR code is invalid or unavailable."));
+    }
+
+    @Test
     void tokenDeterminesRestaurantAndTableWithoutUsingUnverifiedManagementContext() {
         var first = create("1");
         restaurant.set(UUID.randomUUID());
@@ -198,7 +207,7 @@ class QrValidationPostgresIntegrationTests extends com.restofy.qr.support.Q5Test
     @Test
     void forwardMigrationRetainsUnboundedCodesAndChecksOptionalExpiry() {
         flyway.validate();
-        assertThat(flyway.info().current().getVersion().getVersion()).isEqualTo("129");
+        assertThat(flyway.info().current().getVersion().getVersion()).isEqualTo("130");
         var code = create("1");
         assertThat(codes.findById(code.id()).orElseThrow().getExpiresAt()).isNull();
         UUID id = code.id();
@@ -226,7 +235,7 @@ class QrValidationPostgresIntegrationTests extends com.restofy.qr.support.Q5Test
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"rotate", "disableQr", "disableTable", "delete", "expire"})
+    @ValueSource(strings = {"rotate", "disableQr", "disableTable", "archiveTable", "delete", "expire"})
     void validationWaitsForLifecycleCommitAndReadsFreshState(String operation) throws Exception {
         var code = create("1");
         String token = code.qrToken();
@@ -237,6 +246,7 @@ class QrValidationPostgresIntegrationTests extends com.restofy.qr.support.Q5Test
                     case "rotate" -> creation.rotate(code.tableId(), code.id(), new QrCodeVersionRequest(0L));
                     case "disableQr" -> lifecycle.changeActive(code.tableId(), code.id(), new ChangeQrCodeActiveRequest(false, 0L));
                     case "disableTable" -> tables.changeActive(code.tableId(), new ChangeTableActiveRequest(false, 0L));
+                    case "archiveTable" -> tables.archive(code.tableId(), new QrCodeVersionRequest(0L));
                     case "delete" -> lifecycle.delete(code.tableId(), code.id(), new QrCodeVersionRequest(0L));
                     case "expire" -> {
                         Instant expiry = code.issuedAt().plusSeconds(60).truncatedTo(ChronoUnit.MICROS);
