@@ -24,7 +24,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 
-/** Only authorised application routes are counted. Recovery and payment routes are outside the allowlist. */
+/** Counts selected authorised routes. QR order-state and recovery routes stay outside the limiter. */
 final class OrderRateLimitFilter extends OncePerRequestFilter {
 
     private static final PathPatternRequestMatcher.Builder PATHS = PathPatternRequestMatcher.withDefaults();
@@ -44,7 +44,6 @@ final class OrderRateLimitFilter extends OncePerRequestFilter {
             new Route(Operation.CANCELLATION, new OrRequestMatcher(match(HttpMethod.POST, ORDER + "/cancellations"),
                     match(HttpMethod.PATCH, ORDER + "/cancellations/*/reason"))),
             new Route(Operation.STAFF_STATUS, match(HttpMethod.PATCH, ORDER + "/fulfillment-status")),
-            new Route(Operation.QR_ORDER_STATE, match(HttpMethod.GET, "/api/v1/internal/table-sessions/*/order-state")),
             new Route(Operation.KITCHEN_STATUS, match(HttpMethod.POST, KITCHEN)),
             new Route(Operation.KITCHEN_CANCELLATION, match(HttpMethod.POST, KITCHEN + "-cancellation-request")),
             new Route(Operation.KITCHEN_DECISION, match(HttpMethod.POST, KITCHEN + "-cancellation")),

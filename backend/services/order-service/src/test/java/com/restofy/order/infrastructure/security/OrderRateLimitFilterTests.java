@@ -68,7 +68,6 @@ class OrderRateLimitFilterTests {
 
     @ParameterizedTest
     @CsvSource({
-            "GET,/api/v1/internal/table-sessions/session/order-state,QR,QR_ORDER_STATE",
             "POST,/api/v1/internal/order-events/kitchen,KITCHEN,KITCHEN_STATUS",
             "POST,/api/v1/internal/order-events/kitchen-cancellation-request,KITCHEN,KITCHEN_CANCELLATION",
             "POST,/api/v1/internal/order-events/kitchen-cancellation,KITCHEN,KITCHEN_DECISION",
@@ -106,6 +105,29 @@ class OrderRateLimitFilterTests {
         assertEquals("37", response.getHeader("Retry-After"));
         assertNull(chain.getRequest());
         verify(store).hit(eq(bucket), anyString(), eq(2), eq(60), eq(100));
+    }
+
+    @Test
+    void signedQrOrderStateForDifferentSessionsOfOneRestaurantNeverUsesTheStore() throws Exception {
+        UUID restaurant = UUID.randomUUID();
+        String query = "restaurantId=" + restaurant;
+        String emptyDigest = SignedServiceRequest.digest(new byte[0]);
+        for (int i = 0; i < 2; i++) {
+            String path = "/api/v1/internal/table-sessions/" + UUID.randomUUID() + "/order-state";
+            var signedRequest = new ServiceActor.SignedRequest(restaurant, "GET", path + "?" + query, emptyDigest);
+            authenticate(new ServiceAuthentication(new ServiceActor(ServiceName.QR, signedRequest)));
+            var request = new MockHttpServletRequest("GET", path);
+            request.setSecure(true);
+            request.setQueryString(query);
+            var chain = new MockFilterChain();
+            var response = new MockHttpServletResponse();
+
+            filter.doFilter(request, response, chain);
+
+            assertNotNull(chain.getRequest());
+            assertNull(response.getHeader("Retry-After"));
+        }
+        verifyNoInteractions(store);
     }
 
     @ParameterizedTest
