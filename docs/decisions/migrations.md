@@ -87,4 +87,4 @@ V134        - KITCHEN-SERVICE (EK SÜRÜM) - NISA
 `product_availability_commands` tablosuna komutun karar verildiği availability sürümünü (`expected_version`)
 eklemek için kullanıldı. K-2 öncesi kayıtlarda değer NULL kalır (sürümsüz gönderilmişlerdir; değer uydurulmaz).
 Numara, `dev`'de ve uzak dallarda kullanılan en yüksek sürümden (V133) sonraki ilk boş numaradır.
-Kitchen zinciri V81–V90 ve V134.
+Onaylayan: Alper, 2 Aralık 2026 (PR #85 incelemesi). Kitchen zinciri V81–V90 ve V134.
