@@ -197,10 +197,9 @@ try {
     csrf = staffJar.get('restofy_csrf');
   });
   // Like a browser: the refresh/MFA cookies are scoped to /api/v1/auth and never reach QR or Menu.
-const staffApi = new Map();
-const syncStaff = () => { staffApi.clear(); for (const k of ['restofy_access', 'restofy_csrf']) if (staffJar.has(k)) staffApi.set(k, staffJar.get(k)); };
-const staffHeaders = () => { syncStaff(); return { Origin: ORIGIN, 'X-CSRF-TOKEN': staffJar.get('restofy_csrf') || csrf || '' }; };
-const _unused = () => ({ Origin: ORIGIN, 'X-CSRF-TOKEN': staffJar.get('restofy_csrf') || csrf || '' });
+  const staffApi = new Map();
+  const syncStaff = () => { staffApi.clear(); for (const k of ['restofy_access', 'restofy_csrf']) if (staffJar.has(k)) staffApi.set(k, staffJar.get(k)); };
+  const staffHeaders = () => { syncStaff(); return { Origin: ORIGIN, 'X-CSRF-TOKEN': staffJar.get('restofy_csrf') || csrf || '' }; };
 
   // ---- QR: table + QR code
   let table, qrCode;
@@ -262,7 +261,7 @@ const _unused = () => ({ Origin: ORIGIN, 'X-CSRF-TOKEN': staffJar.get('restofy_c
   });
   await step('O5', 'Order: aynı anahtar farklı gövde 409', async () => {
     const r = await call(url('order'), '/api/v1/orders', { method: 'POST', jar: guestJar, headers: guestHeaders({ 'Idempotency-Key': key }), body: { expectedCartVersion: cart.version + 5, expectedTotalMinor: 1 } });
-    check(r.status === 409 || r.status === 422, `mismatch ${r.status}`); return `status=${r.status}`;
+    check(r.status === 409, `mismatch ${r.status}`); return `status=${r.status}`;
   });
 
   // ---- Isolation / negatives
@@ -270,16 +269,16 @@ const _unused = () => ({ Origin: ORIGIN, 'X-CSRF-TOKEN': staffJar.get('restofy_c
     const r = await call(url('order'), '/api/v1/carts/current', { headers: { Origin: ORIGIN } }); check(r.status === 401, `status ${r.status}`); });
   await step('N2', 'Negatif: guest CSRF olmadan yazma reddedilir', async () => {
     const r = await call(url('order'), '/api/v1/carts/current/items', { method: 'POST', jar: guestJar, headers: { Origin: ORIGIN }, body: { productId: product.id, quantity: 1 } });
-    check([401, 403].includes(r.status), `status ${r.status}`); return `status=${r.status}`; });
+    check(r.status === 403, `status ${r.status}`); return `status=${r.status}`; });
   await step('N3', 'Negatif: izinsiz Origin ile guest yazma reddedilir', async () => {
     const r = await call(url('order'), '/api/v1/carts/current/items', { method: 'POST', jar: guestJar, headers: { Origin: 'https://evil.example', 'X-Guest-CSRF': guestCsrf }, body: { productId: product.id, quantity: 1 } });
-    check([401, 403].includes(r.status), `status ${r.status}`); return `status=${r.status}`; });
+    check(r.status === 403, `status ${r.status}`); return `status=${r.status}`; });
   await step('N4', 'Negatif: Menu\'de olmayan ürün satılamaz sayılır', async () => {
     const g2 = new Map(); const o = await call(url('qr'), '/api/v1/qr/table-sessions/open', { method: 'POST', jar: g2, headers: { Origin: ORIGIN }, body: { qrToken: qrCode.qrToken } });
     check([200, 201].includes(o.status), `second guest ${o.status}`);
     const c2 = g2.get('restofy_guest_csrf') || o.json()?.csrfToken;
     const r = await call(url('order'), '/api/v1/carts/current/items', { method: 'POST', jar: g2, headers: { Origin: ORIGIN, 'X-Guest-CSRF': c2 }, body: { productId: randomUUID(), quantity: 1 } });
-    check(r.status >= 400 && r.status < 500, `status ${r.status}`); return `status=${r.status}`; });
+    check(r.status === 404, `status ${r.status}`); return `status=${r.status}`; });
   await step('N5', 'Negatif: Menu katalog ucu Order imzası olmadan 401', async () => {
     const r = await call(url('menu'), '/api/v1/internal/menu/catalog/products:lookup', { method: 'POST', body: { restaurantId: restaurant, productIds: [product.id] } });
     check(r.status === 401, `status ${r.status}`); });
@@ -292,7 +291,7 @@ const _unused = () => ({ Origin: ORIGIN, 'X-CSRF-TOKEN': staffJar.get('restofy_c
     check(r.text.includes(product.id), 'published product not listed'); return `status=${r.status}`; });
   await step('M3', 'Menu → QR: misafir çerezi olmadan herkese açık menü reddedilir (fail-closed)', async () => {
     const r = await call(url('menu'), `/api/v1/menu/public/restaurants/${restaurant}/products`, { headers: { Origin: ORIGIN } });
-    check([401, 403, 404].includes(r.status), `status ${r.status}`); check(!r.text.includes(product.id), 'menu leaked'); return `status=${r.status}`; });
+    check(r.status === 404, `status ${r.status}`); check(!r.text.includes(product.id), 'menu leaked'); return `status=${r.status}`; });
 
   // ---- ADR-QR-001: closure coordination with an open order (no Payment)
   await step('C1', 'ADR-QR-001: siparişli oturum Payment olmadan kapanmaz (geçerli StaffCloseRequest)', async () => {
@@ -328,7 +327,7 @@ const _unused = () => ({ Origin: ORIGIN, 'X-CSRF-TOKEN': staffJar.get('restofy_c
     const own = await call(url('order'), `/api/v1/orders/${orderId}`, { jar: guestJar, headers: { Origin: ORIGIN } });
     check(own.status === 200, `owner read ${own.status}`);
     const r = await call(url('order'), `/api/v1/orders/${orderId}`, { jar: other, headers: { Origin: ORIGIN } });
-    check([403, 404].includes(r.status), `other guest read ${r.status}`); return `owner=200 other=${r.status}`; });
+    check(r.status === 404, `other guest read ${r.status}`); return `owner=200 other=${r.status}`; });
   await step('A4', 'Auth: çıkış sonrası iptal edilen oturum Order tarafında reddedilir', async () => {
     const out = await call(authUrl, '/api/v1/auth/logout', { method: 'POST', jar: staffJar, headers: { Origin: ORIGIN, 'X-CSRF-TOKEN': staffJar.get('restofy_csrf') || '' }, body: {} });
     check([200, 204].includes(out.status), `logout ${out.status}`);
