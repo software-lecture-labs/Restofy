@@ -40,7 +40,8 @@ class GuestSessionTypesTests {
     @Test
     void aVerifiedRestaurantNeedsARealRestaurantId() {
         assertThrows(IllegalArgumentException.class, () -> new GuestSessionVerification.Verified(null));
-        assertThrows(IllegalArgumentException.class, () -> new GuestSessionVerification.Verified(new UUID(0, 0)));
+        UUID nilUuid = new UUID(0, 0);
+        assertThrows(IllegalArgumentException.class, () -> new GuestSessionVerification.Verified(nilUuid));
         UUID restaurant = UUID.randomUUID();
         assertEquals(restaurant, new GuestSessionVerification.Verified(restaurant).restaurantId());
     }

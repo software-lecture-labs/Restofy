@@ -25,7 +25,6 @@ import java.security.NoSuchAlgorithmException;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.Collections;
-import java.util.Date;
 import java.util.HexFormat;
 import java.util.Optional;
 import java.util.Set;
@@ -64,7 +63,9 @@ import java.util.UUID;
  */
 final class KitchenCallerFilter extends OncePerRequestFilter {
 
+    @SuppressWarnings("java:S1075") // a fixed route of the signed contract (ADR-MENU-010), never configurable: the security matchers and the signature bind it
     static final String COMMAND_PATH = "/api/v1/internal/menu/kitchen/availability-commands";
+    @SuppressWarnings("java:S1075") // a fixed route of the signed contract (ADR-MENU-010), never configurable: the security matchers and the signature bind it
     static final String CLOSED_PRODUCTS_PATH = "/api/v1/internal/menu/kitchen/closed-products";
     static final String COMMAND_SCOPE = "menu:availability-command";
     static final String CLOSED_PRODUCTS_SCOPE = "menu:closed-products-read";
@@ -146,7 +147,7 @@ final class KitchenCallerFilter extends OncePerRequestFilter {
 
     /** Records the command credential as used; false (and the response written) for a second use or an unavailable record. */
     private boolean firstUse(Verified verified, HttpServletResponse response) throws IOException {
-        Instant acceptableUntil = verified.claims().getExpiration().toInstant().plusSeconds(SKEW_SECONDS);
+        Instant acceptableUntil = JwtClock.instant(verified.claims().getExpiration()).plusSeconds(SKEW_SECONDS);
         try {
             if (replayGuard.firstUse(verified.keyId(), UUID.fromString(verified.claims().getId()), acceptableUntil)) {
                 return true;
@@ -161,7 +162,10 @@ final class KitchenCallerFilter extends OncePerRequestFilter {
     }
 
     private static Route route(HttpServletRequest request) {
-        return COMMAND.is(request) ? COMMAND : CLOSED_PRODUCTS.is(request) ? CLOSED_PRODUCTS : null;
+        if (COMMAND.is(request)) {
+            return COMMAND;
+        }
+        return CLOSED_PRODUCTS.is(request) ? CLOSED_PRODUCTS : null;
     }
 
     private Verified authenticate(String header) {
@@ -170,18 +174,18 @@ final class KitchenCallerFilter extends OncePerRequestFilter {
         }
         var jws = Jwts.parser().keyLocator(h -> settings.key(h.get("kid") instanceof String id ? id : null))
                 .sig().clear().add(Jwts.SIG.RS256).and()
-                .clock(() -> Date.from(clock.instant())).clockSkewSeconds(SKEW_SECONDS)
+                .clock(JwtClock.of(clock)).clockSkewSeconds(SKEW_SECONDS)
                 .requireIssuer(ISSUER).requireSubject(SUBJECT).requireAudience(AUDIENCE).require("token_type", "service")
                 .build().parseSignedClaims(header.substring(SCHEME.length()));
         Claims claims = jws.getPayload();
-        Date issued = claims.getIssuedAt();
-        Date notBefore = claims.getNotBefore();
-        Date expiration = claims.getExpiration();
+        Instant issued = JwtClock.instant(claims.getIssuedAt());
+        Instant notBefore = JwtClock.instant(claims.getNotBefore());
+        Instant expiration = JwtClock.instant(claims.getExpiration());
         Instant now = clock.instant();
         if (issued == null || !issued.equals(notBefore) || expiration == null
-                || issued.toInstant().isAfter(now.plusSeconds(SKEW_SECONDS))
-                || expiration.toInstant().isBefore(now.minusSeconds(SKEW_SECONDS)) || !expiration.after(issued)
-                || expiration.toInstant().isAfter(issued.toInstant().plusSeconds(MAX_LIFETIME_SECONDS))
+                || issued.isAfter(now.plusSeconds(SKEW_SECONDS))
+                || expiration.isBefore(now.minusSeconds(SKEW_SECONDS)) || !expiration.isAfter(issued)
+                || expiration.isAfter(issued.plusSeconds(MAX_LIFETIME_SECONDS))
                 || !standardUuid(claims.getId()) || !Set.of(AUDIENCE).equals(claims.getAudience())) {
             throw new IllegalArgumentException("Invalid Kitchen credential lifetime or identifier");
         }

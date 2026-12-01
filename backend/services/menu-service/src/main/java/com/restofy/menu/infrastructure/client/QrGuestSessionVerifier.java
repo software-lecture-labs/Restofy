@@ -42,6 +42,7 @@ import java.util.UUID;
  */
 public final class QrGuestSessionVerifier implements GuestSessionVerifier, AutoCloseable {
 
+    @SuppressWarnings("java:S1075") // QR's fixed endpoint path (its contract); the configurable part, the origin, is QR_SERVICE_URL
     static final String VALIDATE_PATH = "/api/v1/internal/qr/menu/guest-sessions/validate";
     static final String UNAVAILABLE_CODE = "GUEST_SESSION_UNAVAILABLE";
     static final int MAX_RESPONSE_BYTES = 4096;

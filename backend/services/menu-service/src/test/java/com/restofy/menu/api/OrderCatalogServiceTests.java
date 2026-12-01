@@ -447,7 +447,8 @@ class OrderCatalogServiceTests {
         UUID betaCategory = fixture.root(BETA, "Main");
         UUID foreign = fixture.visible(BETA, betaCategory, "Secret dish");
 
-        assertThrows(ForbiddenOperationException.class, () -> catalog.lookup(BETA, List.of(foreign)));
+        List<UUID> foreignIds = List.of(foreign);
+        assertThrows(ForbiddenOperationException.class, () -> catalog.lookup(BETA, foreignIds));
     }
 
     @Test
@@ -477,7 +478,8 @@ class OrderCatalogServiceTests {
         assertThrows(InvalidProductException.class, () -> catalog.lookup(ALPHA, List.of()));
         assertThrows(InvalidProductException.class, () -> catalog.lookup(ALPHA, withNull));
         assertThrows(InvalidProductException.class, () -> catalog.lookup(ALPHA, tooMany));
-        assertThrows(InvalidProductException.class, () -> catalog.lookup(null, List.of(id)));
+        List<UUID> ids = List.of(id);
+        assertThrows(InvalidProductException.class, () -> catalog.lookup(null, ids));
     }
 
     @Test
@@ -485,7 +487,8 @@ class OrderCatalogServiceTests {
         UUID id = product("A", "1");
         caller.actAsNobody();
 
-        assertThrows(UnauthenticatedException.class, () -> catalog.lookup(ALPHA, List.of(id)));
+        List<UUID> ids = List.of(id);
+        assertThrows(UnauthenticatedException.class, () -> catalog.lookup(ALPHA, ids));
         assertThrows(UnauthenticatedException.class, () -> catalog.lookup(ALPHA, null));
         assertThrows(UnauthenticatedException.class, () -> catalog.lookup(null, List.of()));
     }

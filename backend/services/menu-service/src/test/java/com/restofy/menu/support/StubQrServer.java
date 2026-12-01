@@ -58,6 +58,7 @@ public final class StubQrServer implements AutoCloseable {
 
     private final HttpServer server;
     private final KeyPair keys;
+    private final java.util.concurrent.CountDownLatch stopping = new java.util.concurrent.CountDownLatch(1);
     private final Map<String, Answer> answers = new ConcurrentHashMap<>();
     private final List<Received> received = new CopyOnWriteArrayList<>();
 
@@ -96,6 +97,7 @@ public final class StubQrServer implements AutoCloseable {
 
     @Override
     public void close() {
+        stopping.countDown();
         server.stop(0);
         ((java.util.concurrent.ExecutorService) server.getExecutor()).shutdownNow();
     }
@@ -107,7 +109,7 @@ public final class StubQrServer implements AutoCloseable {
         Reply reply;
         try {
             reply = serve(exchange, headers, body);
-        } catch (InterruptedException e) {
+        } catch (InterruptedException _) {
             Thread.currentThread().interrupt();
             reply = new Reply(500, null, "", Map.of());
         }
@@ -123,35 +125,36 @@ public final class StubQrServer implements AutoCloseable {
     /** What the stand-in will answer, decided before anything is sent. */
     private record Reply(int status, String contentType, String body, Map<String, String> headers) { }
 
-    private Reply serve(HttpExchange exchange, Map<String, List<String>> headers, byte[] body) throws IOException, InterruptedException {
+    private Reply serve(HttpExchange exchange, Map<String, List<String>> headers, byte[] body) throws InterruptedException {
         if (!"POST".equals(exchange.getRequestMethod()) || !PATH.equals(exchange.getRequestURI().getRawPath())) {
-            return reply(exchange, 403, "application/problem+json", "{\"status\":403,\"title\":\"Forbidden\"}");
+            return reply(403, "application/problem+json", "{\"status\":403,\"title\":\"Forbidden\"}");
         }
         if (headers.containsKey("cookie") || headers.containsKey("origin") || headers.containsKey("content-encoding")
                 || headers.getOrDefault("authorization", List.of()).size() != 1) {
-            return reply(exchange, 401, "application/problem+json", "{\"status\":401,\"title\":\"Unauthorized\"}");
+            return reply(401, "application/problem+json", "{\"status\":401,\"title\":\"Unauthorized\"}");
         }
         Claims claims;
         try {
             claims = authenticate(headers.get("authorization").get(0));
-        } catch (JwtException | IllegalArgumentException e) {
-            return reply(exchange, 401, "application/problem+json", "{\"status\":401,\"title\":\"Unauthorized\"}");
+        } catch (JwtException | IllegalArgumentException _) {
+            return reply(401, "application/problem+json", "{\"status\":401,\"title\":\"Unauthorized\"}");
         }
         if (body.length > 1024 || !bound(exchange, claims, body)) {
-            return reply(exchange, body.length > 1024 ? 413 : 403, "application/problem+json", "{\"status\":403,\"title\":\"Forbidden\"}");
+            return reply(body.length > 1024 ? 413 : 403, "application/problem+json", "{\"status\":403,\"title\":\"Forbidden\"}");
         }
         Matcher token = TOKEN_BODY.matcher(new String(body, StandardCharsets.UTF_8));
         if (!token.matches()) {
-            return reply(exchange, 400, "application/problem+json", "{\"status\":400,\"title\":\"Bad Request\"}");
+            return reply(400, "application/problem+json", "{\"status\":400,\"title\":\"Bad Request\"}");
         }
         Answer answer = answers.get(token.group(1));
         if (answer == null || answer instanceof Answer.Gone) {
-            return reply(exchange, 404, "application/problem+json", "{\"type\":\"about:blank\",\"title\":\"Not Found\",\"status\":404,"
+            return reply(404, "application/problem+json", "{\"type\":\"about:blank\",\"title\":\"Not Found\",\"status\":404,"
                     + "\"detail\":\"Guest session is unavailable.\",\"code\":\"GUEST_SESSION_UNAVAILABLE\"}");
         }
         if (answer instanceof Answer.Slow slow) {
-            Thread.sleep(slow.millis());
-            return reply(exchange, 200, "application/json", "{\"restaurantId\":\"" + UUID.randomUUID() + "\",\"state\":\"ACTIVE\"}");
+            // A deliberately slow QR: hold this server thread for the stated time (or until the server is closed).
+            stopping.await(slow.millis(), java.util.concurrent.TimeUnit.MILLISECONDS);
+            return reply(200, "application/json", "{\"restaurantId\":\"" + UUID.randomUUID() + "\",\"state\":\"ACTIVE\"}");
         }
         if (answer instanceof Answer.Raw raw) {
             Map<String, String> extra = raw.status() == 302 ? Map.of("Location", origin() + "/elsewhere") : Map.of();
@@ -198,7 +201,7 @@ public final class StubQrServer implements AutoCloseable {
         }
     }
 
-    private static Reply reply(HttpExchange exchange, int status, String contentType, String body) {
+    private static Reply reply(int status, String contentType, String body) {
         return new Reply(status, contentType, body, Map.of());
     }
 

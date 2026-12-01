@@ -1,5 +1,7 @@
 package com.restofy.menu.api;
 
+import java.time.Duration;
+import com.restofy.menu.support.TestWaits;
 import com.restofy.menu.application.security.GuestSessionVerification;
 import com.restofy.menu.support.PublicMenuFixture;
 import com.restofy.menu.support.ScriptedGuestSessionVerifier;
@@ -47,7 +49,7 @@ class RateLimitGuestApiTests {
     private PublicMenuFixture fixture;
 
     @BeforeEach
-    void data() throws InterruptedException {
+    void data() {
         qr.reset();
         for (String guest : ALPHA_GUESTS) {
             qr.answer(guest, new GuestSessionVerification.Verified(ALPHA));
@@ -55,10 +57,8 @@ class RateLimitGuestApiTests {
         qr.answer(BETA_GUEST, new GuestSessionVerification.Verified(BETA));
         fixture = new PublicMenuFixture(jdbc);
         fixture.visible(ALPHA, fixture.root(ALPHA, "Mains"), "Pide");
-        long left = jdbc.queryForObject("SELECT 3600 - mod(floor(extract(epoch FROM clock_timestamp()))::bigint, 3600)", Long.class);
-        if (left < 30) {
-            Thread.sleep((left + 1) * 1000);
-        }
+        TestWaits.until("a window with at least 30 seconds left", Duration.ofSeconds(60), () -> jdbc.queryForObject(
+                "SELECT 3600 - mod(floor(extract(epoch FROM clock_timestamp()))::bigint, 3600)", Long.class) >= 30);
         jdbc.update("DELETE FROM api_rate_limit_windows");
     }
 

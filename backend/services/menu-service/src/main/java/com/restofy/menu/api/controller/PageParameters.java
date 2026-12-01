@@ -17,9 +17,12 @@ final class PageParameters {
     static final int DEFAULT_SIZE = 20;
     static final int MAX_SIZE = 100;
 
+    /** The default sort field; the API parameter value and the entity property have the same name. */
+    private static final String SORT_ORDER = "sortOrder";
+
     /** API name -> entity property. Client text never reaches the query as a column or property. */
     private static final Map<String, String> SORTABLE = Map.of(
-            "sortOrder", "sortOrder",
+            SORT_ORDER, SORT_ORDER,
             "name", "name",
             "createdAt", "createdAt",
             "updatedAt", "updatedAt");
@@ -38,7 +41,7 @@ final class PageParameters {
 
     private static Sort sort(String raw) {
         if (raw == null || raw.isBlank()) {
-            return Sort.by(Sort.Order.asc("sortOrder"), Sort.Order.asc("id"));
+            return Sort.by(Sort.Order.asc(SORT_ORDER), Sort.Order.asc("id"));
         }
         String[] parts = raw.split(",", -1);
         String property = parts.length >= 1 ? SORTABLE.get(parts[0]) : null;

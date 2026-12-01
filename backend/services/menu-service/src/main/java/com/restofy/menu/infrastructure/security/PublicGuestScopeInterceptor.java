@@ -36,15 +36,20 @@ public final class PublicGuestScopeInterceptor implements HandlerInterceptor {
         this.verifier = verifier;
     }
 
+    /**
+     * Always {@code true}: this interceptor never stops a request itself. {@link HandlerInterceptor#preHandle} must return a
+     * boolean, and a refusal is signalled by the exception below (503), so a constant result is the contract, not a defect.
+     */
     @Override
+    @SuppressWarnings("java:S3516")
     public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) {
         Optional<GuestToken> token = PublicGuestCookie.single(request);
         if (token.isEmpty() || claimedRestaurant(request).isEmpty()) {
             return true;
         }
         GuestSessionVerification result = verify(token.get());
-        if (result instanceof GuestSessionVerification.Verified verified) {
-            VerifiedGuestScope.bind(request, verified.restaurantId(), token.get());
+        if (result instanceof GuestSessionVerification.Verified(UUID restaurantId)) {
+            VerifiedGuestScope.bind(request, restaurantId, token.get());
         } else if (result instanceof GuestSessionVerification.Unavailable) {
             throw new PublicMenuUnavailableException();
         }

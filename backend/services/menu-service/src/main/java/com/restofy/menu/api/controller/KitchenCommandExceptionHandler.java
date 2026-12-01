@@ -39,6 +39,9 @@ import tools.jackson.databind.DatabindException;
 @Order(Ordered.HIGHEST_PRECEDENCE)
 class KitchenCommandExceptionHandler {
 
+    private static final String CONFLICT_TITLE = "Conflict";
+    private static final String INVALID_TITLE = "Invalid request";
+
     @ExceptionHandler(UnauthenticatedException.class)
     ProblemDetail unauthenticated(UnauthenticatedException e) {
         return problem(HttpStatus.UNAUTHORIZED, "Unauthenticated", "The caller is not accepted.", "CALLER_REFUSED");
@@ -56,22 +59,22 @@ class KitchenCommandExceptionHandler {
 
     @ExceptionHandler(CommandIdConflictException.class)
     ProblemDetail commandConflict(CommandIdConflictException e) {
-        return problem(HttpStatus.CONFLICT, "Conflict", e.getMessage(), "COMMAND_CONFLICT");
+        return problem(HttpStatus.CONFLICT, CONFLICT_TITLE, e.getMessage(), "COMMAND_CONFLICT");
     }
 
     @ExceptionHandler(ProductAvailabilityVersionConflictException.class)
     ProblemDetail versionConflict(ProductAvailabilityVersionConflictException e) {
-        return problem(HttpStatus.CONFLICT, "Conflict", e.getMessage(), "VERSION_CONFLICT");
+        return problem(HttpStatus.CONFLICT, CONFLICT_TITLE, e.getMessage(), "VERSION_CONFLICT");
     }
 
     @ExceptionHandler(ProductAvailabilityMissingException.class)
     ProblemDetail availabilityMissing(ProductAvailabilityMissingException e) {
-        return problem(HttpStatus.CONFLICT, "Conflict", e.getMessage(), "AVAILABILITY_MISSING");
+        return problem(HttpStatus.CONFLICT, CONFLICT_TITLE, e.getMessage(), "AVAILABILITY_MISSING");
     }
 
     @ExceptionHandler(InvalidProductException.class)
     ProblemDetail invalid(InvalidProductException e) {
-        return problem(HttpStatus.BAD_REQUEST, "Invalid request", e.getMessage(), "INVALID_COMMAND");
+        return problem(HttpStatus.BAD_REQUEST, INVALID_TITLE, e.getMessage(), "INVALID_COMMAND");
     }
 
     /**
@@ -84,9 +87,9 @@ class KitchenCommandExceptionHandler {
     @ExceptionHandler(HttpMessageNotReadableException.class)
     ProblemDetail unreadable(HttpMessageNotReadableException e) {
         if (isInvalidValue(e)) {
-            return problem(HttpStatus.BAD_REQUEST, "Invalid request", "The command has an invalid value.", "INVALID_COMMAND");
+            return problem(HttpStatus.BAD_REQUEST, INVALID_TITLE, "The command has an invalid value.", "INVALID_COMMAND");
         }
-        return problem(HttpStatus.BAD_REQUEST, "Invalid request", "The request body is not readable JSON.", "MALFORMED_REQUEST");
+        return problem(HttpStatus.BAD_REQUEST, INVALID_TITLE, "The request body is not readable JSON.", "MALFORMED_REQUEST");
     }
 
     private static boolean isInvalidValue(Throwable failure) {

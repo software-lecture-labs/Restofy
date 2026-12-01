@@ -46,8 +46,8 @@ class KitchenCallerSettingsTests {
         String keys = "{\"kitchen-1\":\"" + KEY + "\"}";
         assertThrows(IllegalStateException.class, () -> KitchenCallerSettings.parse(keys, "{\"kitchen-1\":[\"*\"]}"));
         assertThrows(IllegalStateException.class, () -> KitchenCallerSettings.parse(keys, "{\"*\":[\"" + RESTAURANT + "\"]}"));
-        assertThrows(IllegalStateException.class, () -> KitchenCallerSettings.parse(keys,
-                "{\"kitchen-1\":[\"" + RESTAURANT.toString().toUpperCase() + "\"]}"));
+        String upperCase = "{\"kitchen-1\":[\"" + RESTAURANT.toString().toUpperCase() + "\"]}";
+        assertThrows(IllegalStateException.class, () -> KitchenCallerSettings.parse(keys, upperCase));
     }
 
     @Test
@@ -78,8 +78,8 @@ class KitchenCallerSettingsTests {
         assertFalse(keys.getMessage().contains(KEY) || keys.getMessage().contains(other) || keys.getMessage().contains("kitchen-1"));
 
         String single = "{\"kitchen-1\":\"" + KEY + "\"}";
-        var restaurants = assertThrows(IllegalStateException.class, () -> KitchenCallerSettings.parse(single,
-                "{\"kitchen-1\":[\"" + RESTAURANT + "\"],\"kitchen-1\":[\"" + UUID.randomUUID() + "\"]}"));
+        String twice = "{\"kitchen-1\":[\"" + RESTAURANT + "\"],\"kitchen-1\":[\"" + UUID.randomUUID() + "\"]}";
+        var restaurants = assertThrows(IllegalStateException.class, () -> KitchenCallerSettings.parse(single, twice));
         assertTrue(restaurants.getMessage().contains("MENU_KITCHEN_CALLER_RESTAURANTS"));
         assertFalse(restaurants.getMessage().contains(RESTAURANT.toString()));
     }

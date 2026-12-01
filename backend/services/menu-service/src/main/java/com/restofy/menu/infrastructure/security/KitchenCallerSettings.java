@@ -32,6 +32,9 @@ import java.util.regex.Pattern;
  */
 final class KitchenCallerSettings {
 
+    private static final String KEYS_MESSAGE =
+            "MENU_KITCHEN_CALLER_PUBLIC_KEYS must map key IDs to Base64 X.509 RSA public keys of at least 2048 bits";
+    private static final String RESTAURANTS_MESSAGE = "MENU_KITCHEN_CALLER_RESTAURANTS must map known key IDs to arrays of restaurant UUIDs";
     private static final Pattern KEY_ID = Pattern.compile("[A-Za-z0-9._-]{1,64}");
     /** A key id written twice ({@code {"k1":A,"k1":B}}) is an invalid setting, not "the last one wins". */
     private static final JsonMapper JSON = JsonMapper.builder().enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION).build();
@@ -45,38 +48,48 @@ final class KitchenCallerSettings {
     }
 
     static KitchenCallerSettings parse(String publicKeys, String allowedRestaurants) {
+        Map<String, RSAPublicKey> keys = parseKeys(publicKeys);
+        return new KitchenCallerSettings(keys, parseRestaurants(allowedRestaurants, keys));
+    }
+
+    private static Map<String, RSAPublicKey> parseKeys(String publicKeys) {
         Map<String, RSAPublicKey> keys = new HashMap<>();
-        if (publicKeys != null && !publicKeys.isBlank()) {
-            JsonNode node = read(publicKeys, "MENU_KITCHEN_CALLER_PUBLIC_KEYS");
-            if (!node.isObject()) {
-                throw invalid("MENU_KITCHEN_CALLER_PUBLIC_KEYS must map key IDs to Base64 X.509 RSA public keys of at least 2048 bits");
-            }
-            node.propertyNames().forEach(id -> {
-                JsonNode value = node.get(id);
-                if (!KEY_ID.matcher(id).matches() || !value.isString()) {
-                    throw invalid("MENU_KITCHEN_CALLER_PUBLIC_KEYS must map key IDs to Base64 X.509 RSA public keys of at least 2048 bits");
-                }
-                keys.put(id, publicKey(value.asString()));
-            });
+        if (publicKeys == null || publicKeys.isBlank()) {
+            return keys;
         }
+        JsonNode node = read(publicKeys, "MENU_KITCHEN_CALLER_PUBLIC_KEYS");
+        if (!node.isObject()) {
+            throw invalid(KEYS_MESSAGE);
+        }
+        node.propertyNames().forEach(id -> {
+            JsonNode value = node.get(id);
+            if (!KEY_ID.matcher(id).matches() || !value.isString()) {
+                throw invalid(KEYS_MESSAGE);
+            }
+            keys.put(id, publicKey(value.asString()));
+        });
+        return keys;
+    }
+
+    private static Map<String, Set<UUID>> parseRestaurants(String allowedRestaurants, Map<String, RSAPublicKey> keys) {
         Map<String, Set<UUID>> restaurants = new HashMap<>();
-        if (allowedRestaurants != null && !allowedRestaurants.isBlank()) {
-            JsonNode node = read(allowedRestaurants, "MENU_KITCHEN_CALLER_RESTAURANTS");
-            String message = "MENU_KITCHEN_CALLER_RESTAURANTS must map known key IDs to arrays of restaurant UUIDs";
-            if (!node.isObject()) {
-                throw invalid(message);
-            }
-            node.propertyNames().forEach(id -> {
-                JsonNode list = node.get(id);
-                if (!keys.containsKey(id) || !list.isArray()) {
-                    throw invalid(message);
-                }
-                Set<UUID> allowed = new HashSet<>();
-                list.forEach(item -> allowed.add(canonicalUuid(item.isString() ? item.asString() : null, message)));
-                restaurants.put(id, allowed);
-            });
+        if (allowedRestaurants == null || allowedRestaurants.isBlank()) {
+            return restaurants;
         }
-        return new KitchenCallerSettings(keys, restaurants);
+        JsonNode node = read(allowedRestaurants, "MENU_KITCHEN_CALLER_RESTAURANTS");
+        if (!node.isObject()) {
+            throw invalid(RESTAURANTS_MESSAGE);
+        }
+        node.propertyNames().forEach(id -> {
+            JsonNode list = node.get(id);
+            if (!keys.containsKey(id) || !list.isArray()) {
+                throw invalid(RESTAURANTS_MESSAGE);
+            }
+            Set<UUID> allowed = new HashSet<>();
+            list.forEach(item -> allowed.add(canonicalUuid(item.isString() ? item.asString() : null, RESTAURANTS_MESSAGE)));
+            restaurants.put(id, allowed);
+        });
+        return restaurants;
     }
 
     RSAPublicKey key(String keyId) {
@@ -100,7 +113,7 @@ final class KitchenCallerSettings {
     private static JsonNode read(String text, String setting) {
         try {
             return JSON.readTree(text);
-        } catch (RuntimeException e) {
+        } catch (RuntimeException _) {
             // Never the parser's message: it can quote the value.
             throw invalid(setting + " must be valid JSON");
         }
@@ -115,7 +128,7 @@ final class KitchenCallerSettings {
         } catch (IllegalArgumentException | GeneralSecurityException _) {
             // Startup errors must never contain the input or the parser's diagnostic.
         }
-        throw invalid("MENU_KITCHEN_CALLER_PUBLIC_KEYS must map key IDs to Base64 X.509 RSA public keys of at least 2048 bits");
+        throw invalid(KEYS_MESSAGE);
     }
 
     private static UUID canonicalUuid(String value, String message) {
