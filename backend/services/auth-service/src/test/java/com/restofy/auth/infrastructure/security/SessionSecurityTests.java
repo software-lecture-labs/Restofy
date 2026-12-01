@@ -1,5 +1,6 @@
 package com.restofy.auth.infrastructure.security;
 
+import com.restofy.auth.support.InMemoryRateLimitStore;
 import java.time.Instant;
 import java.util.Base64;
 import java.util.Date;
@@ -106,7 +107,7 @@ class SessionSecurityTests {
         String pending = jwt.issue(admin);
         assertThat(jwt.verify(pending, true).state()).isEqualTo(com.restofy.auth.domain.enums.SessionAuthState.MFA_PENDING);
         assertThatThrownBy(() -> jwt.verify(pending, false)).isInstanceOf(BadCredentialsException.class);
-        admin.completeMfa(clock.instant(), 604800);
+        admin.completeMfa(clock.instant(), 604800, false);
         String access = jwt.issue(admin);
         assertThat(jwt.verify(access, false).role()).isEqualTo(StaffRole.ADMIN);
         assertThatThrownBy(() -> jwt.verify(access, true)).isInstanceOf(BadCredentialsException.class);
@@ -234,7 +235,7 @@ class SessionSecurityTests {
 
     @Test
     void loginLimiterNormalizesAccountsAndExpiresWindows() {
-        LoginRateLimiter limiter = new LoginRateLimiter(clock);
+        LoginRateLimiter limiter = new LoginRateLimiter(new InMemoryRateLimitStore(clock), true);
         for (int attempt = 0; attempt < LoginRateLimiter.ATTEMPTS_PER_ACCOUNT_AND_PEER; attempt++) {
             limiter.check(" STAFF@EXAMPLE.COM ", PEER);
         }

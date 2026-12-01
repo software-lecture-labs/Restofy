@@ -187,8 +187,9 @@ uygular; bu README herhangi bir DB'ye migration uygulanmış olduğu iddiası de
 | POST `/api/v1/auth/login` | Anonim + CSRF + izinli Origin | `email,password,deviceLabel?` / session özeti |
 | POST `/api/v1/auth/refresh` | Refresh cookie + CSRF + Origin | Gövde yok / session özeti |
 | POST `/api/v1/auth/logout` | Kendi credential'ı + CSRF + Origin | Gövde yok / 204; idempotent |
-| GET `/api/v1/auth/session` | Tam veya MFA_PENDING session | Session özeti |
+| GET `/api/v1/auth/session` | Tam, MFA_PENDING veya PASSWORD_PENDING session | Session özeti |
 | POST `/api/v1/auth/activity` | Tam session + CSRF + Origin | Gövde yok / 204 |
+| POST `/api/v1/auth/password/change` | Tam veya PASSWORD_PENDING session + CSRF + Origin | `currentPassword,newPassword,locale?` / session özeti (AUTH-06) |
 
 Session özeti yalnız `status,role,idleExpiresAt,absoluteExpiresAt` içerir.
 Kimlik tokenları JSON gövdesinde dönmez. Doğrulama 400, geçersiz kimlik 401, CSRF/yetki
@@ -197,7 +198,8 @@ Hatalar hassas veri içermeyen `application/problem+json`; cevaplar `no-store` k
 
 Access JWT tek aktif RSA anahtarıyla RS256 imzalanır; `kid` ve anahtar halkası yoktur.
 Claim'ler: `sub,iss,aud,iat,nbf,exp,jti,role,sid,token_type,auth_state,restaurant_id`.
-Normal audience `restofy-staff-api`, pending audience `restofy-auth-mfa`.
+Normal audience `restofy-staff-api`, MFA pending audience `restofy-auth-mfa`, parola pending
+audience `restofy-auth-password` (`token_type=password_change`). Pending token'lar yalnız Auth içindir.
 JJWT 0.13.0 builder/parser Clock sözleşmesi `java.util.Date` gerektirir. Zaman hesabı ve
 karşılaştırmalar `Instant` ve enjekte `Clock` ile yapılır; `Date` yalnız kütüphane
 sınırındaki dönüşümlerde kullanılır. Sonar'ın dosya düzeyindeki S2143 bulgusu bu zorunlu
@@ -245,23 +247,22 @@ KITCHEN 3600 sn. Pending ADMIN ayrıca 300 sn mutlak sınırla ve iş authority'
 kısıtlanır. Yalnız başarılı `/activity`, sunucu saatiyle last_activity_at günceller;
 session okuma, polling, heartbeat ve refresh güncellemez. Frontend activity'yi yalnız
 kullanıcı etkileşiminde göndermelidir; sunucu insan etkileşimini kriptografik kanıtlayamaz.
-`StaffSessionService.deactivate` kullanıcı ve bütün session'ları aynı transaction'da
-kapatır. Doğrudan pasifleştirme de sonraki Auth kontrolünde erişimi reddeder ve iptali tamamlar.
+Pasifleştirme ve rol değişikliği Q5 onaylı iptal işlemiyle yapılır (AUTH-05); kullanıcı satırı
+QR onayından sonra değişir. Doğrudan pasifleştirme de sonraki Auth kontrolünde erişimi reddeder ve iptali tamamlar.
 
-Login limiti iki katmanlıdır (`LoginRateLimiter`, 15 dakikalık pencere; başarılı denemeler de
-sayılır): normalize hesap + uzak adres başına 10 deneme ve hesap başına toplam 50 deneme.
-Böylece e-postayı bilen biri kendi adresinin bütçesini tüketebilir ama gerçek sahibini başka
-bir adresten kilitleyemez; birçok adrese yayılmış tahmin ise hesap tavanında durur (tavana
-ulaşmak kabul edilen erişilebilirlik ödünleşimidir, bkz. ADR-AUTH-002).
-Bellekte en fazla 10000 pencere tutulur; kapasite dolunca **en eski pencereler silinir**,
-yeni kullanıcı reddedilmez (aksi halde sahte hesap seliyle masum kullanıcılar da 429 alırdı).
-MFA adres limiti (`MfaPeerLimiter`) aynı yapıyı kullanır. Parola sıfırlama limitleri
-(`PasswordResetLimiter`) ise veritabanı tabanlıdır ve bilerek **kapalı kalır (fail-closed)**:
-6 haneli kodun tahminini sınırladıkları için dolu tabloda yeni kova açılmaz.
-Bellek içi limitler yalnız tek süreç içindir; yeniden başlatmada sıfırlanır ve birden fazla
-Auth örneğinde paylaşılmaz. Gateway/dağıtık rate limit ve refresh rate limit bu kapsamda
-uygulanmadı. Uzak adres `request.getRemoteAddr()` değeridir; Gateway arkasında bu Gateway'in
-adresi olur. İstemci adresinin güvenilir proxy başlığıyla taşınması ayrı bir karardır (ADR-AUTH-002).
+Login limiti üç katmanlıdır (`LoginRateLimiter`, 15 dakikalık pencere; başarılı denemeler de
+sayılır):
+
+1. İstemci adresi başına, hesaptan bağımsız toplam 100 deneme. Yalnız `AUTH_TRUSTED_PROXY_CIDRS` ayarlıyken
+   uygulanır; ayar yoksa herkes Gateway'in adresinden görünür ve bu bütçe herkesi birlikte kilitlerdi.
+2. Normalize hesap + adres başına 10 deneme.
+3. Hesap başına toplam 50 deneme.
+
+E-postayı bilen biri kendi adresinin bütçesini tüketebilir, ama gerçek sahibini başka bir adresten
+kilitleyemez. Birçok adrese yayılmış tahmin hesap tavanında durur; tavana ulaşmak kabul edilen erişilebilirlik
+ödünleşimidir. Sayaçlar, bütün Auth örneklerinin paylaştığı PostgreSQL `rate_limits` tablosundadır. Tablo
+dolunca uygulanan kural ve istemci adresinin Gateway'den nasıl alındığı ADR-AUTH-002'de anlatılır.
+Refresh için rate limit bu kapsamda uygulanmadı.
 
 ## AUTH-02 zorunlu ayarlar ve işletim sınırı
 
@@ -282,6 +283,21 @@ anahtarlar yalnız Auth container'ına aktarılır. Gerçek değerler Git dış�
 dosyalarında tutulur. Testler kendi JVM-içi anahtarlarını üretir.
 V2 yalnız `user_sessions` ve `refresh_tokens` ekler. Canlı migration/rebuild ayrı onay
 gerektirir. Audit tablosu, session listesi/silme API'si ve frontend ekranları kapsam dışındadır.
+
+### Mail adresi ve iç ağda HTTP (ADR-ORTAK-001)
+
+`MAIL_SERVICE_URL` her ortamda HTTPS olabilir. Düz HTTP yalnız şu dördü birlikte sağlanınca kabul edilir
+(`InternalHttpPolicy`):
+
+1. `INTERNAL_HTTP_ALLOWED=true` (varsayılan `false`; `true`/`false` dışı değer servisi başlatmaz).
+2. `APP_ENV` `dev`, `local` ya da `test`. Boş `APP_ENV` yetmez; profil önemli değildir.
+3. `prod`/`production` profili yok. Ayar `true` iken `APP_ENV=prod` ya da prod profili varsa servis **başlamaz**.
+4. Host bir Compose servis adı (harfle başlayan, noktasız `a-z0-9-`) ya da loopback. IP ve noktalı alan adı reddedilir.
+
+Kabul edilen HTTP adres başlangıçta bir kez `internal_http=ENABLED` uyarısıyla yazılır (yalnız ayar adı ve origin).
+Mail istemcisi yönlendirme izlemez. Eskiden `dev` profili tek başına HTTP'ye izin veriyordu; artık Compose'da HTTP
+kullanmak için `.env`'e `INTERNAL_HTTP_ALLOWED=true` yazılır. Auth testleri bunu
+`src/test/resources/config/application-test.properties` ile açar. Q5 istemcisi (Auth → QR) bu kuralın dışındadır.
 
 ## AUTH-03 ADMIN MFA
 
@@ -352,9 +368,11 @@ almaz. Kullanıcı satır kilidi account genelinde yarışları sıralar; başar
 tüketimi ve yükseltme aynı transaction'dadır. Teknik hatalar transaction'ı geri alır.
 Bu sınır, aynı kullanıcı/MFA satırını kilitlemiş dış transaction içinden çağrılmamalıdır.
 
-Peer-IP limiti süreç başına 60 saniyede 30 istektir; en fazla 10000 pencere tutulur.
-Yalnız servlet peer adresi kullanılır, `X-Forwarded-For` güvenilmez. Gateway arkasında
-bu adres gerçek kullanıcı IP'si olmayabilir; dağıtık IP limiti garantisi yoktur.
+Adres limiti (`MfaPeerLimiter`) istemci adresi başına 60 saniyede 30 istektir. Sayaç, bütün Auth
+örneklerinin paylaştığı PostgreSQL `rate_limits` tablosundadır; yeniden başlatmada kaybolmaz.
+İstemci adresi `ClientAddressResolver` ile bulunur: `X-Forwarded-For` yalnız bağlantı
+`AUTH_TRUSTED_PROXY_CIDRS` içindeki Gateway'den geliyorsa okunur. Ayar boşsa Gateway arkasındaki
+herkes Gateway'in adresiyle sayılır. Tablo dolunca kuralı ADR-AUTH-002 anlatır.
 Hesap kilidi mevcut doğrulanmış diğer cihazların yetkisini kendiliğinden kaldırmaz.
 
 ### Bilinen güvenlik ve işletim sınırları
@@ -377,3 +395,126 @@ Hesap kilidi mevcut doğrulanmış diğer cihazların yetkisini kendiliğinden k
 - Kök ENV şablonu ve Compose, MFA anahtarı için güncellenmiştir (Alper onayıyla).
   Gerçek MFA anahtarını işletici hazırlamalıdır. Canlı V3/rebuild ve dev ADMIN enrollment
   ayrıca izin gerektirir. DB/migration/HTTP entegrasyon testleri Docker ile doğrulanmalıdır.
+
+## AUTH-05 ADMIN personel yönetimi
+
+ADMIN kendi restoranının personelini yönetir (F-AD-01). Tek restoran kurulumunda bütün personel
+`AUTH_RESTAURANT_ID` restoranına aittir; başka restoranın personeli Auth'ta bulunmaz. Uçlar yalnız
+ön yüz içindir, diğer servisler kullanmaz. Hepsi MFA'sı tamamlanmış tam ADMIN oturumu ister; POST'lar
+ayrıca izinli `Origin` ve `X-CSRF-TOKEN` ister. Yetki yalnız oturumdan alınır, istemcinin rol veya
+kullanıcı başlıkları dikkate alınmaz. Migration ve yeni ENV yoktur.
+
+| Method / path | Gövde | Başarılı cevap | Uca özgü hatalar |
+| --- | --- | --- | --- |
+| GET `/api/v1/auth/staff?page=0&size=50` | Yok | 200 `items,page,size,hasNext` | 400 (`size` 1–100, `page` 0–10000) |
+| POST `/api/v1/auth/staff` | `email,password,role` (ADMIN için ek `confirmation`) | 201 personel | 400, 401 `STEP_UP_REJECTED`, 409, 429 |
+| POST `/api/v1/auth/staff/{id}/role` | `role,version,operationId` (ADMIN için ek `confirmation`) | 200 uygulandı, 202 QR onayı bekliyor | 400, 401 `STEP_UP_REJECTED`, 404, 409, 429, 503 |
+| POST `/api/v1/auth/staff/{id}/deactivate` | `version,operationId` | 200 uygulandı, 202 QR onayı bekliyor | 400, 404, 409, 429, 503 |
+| POST `/api/v1/auth/staff/{id}/password` | `password,version` | 200 personel (AUTH-06 geçici parola) | 400, 404, 409, 429, 503 |
+
+Personel cevabı: `id,email,role,active,version,createdAt,pendingChange,passwordChangeRequired`; parola ya da hash hiçbir
+cevapta yoktur. Bütün uçlarda `reason` taşımayan 401 oturum yok/geçersiz, 403 rol, eksik MFA, CSRF veya
+Origin demektir. Liste e-postaya göre sıralıdır.
+
+**Neden kodları.** Bu uçların kendi retleri problem gövdesinde `reason` taşır; ön yüz tepkisini buna göre seçer:
+
+| `reason` | Durum | Anlamı ve ön yüzün tepkisi |
+| --- | --- | --- |
+| `EMAIL_TAKEN` | 409 | Adres başka bir hesapta |
+| `SELF_CHANGE` | 409 | ADMIN kendi rolünü değiştiremez, kendini pasifleştiremez |
+| `STALE_VERSION` | 409 | Kişi bu arada değişti; listeyi yeniden yükle |
+| `NOT_ACTIVE` | 409 | Kişi zaten pasif |
+| `ADMINISTRATOR_TARGET` | 409 | ADMIN'e geçici parola verilemez; ADMIN kendi parolasını değiştirir ya da sıfırlar |
+| `NO_CHANGE` | 409 | Kişi zaten bu rolde |
+| `TRANSITION_PENDING` | 409 | Kişinin önceki değişikliği QR onayını bekliyor; bitmesini bekle |
+| `LAST_ADMINISTRATOR` | 409 | Aktif ADMIN kalmaz (bugünkü akışta oluşmaz, ek savunma) |
+| `OPERATION_MISMATCH` | 409 | `operationId` başka kişi ya da değişiklik için kullanılmış; yeni UUID üret |
+| `STEP_UP_REQUIRED` | 400 | ADMIN yetkisi veren istekte `confirmation` yok |
+| `STEP_UP_REJECTED` | 401 | `confirmation` yanlış; **oturum geçerli**, kullanıcıdan tekrar iste |
+| `BUSY` | 503 ve `Retry-After: 1` | Başka bir personel değişikliği kaydediliyor; hiçbir şey yapılmadı, aynı isteği tekrar gönder |
+
+`reason` taşımayan 503 (Q5 kaynağı hazır değil, ya da işlemi yapanın oturumu bekleyen bir değişiklik
+yüzünden kapalı) de aynı istekle güvenle tekrar denenir.
+
+- **ADMIN yetkisi vermek ek doğrulama ister** (`docs/SECURITY.md` §3: kritik yönetici eylemleri için
+  yeniden doğrulama). ADMIN oluşturma ve ADMIN'e yükseltme isteği, işlemi yapanın kendi parolasını ve
+  tek bir ikinci faktörü taşır: `"confirmation":{"password":"...","totpCode":"123456"}` ya da
+  `totpCode` yerine `recoveryCode`. Biçim kurtarma kodu yenilemeyle aynıdır. Böylece çalınmış bir oturum
+  çerezi tek başına kalıcı bir yönetici hesabı açamaz. Yanlış denemeler girişle aynı MFA kilidine sayılır
+  (5 hatada 5 dk, 429). Kod bu istekte harcanır: değişiklik sonradan reddedilse bile (ör. `STALE_VERSION`)
+  yeni bir kod gerekir. Zaten kayıtlı bir ADMIN yükseltmesinin aynı `operationId` ile tekrarı yeni bir şey
+  yaratmadığı için ek doğrulama istemez. Rol düşürme ve pasifleştirme yetki vermez, ek doğrulama istemez.
+- **İlk parola:** ADMIN belirler; AUTH-01 parola kuralı geçerlidir. ADMIN rolündeki personel ilk
+  girişte MFA kurar (`mfaSetupRequired=true`; kurulana kadar personel uçları 403). Yeni personel ilk
+  girişte kendi parolasını seçer (AUTH-06, `passwordChangeRequired=true`); böylece ADMIN'in bildiği
+  parola kullanılabilir bir oturum açmaz. Bekleyen bir ADMIN sıfırlaması, kişi pasifleşir ya da ADMIN
+  olmaktan çıkarsa tamamlanamaz (onay adımı aktif ADMIN arar).
+- **Rol değişikliği ve pasifleştirme** Q5 `ACK_REQUIRED` işlemidir. Auth işlemi kaydeder; QR kişinin
+  oturumlarını kapattığını onaylayınca rol ya da aktiflik yazılır ve oturumlar iptal edilir. Oturumu
+  olmayan kişide değişiklik hemen uygulanır (200). QR'a ulaşılamazsa cevap 202 ve
+  `pendingChange=true` olur. Bu sürede kişi Auth'ta oturum kullanamaz (503) ve ona yeni bir değişiklik
+  kabul edilmez (`TRANSITION_PENDING`). Retry worker teslimi sürdürür; QR hiç onay vermezse işlem, hedef
+  token'ların süresi dolunca (en çok 300 sn) tamamlanır.
+- **`operationId`:** istemcinin her yeni değişiklik için ürettiği UUID'dir. Tekrar denemede aynı istek
+  aynı `operationId` ile gönderilir; 200 dönünce değişiklik tamamlanmıştır. Tekrarı başka bir ADMIN de
+  gönderebilir (denetimde `retry=true` ile görünür). Uzun süre önce tamamlanmış bir `operationId` tekrar
+  gönderilirse yeni bir şey yapılmaz ve cevap kişinin **bugünkü** halidir, o işlemin hemen sonraki hali
+  değildir.
+- **`version`:** listede görülen değerdir; uyuşmazsa `STALE_VERSION` (başkası önce değiştirdi).
+- **Son ADMIN:** ADMIN kendi rolünü değiştiremez, kendini pasifleştiremez. Bütün rol ve pasifleştirme
+  istekleri `AdvisoryLocks.STAFF_ADMINISTRATION` kilidiyle sıraya girer; kilit doluysa istek beklemez,
+  `BUSY` döner. Bir ADMIN'i çıkaran istek, aktif ve bekleyen değişikliği olmayan başka bir ADMIN
+  kalmıyorsa reddedilir. Bugünkü akışta bu ret oluşmaz (işlemi yapan kendisi aktif ADMIN'dir ve hedef
+  olamaz); ileride personeli başka yoldan değiştiren bir akış eklenirse değişmezi korur. Çıkışta olan
+  ADMIN'in oturumu 503 aldığı için karşıdaki ADMIN'i de çıkaramaz.
+- **Limit:** ADMIN başına 15 dakikada 30 değişiklik isteği (`StaffAdministrationLimiter`, ortak
+  `rate_limits` tablosu); aşılınca 429 ve `Retry-After`. Liste okuma limitsizdir.
+- **Denetim:** `StaffAuditLogger` işlemi yapan, hedef, rol, işlem kimliği ve `retry` alanını yazar;
+  e-posta ve parola yazılmaz. `CREATED` commit sonrası yazılır. `ROLE_CHANGE_REQUESTED` ve
+  `DEACTIVATION_REQUESTED`, Q5 işlemi kendi transaction'ında kaydedilir kaydedilmez ve tekrarlar dahil her
+  istek için yazılır. Ek doğrulama `mfa_event=STEP_UP_VERIFIED` olarak görünür. Tamamlanma Q5 logunda
+  aynı işlem kimliğiyle görünür. Dayanıklı bir audit deposu değildir (AUTH-03 sınırı).
+- **Veritabanını elle değiştirmeyin.** Bu uçlardan önce pasifleştirme ve rol değişikliği veritabanından
+  deneniyordu; artık uçlar kullanılmalı. Elle yapılan değişiklik Q5 iptalini atlar. Kişinin bekleyen bir
+  Q5 işlemi varken sürümü elle değiştirilirse o işlem "reconciliation" hatasıyla tamamlanamaz ve kişi elle
+  düzeltilene kadar kilitli kalır. Uygulama kodunda bunu yapan bir yol yoktur (parola sıfırlama, bekleyen
+  işlem varken 503 döner).
+- **Bağlantı havuzu:** bir değişiklik isteği, dış transaction açıkken Q5 kaydı için kısa süre ikinci bir
+  bağlantı kullanır. Kilit beklenmeyip yalnız denendiği için aynı anda en çok bir istek bunu yapar.
+- **Diğer servisler:** değişiklik `/session` kullanan servislere anında, yalnız yerel token doğrulayanlara
+  en geç 300 sn içinde yansır (`docs/auth-service/staff-contract.md`).
+
+Kapsam dışı, ayrı PR: e-posta değiştirme, yeniden aktifleştirme, personelin MFA'sını sıfırlama ve
+personel yönetimi ön yüz ekranı.
+
+## AUTH-06 parola değiştirme ve geçici parola
+
+Migration `V9`: `staff_users.password_change_required` (varsayılan `false`), `user_sessions.auth_state`
+kısıtına `PASSWORD_PENDING`, ve `rate_limits` tahliye indeksinin taradığı sıraya göre yeniden kurulması.
+Yeni ENV yoktur.
+
+- **Kendi parolası:** her rol `POST /api/v1/auth/password/change` ile mevcut parolasını ve yeni parolasını
+  gönderir. AUTH-01 parola kuralı geçerlidir. Başarılıysa kişinin **diğer** oturumları kapanır (Q5
+  `LOCAL_FIRST`), bu oturum açık kalır, çerezleri değişmez. Kişiye `PASSWORD_CHANGED` e-postası gider
+  (commit sonrası, en iyi çaba; gönderilemezse yalnız WARN loglanır).
+- **Retler** 400 ve `reason` taşır: `CURRENT_PASSWORD_REJECTED` (mevcut parola yanlış),
+  `WEAK_PASSWORD` (kurala uymuyor), `SAME_PASSWORD` (yeni parola eskisiyle aynı). Oturum başına 15 dakikada
+  5 deneme, başarılılar dahil (`PasswordChangeLimiter`, ortak `rate_limits` tablosu); aşılınca 429 ve `Retry-After`.
+  Oturum başına olması bilinçlidir: yeni oturum açmak parolayı bilmeyi gerektirir, ve geçici parola eski
+  oturumları kapattığı için kişi yeni girişte kilitli kalmaz.
+- **Zorunlu değiştirme (`PASSWORD_PENDING`):** ADMIN'in oluşturduğu personel ve geçici parola verilen
+  personel, girişte tam oturum yerine 600 sn'lik `PASSWORD_PENDING` oturumu alır. Bu oturum yalnız
+  `restofy_mfa` çerezini (`Path=/api/v1/auth`) taşır; yalnız `/session`, `/password/change` ve `/logout`
+  kullanılabilir, diğer uçlar 401/403 döner. Token'ı access çerezine konursa reddedilir. Parola
+  değiştirilince oturum `AUTHENTICATED` olur ve access/refresh çerezleri bu cevapta yazılır. ADMIN'de
+  sıra MFA → parola: MFA tamamlanınca durum `PASSWORD_PENDING` olur.
+- **Geçici parola:** ADMIN, aktif WAITER veya KITCHEN personele `POST /api/v1/auth/staff/{id}/password`
+  ile geçici parola verir (`version` listede görülen değerdir). Kişinin bütün oturumları aynı
+  transaction'da kapanır (Q5 `LOCAL_FIRST`, `ALL`) ve sonraki girişte parola değiştirmesi zorunludur.
+  Cevap doğrudan 200'dür; aynı isteğin tekrarı `STALE_VERSION` alır. ADMIN hedef `ADMINISTRATOR_TARGET`,
+  kendisi `SELF_CHANGE`, pasif kişi `NOT_ACTIVE`, bekleyen değişiklik `TRANSITION_PENDING` alır. Limit
+  ve kilit AUTH-05 ile ortaktır.
+- **Denetim:** `staff_event=TEMPORARY_PASSWORD_ASSIGNED actor_id= target_id=` ve
+  `password_event=CHANGED user_id= required=` commit sonrası yazılır; parola ve e-posta yazılmaz.
+- **Sınır:** tam oturumda parola değiştirmek bu oturumun token'larını yenilemez; mevcut access token
+  süresi dolana kadar geçerlidir (oturum başına tek canlı refresh token kuralı korunur).

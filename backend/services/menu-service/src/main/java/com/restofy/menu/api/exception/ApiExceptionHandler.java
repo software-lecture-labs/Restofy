@@ -16,6 +16,7 @@ import com.restofy.menu.domain.exception.ProductOptionNotFoundException;
 import com.restofy.menu.domain.exception.ProductOptionVersionConflictException;
 import com.restofy.menu.domain.exception.ProductVersionConflictException;
 import com.restofy.menu.domain.exception.PublicMenuNotFoundException;
+import com.restofy.menu.domain.exception.PublicMenuUnavailableException;
 import com.restofy.menu.domain.exception.RateLimitExceededException;
 import com.restofy.menu.domain.exception.RateLimitUnavailableException;
 import com.restofy.menu.domain.exception.UnauthenticatedException;
@@ -82,6 +83,13 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
     ResponseEntity<ProblemDetail> rateLimitUnavailable(RateLimitUnavailableException e) {
         return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).header(HttpHeaders.RETRY_AFTER, String.valueOf(e.retryAfterSeconds()))
                 .cacheControl(CacheControl.noStore()).body(problem(HttpStatus.SERVICE_UNAVAILABLE, "Service unavailable", e.getMessage()));
+    }
+
+    /** The restaurant could not be verified (QR gave no usable answer): nothing is served and the answer is never cached. */
+    @ExceptionHandler(PublicMenuUnavailableException.class)
+    ResponseEntity<ProblemDetail> menuUnavailable(PublicMenuUnavailableException e) {
+        return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).cacheControl(CacheControl.noStore())
+                .body(problem(HttpStatus.SERVICE_UNAVAILABLE, "Service unavailable", e.getMessage()));
     }
 
     @ExceptionHandler({DuplicateCategoryNameException.class, CategoryVersionConflictException.class,
