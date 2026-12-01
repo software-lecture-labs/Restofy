@@ -31,7 +31,16 @@ public record WaiterRateLimitProperties(int windowSeconds, int maxBucketsPerRest
         LIST_READ,
         /** Table detail and order detail, per waiter. */
         DETAIL_READ,
-        /** All list and detail reads of one restaurant together: what the restaurant may cost QR and Order. */
+        /**
+         * The Order reads one waiter causes through list and detail reads, counted per Order request (an order
+         * detail is two: the order and its cancellations). Together with the read after each new serve it stays
+         * within Order's per-waiter read quota.
+         */
+        WAITER_ORDER_READ,
+        /**
+         * All list and detail reads of one restaurant together, counted per Order request like
+         * {@link #WAITER_ORDER_READ}: what the restaurant may cost QR and Order.
+         */
         RESTAURANT_DOWNSTREAM_READ,
         /** Status reads of close, cleaned and serve commands, per waiter: kept apart so they are never blocked by other reads. */
         COMMAND_STATUS,

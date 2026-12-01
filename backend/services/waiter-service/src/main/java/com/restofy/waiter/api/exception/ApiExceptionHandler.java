@@ -85,7 +85,8 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
 
     /**
      * Every request budget of this API: 429 with {@code Retry-After} in seconds and a stable code
-     * ({@code CALL_RATE_LIMITED} for the guest call limit of ADR-WAITER-002, {@code RATE_LIMITED} otherwise).
+     * ({@code CALL_RATE_LIMITED} only for the new-call limit of ADR-WAITER-002, {@code RATE_LIMITED} for every
+     * request budget, also the guest call endpoint's own request budget).
      */
     @ExceptionHandler(RateLimitedException.class)
     ResponseEntity<Object> rateLimited(RateLimitedException error, WebRequest request) {

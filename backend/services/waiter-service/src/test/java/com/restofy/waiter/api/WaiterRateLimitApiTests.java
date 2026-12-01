@@ -37,6 +37,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         "restofy.rate-limit.limits.call-action=2",
         "restofy.rate-limit.limits.list-read=2",
         "restofy.rate-limit.limits.detail-read=5",
+        "restofy.rate-limit.limits.waiter-order-read=10",
         "restofy.rate-limit.limits.restaurant-downstream-read=3",
         "restofy.rate-limit.limits.command-status=2",
         "restofy.rate-limit.limits.new-table-command=3",
@@ -93,6 +94,16 @@ class WaiterRateLimitApiTests extends TableCommandApiBase {
         assertRateLimited(tables(asWaiter(WAITER_B)));
 
         tables(asWaiterOf(OTHER_RESTAURANT)).andExpect(status().isOk());
+    }
+
+    @Test
+    void anOrderDetailCountsAsTheTwoOrderRequestsItCauses() throws Exception {
+        FakeBackends.Order order = readyOrder("A-1");
+        mockMvc.perform(get("/api/v1/waiters/orders/" + order.id()).with(asWaiter(WAITER_A))).andExpect(status().isOk());
+        tables(asWaiter(WAITER_A)).andExpect(status().isOk());
+
+        // 2 (detail) + 1 (list) spent the restaurant's 3; counted per Waiter request one read would still be left.
+        assertRateLimited(tables(asWaiter(WAITER_A)));
     }
 
     @Test

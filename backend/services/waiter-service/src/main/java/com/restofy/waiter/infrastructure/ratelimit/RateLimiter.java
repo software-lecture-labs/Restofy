@@ -50,6 +50,15 @@ public class RateLimiter {
         hit(operation, guest.restaurantId(), "guest:" + guest.restaurantId() + ":" + guest.guestSessionId());
     }
 
+    /**
+     * A list or detail read that reaches Order {@code orderRequests} times: each Order request is counted in the
+     * waiter's Order budget, then in the restaurant's shared one, so neither can cost Order more than its quota.
+     */
+    public void downstreamRead(AuthenticatedStaff staff, int orderRequests) {
+        for (int i = 0; i < orderRequests; i++) perWaiter(Operation.WAITER_ORDER_READ, staff);
+        for (int i = 0; i < orderRequests; i++) perRestaurant(Operation.RESTAURANT_DOWNSTREAM_READ, staff.restaurantId());
+    }
+
     /** A new serve command: the waiter's budget, then the restaurant's. A repeat of a known command is not counted. */
     public void newServe(AuthenticatedStaff staff) {
         perWaiter(Operation.NEW_SERVE, staff);

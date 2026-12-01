@@ -173,6 +173,20 @@ class RateLimitStoreTests extends ApiTestBase {
     }
 
     @Test
+    void aWaitersOrderBudgetCountsEachOrderRequestAndStopsBeforeTheRestaurantsOne() {
+        RateLimiter limiter = new RateLimiter(allLimits(3), instance());
+        AuthenticatedStaff waiter = new AuthenticatedStaff(UUID.randomUUID(), RESTAURANT, StaffRole.WAITER);
+
+        limiter.downstreamRead(waiter, 2);
+        assertThrows(RateLimitedException.class, () -> limiter.downstreamRead(waiter, 2),
+                "2 + 2 Order requests exceed the waiter's 3");
+        // A colleague has an own budget; the restaurant's shared one was spent only by admitted requests (2 of 3).
+        limiter.downstreamRead(new AuthenticatedStaff(UUID.randomUUID(), RESTAURANT, StaffRole.WAITER), 1);
+        assertThrows(RateLimitedException.class, () -> limiter.downstreamRead(
+                new AuthenticatedStaff(UUID.randomUUID(), RESTAURANT, StaffRole.WAITER), 1));
+    }
+
+    @Test
     void anUnusableCounterStoreRefusesTheRequestInsteadOfLettingItThrough() {
         RateLimitStore broken = instance();
         broken.close();

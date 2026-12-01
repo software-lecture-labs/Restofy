@@ -47,6 +47,9 @@ public final class RequestRateLimitFilter extends OncePerRequestFilter {
             new Route(Operation.LIST_READ, new OrRequestMatcher(read(TABLES), read(ORDERS), read(TABLES + "/*/orders"))),
             new Route(Operation.DETAIL_READ, new OrRequestMatcher(read(TABLES + "/*"), read(ORDERS + "/*"))));
 
+    /** An order detail reads Order twice (the order and its cancellations); every other list or detail read once. */
+    private static final RequestMatcher ORDER_DETAIL = read(ORDERS + "/*");
+
     private final RateLimiter limits;
     private final HandlerExceptionResolver errors;
 
@@ -69,7 +72,7 @@ public final class RequestRateLimitFilter extends OncePerRequestFilter {
                     && principal instanceof AuthenticatedStaff staff) {
                 limits.perWaiter(operation, staff);
                 if (operation == Operation.LIST_READ || operation == Operation.DETAIL_READ) {
-                    limits.perRestaurant(Operation.RESTAURANT_DOWNSTREAM_READ, staff.restaurantId());
+                    limits.downstreamRead(staff, ORDER_DETAIL.matches(request) ? 2 : 1);
                 }
             }
         } catch (RateLimitedException | RateLimitUnavailableException refused) {
