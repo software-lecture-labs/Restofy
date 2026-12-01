@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
@@ -61,7 +62,7 @@ class QrRateLimitsTests {
         for (int guest = 0; guest < 50; guest++) {
             assertThat(limits.failureRetryAfter(FailureBudget.OPEN, "203.0.113.9")).isZero();
         }
-        verify(store, org.mockito.Mockito.times(50)).spent("open-fail:203.0.113.9", 10);
+        verify(store, times(50)).spent("open-fail:203.0.113.9", 10);
         verifyNoMoreInteractions(store);
     }
 
