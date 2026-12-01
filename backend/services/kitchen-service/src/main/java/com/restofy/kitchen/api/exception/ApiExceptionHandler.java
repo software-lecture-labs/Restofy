@@ -1,5 +1,6 @@
 package com.restofy.kitchen.api.exception;
 
+import com.restofy.kitchen.application.port.MenuAvailabilityPort;
 import com.restofy.kitchen.application.service.ProductAvailabilityException;
 import com.restofy.kitchen.domain.exception.AvailabilityReasonRequiredException;
 import com.restofy.kitchen.domain.exception.CancellationAlreadyAnsweredException;
@@ -7,6 +8,7 @@ import com.restofy.kitchen.domain.exception.CancellationAlreadyRequestedExceptio
 import com.restofy.kitchen.domain.exception.OrderCancellationAwaitingAnswerException;
 import com.restofy.kitchen.domain.exception.OrderCancellationNotFoundException;
 import com.restofy.kitchen.domain.exception.CommandIdConflictException;
+import com.restofy.kitchen.domain.exception.ExpectedVersionRequiredException;
 import com.restofy.kitchen.domain.exception.InvalidKitchenTransitionException;
 import com.restofy.kitchen.domain.exception.InvalidReasonTextException;
 import com.restofy.kitchen.domain.exception.OrderCancellationClosedException;
@@ -50,6 +52,7 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
 	public static final String INVALID_STOCK_REFERENCE = "INVALID_STOCK_REFERENCE";
 	public static final String INVALID_REASON_TEXT = "INVALID_REASON_TEXT";
 	public static final String REASON_REQUIRED = "REASON_REQUIRED";
+	public static final String EXPECTED_VERSION_REQUIRED = "EXPECTED_VERSION_REQUIRED";
 	public static final String AVAILABILITY_CONFLICT = "AVAILABILITY_CONFLICT";
 	public static final String MENU_UNAVAILABLE = "MENU_UNAVAILABLE";
 	public static final String AVAILABILITY_MISSING = "AVAILABILITY_MISSING";
@@ -110,6 +113,15 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
 	ProblemDetail availabilityReasonRequired(AvailabilityReasonRequiredException e) {
 		ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, e.getMessage());
 		problem.setProperty(CODE, REASON_REQUIRED);
+		problem.setProperty(RETRYABLE, false);
+		return problem;
+	}
+
+	/** An availability command without the version it was decided on (K-2). Nothing was stored or sent to Menu. */
+	@ExceptionHandler(ExpectedVersionRequiredException.class)
+	ProblemDetail expectedVersionRequired(ExpectedVersionRequiredException e) {
+		ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, e.getMessage());
+		problem.setProperty(CODE, EXPECTED_VERSION_REQUIRED);
 		problem.setProperty(RETRYABLE, false);
 		return problem;
 	}
@@ -194,6 +206,9 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
 		if (e.isClosedListRead()) {
 			return closedListUnavailable(e.getCode());
 		}
+		if (e.isCurrentRead()) {
+			return currentReadFailed(e);
+		}
 		if (e.isConfirmedEarlier() && e.getKind().isFinalRejection()) {
 			return problem(HttpStatus.CONFLICT, COMMAND_ALREADY_CONFIRMED, false,
 					"The Menu service confirmed this command earlier and now answers it differently. "
@@ -244,6 +259,22 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
 		}
 		return retryLater(MENU_UNAVAILABLE,
 				"The closed products could not be read from the Menu service. This does not mean that nothing is closed");
+	}
+
+	/** The one-product read (MENU-06) failed: nothing was to be changed and nothing is assumed about the product. */
+	private static ResponseEntity<ProblemDetail> currentReadFailed(ProductAvailabilityException e) {
+		if (e.getKind() == MenuAvailabilityPort.Kind.PRODUCT_NOT_FOUND) {
+			return problem(HttpStatus.NOT_FOUND, "PRODUCT_NOT_FOUND", false, "Product not found");
+		}
+		if (e.getKind() == MenuAvailabilityPort.Kind.AVAILABILITY_MISSING) {
+			return problem(HttpStatus.CONFLICT, AVAILABILITY_MISSING, false,
+					"The Menu service has no availability record for this product");
+		}
+		if (MenuIntegrationConfiguration.NOT_INTEGRATED.equals(e.getCode())) {
+			return problem(HttpStatus.SERVICE_UNAVAILABLE, MenuIntegrationConfiguration.NOT_INTEGRATED, false,
+					"The Menu service is not integrated yet; the product's availability is unknown");
+		}
+		return retryLater(MENU_UNAVAILABLE, "The product's availability could not be read from the Menu service");
 	}
 
 	private static ResponseEntity<ProblemDetail> retryLater(String code, String detail) {

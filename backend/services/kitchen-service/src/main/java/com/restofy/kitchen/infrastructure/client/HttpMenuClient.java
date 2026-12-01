@@ -6,9 +6,11 @@ import com.restofy.kitchen.application.contract.ClosedProductsQuery;
 import com.restofy.kitchen.application.contract.MenuAvailabilityCommand;
 import com.restofy.kitchen.application.contract.MenuAvailabilityReceipt;
 import com.restofy.kitchen.application.contract.MenuCommandOutcome;
+import com.restofy.kitchen.application.contract.MenuProductAvailability;
 import com.restofy.kitchen.application.port.MenuAvailabilityPort;
 import com.restofy.kitchen.application.port.MenuAvailabilityPort.Kind;
 import com.restofy.kitchen.application.port.MenuClosedProductsPort;
+import com.restofy.kitchen.application.port.MenuProductAvailabilityPort;
 import com.restofy.kitchen.domain.enums.ProductAvailabilityStatus;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -56,9 +58,11 @@ public final class HttpMenuClient {
 
 	static final String COMMAND_PATH = menuPath("availability-commands");
 	static final String CLOSED_PRODUCTS_PATH = menuPath("closed-products");
+	static final String PRODUCT_AVAILABILITY_PATH = menuPath("product-availability");
 	private static final String VERSION = "version";
 	static final String COMMAND_SCOPE = "menu:availability-command";
 	static final String CLOSED_PRODUCTS_SCOPE = "menu:closed-products-read";
+	static final String PRODUCT_AVAILABILITY_SCOPE = "menu:product-availability-read";
 	/** Menu's answers are a few hundred bytes; a closed-products page of 100 is far below this. */
 	static final int MAX_RESPONSE_BYTES = 256 * 1024;
 
@@ -138,8 +142,8 @@ public final class HttpMenuClient {
 
 	/**
 	 * Exactly the canonical v1 fields. The command id is Kitchen's Idempotency-Key; the reason is passed on as staff gave
-	 * it, {@code null} included (a closing command always has a code, K-1). {@code expectedVersion} is optional in Menu
-	 * and not sent yet: K-2 needs a Kitchen migration number first (no ordering guarantee until then).
+	 * it, {@code null} included (a closing command always has a code, K-1). {@code expectedVersion} is the version the
+	 * command was decided on (K-2), the same on every attempt; Menu refuses a stale one as VERSION_CONFLICT.
 	 */
 	private static byte[] commandBody(MenuAvailabilityCommand command) {
 		Map<String, Object> body = new LinkedHashMap<>();
@@ -148,6 +152,7 @@ public final class HttpMenuClient {
 		body.put("targetStatus", command.targetStatus().name());
 		body.put("reasonCode", command.reasonCode());
 		body.put("reasonText", command.reasonText());
+		body.put("expectedVersion", command.expectedVersion());
 		return JSON.writeValueAsBytes(body);
 	}
 
@@ -232,6 +237,46 @@ public final class HttpMenuClient {
 			return (Boolean) value;
 		}
 		throw new IllegalArgumentException(field);
+	}
+
+	// ---- one product's current availability (MENU-06) -------------------------------------------------------------
+
+	/**
+	 * The product's current status and availability version. Only {@code 404 PRODUCT_NOT_FOUND} and
+	 * {@code 409 AVAILABILITY_MISSING} are definitive; every other non-200 answer, and a 200 that does not name the asked
+	 * product with a known status and a whole, non-negative version, is "Menu could not be asked".
+	 */
+	public MenuProductAvailabilityPort.Result read(UUID restaurantId, UUID productId) {
+		String target = PRODUCT_AVAILABILITY_PATH + "?productId=" + productId;
+		// A read is made for nobody in particular: Menu does not require a staff member here.
+		String authorization = signer.authorization(restaurantId, "GET", target, NO_BODY, PRODUCT_AVAILABILITY_SCOPE, null);
+		Reply reply;
+		try {
+			reply = send(HttpMethod.GET, target, null, authorization);
+		} catch (NoAnswer e) {
+			return MenuProductAvailabilityPort.Result.unavailable(e.code);
+		}
+		if (reply.status() != 200) {
+			String code = code(reply.body());
+			if (reply.status() == 404 && "PRODUCT_NOT_FOUND".equals(code)) {
+				return MenuProductAvailabilityPort.Result.refused(MenuProductAvailabilityPort.Kind.PRODUCT_NOT_FOUND);
+			}
+			if (reply.status() == 409 && "AVAILABILITY_MISSING".equals(code)) {
+				return MenuProductAvailabilityPort.Result.refused(MenuProductAvailabilityPort.Kind.AVAILABILITY_MISSING);
+			}
+			return MenuProductAvailabilityPort.Result.unavailable(unknownAnswer(reply.status(), code));
+		}
+		try {
+			Map<?, ?> json = object(reply.body());
+			Object version = json.get(VERSION);
+			if (!productId.toString().equals(json.get("productId")) || !whole(version) || ((Number) version).longValue() < 0) {
+				return MenuProductAvailabilityPort.Result.unavailable("INVALID_AVAILABILITY");
+			}
+			return MenuProductAvailabilityPort.Result.found(new MenuProductAvailability(productId,
+					ProductAvailabilityStatus.valueOf(text(json, "status", true)), ((Number) version).longValue()));
+		} catch (IllegalArgumentException | JacksonException _) {
+			return MenuProductAvailabilityPort.Result.unavailable("INVALID_AVAILABILITY");
+		}
 	}
 
 	// ---- transport -----------------------------------------------------------------------------------------------

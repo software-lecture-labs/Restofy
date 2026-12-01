@@ -5,9 +5,11 @@ import com.restofy.kitchen.application.contract.ClosedProductsQuery;
 import com.restofy.kitchen.application.contract.MenuAvailabilityCommand;
 import com.restofy.kitchen.application.contract.MenuAvailabilityReceipt;
 import com.restofy.kitchen.application.contract.MenuCommandOutcome;
+import com.restofy.kitchen.application.contract.MenuProductAvailability;
 import com.restofy.kitchen.application.port.MenuAvailabilityPort.Kind;
 import com.restofy.kitchen.application.port.MenuAvailabilityPort.Result;
 import com.restofy.kitchen.application.port.MenuClosedProductsPort;
+import com.restofy.kitchen.application.port.MenuProductAvailabilityPort;
 import com.restofy.kitchen.domain.enums.ProductAvailabilityStatus;
 import com.sun.net.httpserver.Headers;
 import com.sun.net.httpserver.HttpServer;
@@ -120,7 +122,7 @@ class HttpMenuClientTests {
 	}
 
 	private static MenuAvailabilityCommand command(ProductAvailabilityStatus status, String reasonCode, String reasonText) {
-		return new MenuAvailabilityCommand(UUID.randomUUID(), RESTAURANT, PRODUCT, status, reasonCode, reasonText, STAFF);
+		return new MenuAvailabilityCommand(UUID.randomUUID(), RESTAURANT, PRODUCT, status, reasonCode, reasonText, STAFF, 7L);
 	}
 
 	private static MenuAvailabilityCommand close() {
@@ -150,8 +152,9 @@ class HttpMenuClientTests {
 		assertEquals("POST", request.method());
 		assertEquals(HttpMenuClient.COMMAND_PATH, request.uri(), "no query string on the command route");
 		Map<?, ?> body = JsonMapper.shared().readValue(request.body(), Map.class);
-		assertEquals(Set.of("commandId", "productId", "targetStatus", "reasonCode", "reasonText"), body.keySet(),
-				"no restaurant, no staff member, no expectedVersion in the body");
+		assertEquals(Set.of("commandId", "productId", "targetStatus", "reasonCode", "reasonText", "expectedVersion"), body.keySet(),
+				"no restaurant and no staff member in the body");
+		assertEquals(7, body.get("expectedVersion"), "the version the command was decided on (K-2), as a JSON number");
 		assertEquals(command.commandId().toString(), body.get("commandId"));
 		assertEquals(PRODUCT.toString(), body.get("productId"));
 		assertEquals("OUT_OF_STOCK", body.get("targetStatus"));
@@ -397,6 +400,80 @@ class HttpMenuClientTests {
 
 		assertEquals("MENU_TIMEOUT", client().list(new ClosedProductsQuery(RESTAURANT,
 				EnumSet.of(ProductAvailabilityStatus.OUT_OF_STOCK), 0, 20)).errorCode());
+	}
+
+	// ---- one product's current availability (MENU-06) -------------------------------------------------------------
+
+	@Test
+	void aProductReadIsASignedGetOfExactlyThisProductForNobodyInParticular() {
+		answer = "{\"productId\":\"" + PRODUCT + "\",\"status\":\"AVAILABLE\",\"version\":9}";
+
+		MenuProductAvailabilityPort.Result result = client().read(RESTAURANT, PRODUCT);
+
+		Received request = only();
+		String target = HttpMenuClient.PRODUCT_AVAILABILITY_PATH + "?productId=" + PRODUCT;
+		assertEquals("GET", request.method());
+		assertEquals(target, request.uri());
+		assertEquals(0, request.body().length);
+		Claims claims = verify(request.headers().getFirst("Authorization")).getPayload();
+		assertEquals("menu:product-availability-read", claims.get("scope"));
+		assertEquals("GET", claims.get("method"));
+		assertEquals(target, claims.get("target"), "the product is signed with the target");
+		assertEquals(MenuRequestSigner.sha256(new byte[0]), claims.get("body_sha256"));
+		assertEquals(RESTAURANT.toString(), claims.get("restaurant_id"));
+		assertFalse(claims.containsKey("on_behalf_of"), "a read names no staff member");
+
+		assertEquals(MenuProductAvailabilityPort.Kind.FOUND, result.kind());
+		assertEquals(new MenuProductAvailability(PRODUCT, ProductAvailabilityStatus.AVAILABLE, 9), result.availability());
+	}
+
+	@ParameterizedTest
+	@CsvSource({ "404,PRODUCT_NOT_FOUND,PRODUCT_NOT_FOUND", "409,AVAILABILITY_MISSING,AVAILABILITY_MISSING" })
+	void onlyMenusOwnNotFoundAndMissingRecordAreDefinitiveAnswersOfARead(int httpStatus, String code, String kind) {
+		status = httpStatus;
+		answer = "{\"code\":\"" + code + "\"}";
+
+		MenuProductAvailabilityPort.Result result = client().read(RESTAURANT, PRODUCT);
+
+		assertEquals(MenuProductAvailabilityPort.Kind.valueOf(kind), result.kind());
+		assertNull(result.availability());
+	}
+
+	@ParameterizedTest
+	@CsvSource({ "404,,HTTP_404", "409,VERSION_CONFLICT,HTTP_409_VERSION_CONFLICT", "400,INVALID_QUERY,HTTP_400_INVALID_QUERY",
+			"401,CALLER_REFUSED,HTTP_401_CALLER_REFUSED", "403,CALLER_REFUSED,HTTP_403_CALLER_REFUSED", "500,,HTTP_500",
+			"302,,HTTP_302", "200,PRODUCT_NOT_FOUND,INVALID_AVAILABILITY" })
+	void everyOtherAnswerOfAReadIsUnknownNeverAState(int httpStatus, String code, String expected) {
+		status = httpStatus;
+		answer = code == null ? "" : "{\"code\":\"" + code + "\"}";
+
+		MenuProductAvailabilityPort.Result result = client().read(RESTAURANT, PRODUCT);
+
+		assertEquals(MenuProductAvailabilityPort.Kind.UNAVAILABLE, result.kind());
+		assertNull(result.availability());
+		assertEquals(expected, result.errorCode());
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "{}", "not json", "null", "[]", "{\"productId\":\"%s\",\"status\":\"AVAILABLE\"}",
+			"{\"productId\":\"%s\",\"status\":\"AVAILABLE\",\"version\":1.5}", "{\"productId\":\"%s\",\"status\":\"AVAILABLE\",\"version\":\"1\"}",
+			"{\"productId\":\"%s\",\"status\":\"AVAILABLE\",\"version\":-1}", "{\"productId\":\"%s\",\"status\":\"GONE\",\"version\":1}",
+			"{\"productId\":\"%s\",\"version\":1}", "{\"status\":\"AVAILABLE\",\"version\":1}",
+			"{\"productId\":\"9f3c2b1a-0d4e-4f5a-8b6c-7d8e9f0a1b2c\",\"status\":\"AVAILABLE\",\"version\":1}" })
+	void anAnswerThatIsNotAboutThisProductOrNotWellFormedIsNeverPassedOn(String body) {
+		answer = body.formatted(PRODUCT);
+
+		MenuProductAvailabilityPort.Result result = client().read(RESTAURANT, PRODUCT);
+
+		assertEquals(MenuProductAvailabilityPort.Kind.UNAVAILABLE, result.kind());
+		assertEquals("INVALID_AVAILABILITY", result.errorCode());
+	}
+
+	@Test
+	void aSilentMenuOnAReadIsATimeout() {
+		stall = true;
+
+		assertEquals("MENU_TIMEOUT", client().read(RESTAURANT, PRODUCT).errorCode());
 	}
 
 	private static KeyPair rsa() {

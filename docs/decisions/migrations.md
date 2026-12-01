@@ -80,3 +80,11 @@ V133        - ORDER-SERVICE (EK SÜRÜM) - HAMZA
 
 28 Kasım 2026: V133, ORDER-INT-07 için Order veritabanında paylaşılan hız sınırı
 sayaçlarına ayrıldı. Order zinciri V41–V50 ve V131–V133.
+
+V134        - KITCHEN-SERVICE (EK SÜRÜM) - NISA
+
+2 Aralık 2026: K-2 (Kitchen availability komutlarında `expectedVersion`) kararıyla V134, Kitchen
+`product_availability_commands` tablosuna komutun karar verildiği availability sürümünü (`expected_version`)
+eklemek için kullanıldı. K-2 öncesi kayıtlarda değer NULL kalır (sürümsüz gönderilmişlerdir; değer uydurulmaz).
+Numara, `dev`'de ve uzak dallarda kullanılan en yüksek sürümden (V133) sonraki ilk boş numaradır.
+Kitchen zinciri V81–V90 ve V134.

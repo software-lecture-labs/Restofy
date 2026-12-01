@@ -6,8 +6,10 @@ import com.restofy.kitchen.application.contract.ClosedProductsQuery;
 import com.restofy.kitchen.application.contract.MenuAvailabilityCommand;
 import com.restofy.kitchen.application.contract.MenuAvailabilityReceipt;
 import com.restofy.kitchen.application.contract.MenuCommandOutcome;
+import com.restofy.kitchen.application.contract.MenuProductAvailability;
 import com.restofy.kitchen.application.port.MenuAvailabilityPort;
 import com.restofy.kitchen.application.port.MenuClosedProductsPort;
+import com.restofy.kitchen.application.port.MenuProductAvailabilityPort;
 import com.restofy.kitchen.domain.enums.ProductAvailabilityStatus;
 
 import java.time.Instant;
@@ -25,10 +27,12 @@ import java.util.UUID;
  * looked up in the caller's restaurant; an accepted command is stored under (restaurant, command id) and a repeat
  * returns the first receipt with {@code replayed=true}; other content under the same id is a conflict; a refused
  * command leaves no record; the same status and reason is {@code NO_CHANGE}; availability does not depend on whether a
- * product is archived or published. The closed list follows ADR-MENU-007. It is not Menu and has no transport: it
+ * product is archived or published; an {@code expectedVersion} that is not the product's version is
+ * {@code VERSION_CONFLICT} and leaves no record (K-2). The closed list follows ADR-MENU-007 and the one-product read
+ * MENU-06. It is not Menu and has no transport: it
  * proves how Kitchen behaves towards that behaviour, nothing about a running Menu service.
  */
-public class FakeMenuCatalogue implements MenuAvailabilityPort, MenuClosedProductsPort {
+public class FakeMenuCatalogue implements MenuAvailabilityPort, MenuClosedProductsPort, MenuProductAvailabilityPort {
 
 	private static final Instant START = Instant.parse("2026-10-20T08:00:00Z");
 
@@ -46,6 +50,7 @@ public class FakeMenuCatalogue implements MenuAvailabilityPort, MenuClosedProduc
 	private boolean loseNextAnswer;
 	private int commandCalls;
 	private int listCalls;
+	private int readCalls;
 
 	/** Simulates a Menu service that cannot be reached (timeout, connection refused): every call is "unknown". */
 	public synchronized void setReachable(boolean reachable) {
@@ -64,6 +69,10 @@ public class FakeMenuCatalogue implements MenuAvailabilityPort, MenuClosedProduc
 
 	public synchronized int listCalls() {
 		return listCalls;
+	}
+
+	public synchronized int readCalls() {
+		return readCalls;
 	}
 
 	/** Adds a catalogue product that is sold (AVAILABLE). */
@@ -113,6 +122,9 @@ public class FakeMenuCatalogue implements MenuAvailabilityPort, MenuClosedProduc
 			return MenuAvailabilityPort.Result.confirmed(
 					new MenuAvailabilityReceipt(first.outcome(), true, first.status(), first.version()));
 		}
+		if (command.expectedVersion() != null && command.expectedVersion() != entry.version()) {
+			return refused(MenuAvailabilityPort.Kind.VERSION_CONFLICT);
+		}
 		boolean same = entry.status() == command.targetStatus() && Objects.equals(entry.reasonCode(), command.reasonCode())
 				&& Objects.equals(entry.reasonText(), command.reasonText());
 		long version = entry.version();
@@ -130,6 +142,19 @@ public class FakeMenuCatalogue implements MenuAvailabilityPort, MenuClosedProduc
 
 	private static MenuAvailabilityPort.Result refused(MenuAvailabilityPort.Kind kind) {
 		return MenuAvailabilityPort.Result.rejected(kind, kind.name());
+	}
+
+	@Override
+	public synchronized MenuProductAvailabilityPort.Result read(UUID restaurantId, UUID productId) {
+		readCalls++;
+		if (!reachable) {
+			return MenuProductAvailabilityPort.Result.unavailable("MENU_DOWN");
+		}
+		Entry entry = products.get(productId);
+		if (entry == null || !entry.restaurantId().equals(restaurantId)) {
+			return MenuProductAvailabilityPort.Result.refused(MenuProductAvailabilityPort.Kind.PRODUCT_NOT_FOUND);
+		}
+		return MenuProductAvailabilityPort.Result.found(new MenuProductAvailability(productId, entry.status(), entry.version()));
 	}
 
 	@Override

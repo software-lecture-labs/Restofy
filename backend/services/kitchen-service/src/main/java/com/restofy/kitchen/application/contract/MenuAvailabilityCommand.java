@@ -11,9 +11,12 @@ import java.util.UUID;
  *
  * <p>{@code reasonCode} and {@code reasonText} are forwarded as staff gave them, {@code null} meaning "not given";
  * nothing is filled in. A closing command always carries a reason code: Kitchen refuses one without it before it is
- * recorded (K-1), as Menu does. Menu's optional {@code expectedVersion} is not sent yet: K-2 decided that it must be,
- * but keeping the first version of a command needs a column in Kitchen's command record and Kitchen has no free
- * migration number (V81-V90 are used). Until then a delayed older command can still overwrite a newer state.
+ * recorded (K-1), as Menu does.
+ *
+ * <p>{@code expectedVersion} (K-2) is the availability version the staff member decided on. Kitchen requires it, never
+ * reads or guesses it in the user's place, keeps the first one with the command record and sends exactly that on every
+ * attempt; Menu refuses the command as {@code VERSION_CONFLICT} if the product has moved on, so a delayed older command
+ * cannot overwrite a newer state.
  */
 public record MenuAvailabilityCommand(
 		UUID commandId,
@@ -22,5 +25,6 @@ public record MenuAvailabilityCommand(
 		ProductAvailabilityStatus targetStatus,
 		String reasonCode,
 		String reasonText,
-		UUID requestedByUserId) {
+		UUID requestedByUserId,
+		Long expectedVersion) {
 }

@@ -16,7 +16,7 @@ class ChangeProductAvailabilityRequestTests {
 	private final Validator validator = Validation.buildDefaultValidatorFactory().getValidator();
 
 	private boolean valid(ProductAvailabilityStatus status, String code, String text) {
-		return validator.validate(new ChangeProductAvailabilityRequest(status, code, text)).isEmpty();
+		return validator.validate(new ChangeProductAvailabilityRequest(status, code, text, 0L)).isEmpty();
 	}
 
 	@Test
@@ -39,7 +39,7 @@ class ChangeProductAvailabilityRequestTests {
 		for (ProductAvailabilityStatus status : new ProductAvailabilityStatus[] { ProductAvailabilityStatus.OUT_OF_STOCK,
 				ProductAvailabilityStatus.TEMPORARILY_CLOSED }) {
 			for (String blank : new String[] { null, "", "   ", "\t" }) {
-				ChangeProductAvailabilityRequest request = new ChangeProductAvailabilityRequest(status, blank, blank);
+				ChangeProductAvailabilityRequest request = new ChangeProductAvailabilityRequest(status, blank, blank, 0L);
 				assertNull(request.reasonCode(), "blank code '" + blank + "'");
 				assertNull(request.reasonText(), "blank text '" + blank + "'");
 				assertTrue(validator.validate(request).isEmpty());
@@ -76,7 +76,7 @@ class ChangeProductAvailabilityRequestTests {
 	@Test
 	void surroundingBlanksAreDroppedAndABlankDescriptionCountsAsNone() {
 		assertEquals("Tükendi",
-				new ChangeProductAvailabilityRequest(ProductAvailabilityStatus.OUT_OF_STOCK, "OUT_OF_STOCK", "  Tükendi  ").reasonText());
-		assertNull(new ChangeProductAvailabilityRequest(ProductAvailabilityStatus.OUT_OF_STOCK, "OUT_OF_STOCK", "   ").reasonText());
+				new ChangeProductAvailabilityRequest(ProductAvailabilityStatus.OUT_OF_STOCK, "OUT_OF_STOCK", "  Tükendi  ", 0L).reasonText());
+		assertNull(new ChangeProductAvailabilityRequest(ProductAvailabilityStatus.OUT_OF_STOCK, "OUT_OF_STOCK", "   ", 0L).reasonText());
 	}
 }

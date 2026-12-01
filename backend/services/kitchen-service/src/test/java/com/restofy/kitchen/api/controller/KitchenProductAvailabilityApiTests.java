@@ -57,8 +57,10 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static com.restofy.kitchen.support.KitchenTestAuth.csrf;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -88,8 +90,8 @@ class KitchenProductAvailabilityApiTests {
 
 	private static String body(String reasonCode, String reasonText) {
 		return reasonText == null
-				? "{\"status\":\"OUT_OF_STOCK\",\"reasonCode\":\"" + reasonCode + "\"}"
-				: "{\"status\":\"OUT_OF_STOCK\",\"reasonCode\":\"" + reasonCode + "\",\"reasonText\":\"" + reasonText + "\"}";
+				? "{\"expectedVersion\":0,\"status\":\"OUT_OF_STOCK\",\"reasonCode\":\"" + reasonCode + "\"}"
+				: "{\"expectedVersion\":0,\"status\":\"OUT_OF_STOCK\",\"reasonCode\":\"" + reasonCode + "\",\"reasonText\":\"" + reasonText + "\"}";
 	}
 
 	private static String body() {
@@ -182,7 +184,7 @@ class KitchenProductAvailabilityApiTests {
 		ArgumentCaptor<MenuAvailabilityCommand> sent = ArgumentCaptor.forClass(MenuAvailabilityCommand.class);
 		verify(menu).change(sent.capture());
 		assertEquals(new MenuAvailabilityCommand(key, restaurant, product, ProductAvailabilityStatus.OUT_OF_STOCK,
-				"INGREDIENT_SHORTAGE", "Domates bitti", actor), sent.getValue());
+				"INGREDIENT_SHORTAGE", "Domates bitti", actor, 0L), sent.getValue());
 
 		Map<String, Object> commandRow = row(restaurant, key);
 		assertEquals("CONFIRMED", commandRow.get("outcome"));
@@ -202,7 +204,7 @@ class KitchenProductAvailabilityApiTests {
 		UUID product = UUID.randomUUID();
 		UUID key = UUID.randomUUID();
 		menuConfirmsEverything();
-		String forged = "{\"status\":\"OUT_OF_STOCK\",\"reasonCode\":\"OUT_OF_STOCK\",\"restaurantId\":\"" + UUID.randomUUID()
+		String forged = "{\"expectedVersion\":0,\"status\":\"OUT_OF_STOCK\",\"reasonCode\":\"OUT_OF_STOCK\",\"restaurantId\":\"" + UUID.randomUUID()
 				+ "\",\"requestedByUserId\":\"" + UUID.randomUUID() + "\",\"changedAt\":\"1999-01-01T00:00:00Z\",\"version\":99}";
 
 		mvc.perform(change(product, key, forged).header("X-Restaurant-Id", UUID.randomUUID().toString())
@@ -240,17 +242,17 @@ class KitchenProductAvailabilityApiTests {
 		UUID product = UUID.randomUUID();
 		List<String> bad = List.of(
 				"{\"reasonCode\":\"OUT_OF_STOCK\"}",
-				"{\"status\":null,\"reasonCode\":\"OUT_OF_STOCK\"}",
-				"{\"status\":\"BROKEN\",\"reasonCode\":\"OUT_OF_STOCK\"}",
-				"{\"status\":\"out_of_stock\",\"reasonCode\":\"OUT_OF_STOCK\"}",
-				"{\"status\":\"OUT_OF_STOCK\",\"reasonCode\":\"lowercase\"}",
-				"{\"status\":\"OUT_OF_STOCK\",\"reasonCode\":\"A\"}",
-				"{\"status\":\"OUT_OF_STOCK\",\"reasonCode\":\"BAD CODE\"}",
-				"{\"status\":\"OUT_OF_STOCK\",\"reasonCode\":\"" + "A".repeat(41) + "\"}",
-				"{\"status\":\"OUT_OF_STOCK\",\"reasonCode\":\"OUT_OF_STOCK\",\"reasonText\":\"" + "x".repeat(501) + "\"}",
-				"{\"status\":\"OUT_OF_STOCK\",\"reasonCode\":\"OUT_OF_STOCK\",\"reasonText\":\"bell\\u0007\"}",
-				"{\"status\":\"OUT_OF_STOCK\",\"reasonCode\":\"OUT_OF_STOCK\",\"reasonText\":\"line\\nbreak\"}",
-				"{\"status\":\"OUT_OF_STOCK\",\"reasonCode\":",
+				"{\"expectedVersion\":0,\"status\":null,\"reasonCode\":\"OUT_OF_STOCK\"}",
+				"{\"expectedVersion\":0,\"status\":\"BROKEN\",\"reasonCode\":\"OUT_OF_STOCK\"}",
+				"{\"expectedVersion\":0,\"status\":\"out_of_stock\",\"reasonCode\":\"OUT_OF_STOCK\"}",
+				"{\"expectedVersion\":0,\"status\":\"OUT_OF_STOCK\",\"reasonCode\":\"lowercase\"}",
+				"{\"expectedVersion\":0,\"status\":\"OUT_OF_STOCK\",\"reasonCode\":\"A\"}",
+				"{\"expectedVersion\":0,\"status\":\"OUT_OF_STOCK\",\"reasonCode\":\"BAD CODE\"}",
+				"{\"expectedVersion\":0,\"status\":\"OUT_OF_STOCK\",\"reasonCode\":\"" + "A".repeat(41) + "\"}",
+				"{\"expectedVersion\":0,\"status\":\"OUT_OF_STOCK\",\"reasonCode\":\"OUT_OF_STOCK\",\"reasonText\":\"" + "x".repeat(501) + "\"}",
+				"{\"expectedVersion\":0,\"status\":\"OUT_OF_STOCK\",\"reasonCode\":\"OUT_OF_STOCK\",\"reasonText\":\"bell\\u0007\"}",
+				"{\"expectedVersion\":0,\"status\":\"OUT_OF_STOCK\",\"reasonCode\":\"OUT_OF_STOCK\",\"reasonText\":\"line\\nbreak\"}",
+				"{\"expectedVersion\":0,\"status\":\"OUT_OF_STOCK\",\"reasonCode\":",
 				"[]",
 				"\"OUT_OF_STOCK\"",
 				"",
@@ -294,8 +296,9 @@ class KitchenProductAvailabilityApiTests {
 				.header("X-Restaurant-Id", restaurant.toString()).with(csrf())).andExpect(status().isUnauthorized());
 		mvc.perform(change(product, UUID.randomUUID(), body()).with(admin(restaurant)).with(csrf())).andExpect(status().isForbidden());
 		mvc.perform(change(product, UUID.randomUUID(), body()).with(kitchen(restaurant))).andExpect(status().isForbidden());
-		mvc.perform(get(path(product)).with(kitchen(restaurant))).andExpect(status().isMethodNotAllowed());
-		mvc.perform(get(path(product)).with(admin(restaurant))).andExpect(status().isMethodNotAllowed());
+		// The same path's GET is the read (MENU-06); other verbs are not routes.
+		mvc.perform(put(path(product)).with(kitchen(restaurant)).with(csrf())).andExpect(status().isMethodNotAllowed());
+		mvc.perform(delete(path(product)).with(kitchen(restaurant)).with(csrf())).andExpect(status().isMethodNotAllowed());
 
 		verifyNoInteractions(menu);
 		assertEquals(0, rows(restaurant));
@@ -888,7 +891,7 @@ class KitchenProductAvailabilityApiTests {
 		ArgumentCaptor<MenuAvailabilityCommand> sent = ArgumentCaptor.forClass(MenuAvailabilityCommand.class);
 		verify(menu).change(sent.capture());
 		assertEquals(new MenuAvailabilityCommand(key, restaurant, product, ProductAvailabilityStatus.TEMPORARILY_CLOSED,
-				"EQUIPMENT_FAILURE", "Fritöz bozuldu, yarın tamir edilecek", actor), sent.getValue());
+				"EQUIPMENT_FAILURE", "Fritöz bozuldu, yarın tamir edilecek", actor, 0L), sent.getValue());
 		Map<String, Object> commandRow = row(restaurant, key);
 		assertEquals("TEMPORARILY_CLOSED", commandRow.get("target_status"));
 		assertEquals("CONFIRMED", commandRow.get("outcome"));
@@ -919,12 +922,12 @@ class KitchenProductAvailabilityApiTests {
 
 		for (String status : List.of("OUT_OF_STOCK", "TEMPORARILY_CLOSED")) {
 			for (String json : List.of(
-					"{\"status\":\"" + status + "\"}",
-					"{\"status\":\"" + status + "\",\"reasonCode\":null,\"reasonText\":null}",
-					"{\"status\":\"" + status + "\",\"reasonCode\":\"\",\"reasonText\":\"   \"}",
-					"{\"status\":\"" + status + "\",\"reasonCode\":\"   \"}",
+					"{\"expectedVersion\":0,\"status\":\"" + status + "\"}",
+					"{\"expectedVersion\":0,\"status\":\"" + status + "\",\"reasonCode\":null,\"reasonText\":null}",
+					"{\"expectedVersion\":0,\"status\":\"" + status + "\",\"reasonCode\":\"\",\"reasonText\":\"   \"}",
+					"{\"expectedVersion\":0,\"status\":\"" + status + "\",\"reasonCode\":\"   \"}",
 					// A description alone is not a reason code: Menu needs the code and Kitchen does not make one up.
-					"{\"status\":\"" + status + "\",\"reasonText\":\"Fritöz bozuldu\"}")) {
+					"{\"expectedVersion\":0,\"status\":\"" + status + "\",\"reasonText\":\"Fritöz bozuldu\"}")) {
 				send(restaurant, actor, UUID.randomUUID(), UUID.randomUUID(), json).andExpect(status().isBadRequest())
 						.andExpect(jsonPath("$.code").value("REASON_REQUIRED"))
 						.andExpect(jsonPath("$.retryable").value(false));
@@ -943,11 +946,11 @@ class KitchenProductAvailabilityApiTests {
 		UUID reopenNothing = UUID.randomUUID();
 
 		send(restaurant, UUID.randomUUID(), UUID.randomUUID(), codeOnly,
-				"{\"status\":\"TEMPORARILY_CLOSED\",\"reasonCode\":\"EQUIPMENT_FAILURE\"}")
+				"{\"expectedVersion\":0,\"status\":\"TEMPORARILY_CLOSED\",\"reasonCode\":\"EQUIPMENT_FAILURE\"}")
 				.andExpect(status().isOk());
-		send(restaurant, UUID.randomUUID(), UUID.randomUUID(), reopenTextOnly, "{\"status\":\"AVAILABLE\",\"reasonText\":\"Fritöz onarıldı\"}")
+		send(restaurant, UUID.randomUUID(), UUID.randomUUID(), reopenTextOnly, "{\"expectedVersion\":0,\"status\":\"AVAILABLE\",\"reasonText\":\"Fritöz onarıldı\"}")
 				.andExpect(status().isOk());
-		send(restaurant, UUID.randomUUID(), UUID.randomUUID(), reopenNothing, "{\"status\":\"AVAILABLE\"}").andExpect(status().isOk());
+		send(restaurant, UUID.randomUUID(), UUID.randomUUID(), reopenNothing, "{\"expectedVersion\":0,\"status\":\"AVAILABLE\"}").andExpect(status().isOk());
 
 		assertEquals("EQUIPMENT_FAILURE", row(restaurant, codeOnly).get("reason_code"));
 		assertNull(row(restaurant, codeOnly).get("reason_text"));
@@ -971,11 +974,11 @@ class KitchenProductAvailabilityApiTests {
 		UUID key = UUID.randomUUID();
 		menuConfirmsEverything();
 
-		send(restaurant, actor, product, key, "{\"status\":\"AVAILABLE\"}").andExpect(status().isOk());
+		send(restaurant, actor, product, key, "{\"expectedVersion\":0,\"status\":\"AVAILABLE\"}").andExpect(status().isOk());
 		// Spelled differently but still "no reason": the same command.
-		send(restaurant, actor, product, key, "{\"status\":\"AVAILABLE\",\"reasonCode\":\"\",\"reasonText\":null}").andExpect(status().isOk());
+		send(restaurant, actor, product, key, "{\"expectedVersion\":0,\"status\":\"AVAILABLE\",\"reasonCode\":\"\",\"reasonText\":null}").andExpect(status().isOk());
 		// Now a reason is given: another command.
-		send(restaurant, actor, product, key, "{\"status\":\"AVAILABLE\",\"reasonCode\":\"RESTOCKED\"}").andExpect(status().isConflict())
+		send(restaurant, actor, product, key, "{\"expectedVersion\":0,\"status\":\"AVAILABLE\",\"reasonCode\":\"RESTOCKED\"}").andExpect(status().isConflict())
 				.andExpect(jsonPath("$.code").value("COMMAND_ID_CONFLICT"));
 		verify(menu, times(2)).change(any());
 		assertEquals(1, rows(restaurant));
@@ -995,7 +998,7 @@ class KitchenProductAvailabilityApiTests {
 				UUID.randomUUID(), restaurant, key, product, actor);
 		Map<String, Object> before = row(restaurant, key);
 
-		send(restaurant, actor, product, key, "{\"status\":\"OUT_OF_STOCK\"}").andExpect(status().isBadRequest())
+		send(restaurant, actor, product, key, "{\"expectedVersion\":0,\"status\":\"OUT_OF_STOCK\"}").andExpect(status().isBadRequest())
 				.andExpect(jsonPath("$.code").value("REASON_REQUIRED"));
 
 		verifyNoInteractions(menu);
@@ -1121,7 +1124,7 @@ class KitchenProductAvailabilityApiTests {
 		UUID restaurant = UUID.randomUUID();
 		UUID product = UUID.randomUUID();
 		menuConfirmsEverything();
-		String reopen = "{\"status\":\"AVAILABLE\"}";
+		String reopen = "{\"expectedVersion\":0,\"status\":\"AVAILABLE\"}";
 
 		mvc.perform(change(product, UUID.randomUUID(), reopen).with(csrf())).andExpect(status().isUnauthorized());
 		mvc.perform(change(product, UUID.randomUUID(), reopen).with(admin(restaurant)).with(csrf())).andExpect(status().isForbidden());
@@ -1141,10 +1144,10 @@ class KitchenProductAvailabilityApiTests {
 		UUID explained = UUID.randomUUID();
 		menuConfirmsEverything();
 
-		send(restaurant, actor, product, plain, "{\"status\":\"AVAILABLE\"}").andExpect(status().isOk())
+		send(restaurant, actor, product, plain, "{\"expectedVersion\":0,\"status\":\"AVAILABLE\"}").andExpect(status().isOk())
 				.andExpect(jsonPath("$.status").value("AVAILABLE")).andExpect(jsonPath("$.outcome").value("APPLIED"))
 				.andExpect(jsonPath("$.published").doesNotExist());
-		send(restaurant, actor, product, explained, "{\"status\":\"AVAILABLE\",\"reasonCode\":\"RESTOCKED\",\"reasonText\":\"Geldi\"}")
+		send(restaurant, actor, product, explained, "{\"expectedVersion\":0,\"status\":\"AVAILABLE\",\"reasonCode\":\"RESTOCKED\",\"reasonText\":\"Geldi\"}")
 				.andExpect(status().isOk()).andExpect(jsonPath("$.status").value("AVAILABLE"));
 
 		ArgumentCaptor<MenuAvailabilityCommand> sent = ArgumentCaptor.forClass(MenuAvailabilityCommand.class);
@@ -1163,14 +1166,14 @@ class KitchenProductAvailabilityApiTests {
 		doAnswer(call -> Result.confirmed(receipt(MenuCommandOutcome.APPLIED, false,
 				ProductAvailabilityStatus.TEMPORARILY_CLOSED, 9L))).when(menu).change(any());
 
-		send(restaurant, UUID.randomUUID(), product, contradicting, "{\"status\":\"AVAILABLE\"}")
+		send(restaurant, UUID.randomUUID(), product, contradicting, "{\"expectedVersion\":0,\"status\":\"AVAILABLE\"}")
 				.andExpect(status().isServiceUnavailable()).andExpect(jsonPath("$.code").value("MENU_UNAVAILABLE"));
 		assertEquals("UNCONFIRMED", row(restaurant, contradicting).get("outcome"));
 		assertNull(row(restaurant, contradicting).get("confirmed_at"));
 
 		UUID silent = UUID.randomUUID();
 		menuAnswers(Result.unavailable("TIMEOUT"));
-		send(restaurant, UUID.randomUUID(), product, silent, "{\"status\":\"AVAILABLE\"}").andExpect(status().isServiceUnavailable())
+		send(restaurant, UUID.randomUUID(), product, silent, "{\"expectedVersion\":0,\"status\":\"AVAILABLE\"}").andExpect(status().isServiceUnavailable())
 				.andExpect(header().string("Retry-After", "2")).andExpect(jsonPath("$.code").value("MENU_UNAVAILABLE"));
 		assertEquals("UNCONFIRMED", row(restaurant, silent).get("outcome"));
 	}
@@ -1181,7 +1184,7 @@ class KitchenProductAvailabilityApiTests {
 		UUID key = UUID.randomUUID();
 		menuAnswers(Result.rejected(Kind.AVAILABILITY_MISSING, "AVAILABILITY_MISSING"));
 
-		send(restaurant, UUID.randomUUID(), UUID.randomUUID(), key, "{\"status\":\"AVAILABLE\"}")
+		send(restaurant, UUID.randomUUID(), UUID.randomUUID(), key, "{\"expectedVersion\":0,\"status\":\"AVAILABLE\"}")
 				.andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("AVAILABILITY_MISSING"))
 				.andExpect(jsonPath("$.retryable").value(false)).andExpect(header().doesNotExist("Retry-After"));
 

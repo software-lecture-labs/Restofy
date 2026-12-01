@@ -54,7 +54,7 @@ class KitchenProductAvailabilityAfterUnknownAttemptTests {
 
 	private ResultActions send(UUID key) throws Exception {
 		return mvc.perform(patch("/api/v1/kitchen/products/" + product + "/availability").header("Idempotency-Key", key.toString())
-				.contentType("application/json").content("{\"status\":\"OUT_OF_STOCK\",\"reasonCode\":\"SOLD_OUT\"}")
+				.contentType("application/json").content("{\"expectedVersion\":0,\"status\":\"OUT_OF_STOCK\",\"reasonCode\":\"SOLD_OUT\"}")
 				.with(kitchen(restaurant, cook)).with(csrf()));
 	}
 

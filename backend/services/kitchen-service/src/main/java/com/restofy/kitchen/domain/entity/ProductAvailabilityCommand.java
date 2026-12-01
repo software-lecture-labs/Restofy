@@ -59,6 +59,13 @@ public class ProductAvailabilityCommand implements Persistable<UUID> {
 	@Column(name = "reason_text", updatable = false, length = 500)
 	private String reasonText;
 
+	/**
+	 * The availability version the command was decided on (K-2, V134), sent to Menu as {@code expectedVersion} on every
+	 * attempt. {@code null} only for a command recorded before K-2, which was sent without one; nothing is filled in for it.
+	 */
+	@Column(name = "expected_version", updatable = false)
+	private Long expectedVersion;
+
 	@Column(name = "requested_by_user_id", nullable = false, updatable = false)
 	private UUID requestedByUserId;
 
@@ -88,7 +95,7 @@ public class ProductAvailabilityCommand implements Persistable<UUID> {
 	private boolean isNew = true;
 
 	public record Request(UUID restaurantId, UUID commandId, UUID productId, ProductAvailabilityStatus targetStatus,
-			String reasonCode, String reasonText, UUID requestedByUserId, Instant requestedAt) {
+			String reasonCode, String reasonText, UUID requestedByUserId, Instant requestedAt, Long expectedVersion) {
 	}
 
 	public static ProductAvailabilityCommand request(Request request) {
@@ -102,15 +109,20 @@ public class ProductAvailabilityCommand implements Persistable<UUID> {
 		command.reasonText = request.reasonText();
 		command.requestedByUserId = request.requestedByUserId();
 		command.requestedAt = request.requestedAt();
+		command.expectedVersion = request.expectedVersion();
 		command.outcome = CommandOutcome.UNCONFIRMED;
 		return command;
 	}
 
-	/** Is this exactly the command that is being sent again (same product, status, reason, text and user)? */
+	/**
+	 * Is this exactly the command that is being sent again (same product, status, reason, text, expected version and user)?
+	 * A record from before K-2 has no expected version, so no repeat that carries one is the same command.
+	 */
 	public boolean isSameCommand(UUID productId, ProductAvailabilityStatus targetStatus, String reasonCode,
-			String reasonText, UUID requestedByUserId) {
+			String reasonText, Long expectedVersion, UUID requestedByUserId) {
 		return this.productId.equals(productId) && this.targetStatus == targetStatus && Objects.equals(this.reasonCode, reasonCode)
-				&& Objects.equals(this.reasonText, reasonText) && this.requestedByUserId.equals(requestedByUserId);
+				&& Objects.equals(this.reasonText, reasonText) && Objects.equals(this.expectedVersion, expectedVersion)
+				&& this.requestedByUserId.equals(requestedByUserId);
 	}
 
 	@Override

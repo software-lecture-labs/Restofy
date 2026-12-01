@@ -82,7 +82,7 @@ class KitchenMenuHttpWiringTests {
 		UUID key = UUID.randomUUID();
 
 		mvc.perform(patch("/api/v1/kitchen/products/" + product + "/availability").header("Idempotency-Key", key.toString())
-						.contentType("application/json").content("{\"status\":\"OUT_OF_STOCK\",\"reasonCode\":\"SOLD_OUT\"}")
+						.contentType("application/json").content("{\"expectedVersion\":0,\"status\":\"OUT_OF_STOCK\",\"reasonCode\":\"SOLD_OUT\"}")
 						.with(kitchen(restaurant, actor)).with(csrf()))
 				.andExpect(status().isOk()).andExpect(jsonPath("$.outcome").value("APPLIED"))
 				.andExpect(jsonPath("$.replayed").value(false)).andExpect(jsonPath("$.version").value(4));

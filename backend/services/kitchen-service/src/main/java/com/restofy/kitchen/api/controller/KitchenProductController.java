@@ -2,11 +2,13 @@ package com.restofy.kitchen.api.controller;
 
 import com.restofy.kitchen.api.dto.request.ChangeProductAvailabilityRequest;
 import com.restofy.kitchen.api.dto.response.ClosedProductResponse;
+import com.restofy.kitchen.api.dto.response.CurrentProductAvailabilityResponse;
 import com.restofy.kitchen.api.dto.response.PageResponse;
 import com.restofy.kitchen.api.dto.response.ProductAvailabilityResponse;
 import com.restofy.kitchen.api.support.IdempotencyKey;
 import com.restofy.kitchen.api.support.QueryParams;
 import com.restofy.kitchen.application.service.ClosedProductsService;
+import com.restofy.kitchen.application.service.CurrentProductAvailabilityService;
 import com.restofy.kitchen.application.service.ProductAvailabilityService;
 import com.restofy.kitchen.domain.enums.ProductAvailabilityStatus;
 import com.restofy.kitchen.infrastructure.security.KitchenPrincipal;
@@ -32,17 +34,33 @@ public class KitchenProductController {
 
 	private final ProductAvailabilityService availability;
 	private final ClosedProductsService closedProducts;
+	private final CurrentProductAvailabilityService current;
 
-	public KitchenProductController(ProductAvailabilityService availability, ClosedProductsService closedProducts) {
+	public KitchenProductController(ProductAvailabilityService availability, ClosedProductsService closedProducts,
+			CurrentProductAvailabilityService current) {
 		this.availability = availability;
 		this.closedProducts = closedProducts;
+		this.current = current;
+	}
+
+	/**
+	 * The product's current availability and version as the Menu service answers it now, for an open product too
+	 * (MENU-06). KITCHEN and ADMIN may read; the tenant comes from the verified principal. The {@code version} is what the
+	 * next availability command carries as {@code expectedVersion} (K-2). If Menu cannot answer the result is 503, never an
+	 * assumed state.
+	 */
+	@GetMapping("/{productId}/availability")
+	public CurrentProductAvailabilityResponse current(@AuthenticationPrincipal KitchenPrincipal principal,
+			@PathVariable UUID productId) {
+		return CurrentProductAvailabilityResponse.from(current.current(principal.restaurantId(), productId));
 	}
 
 	/**
 	 * Asks the Menu service to change a product's sales availability (OUT_OF_STOCK, TEMPORARILY_CLOSED, or AVAILABLE
 	 * to reopen it). KITCHEN role only (ADMIN reads, never writes); the restaurant and the user come from the verified
 	 * principal, never from the body or headers. The required {@code Idempotency-Key} is the command id: repeat it with
-	 * the same body to repeat the same command, use a new one for a new decision. 200 only with Menu's receipt for this
+	 * the same body to repeat the same command, use a new one for a new decision. The body carries the
+	 * {@code expectedVersion} the decision was made on (K-2); a stale one is refused by Menu (409 AVAILABILITY_CONFLICT). 200 only with Menu's receipt for this
 	 * command; if Menu cannot be reached or is not integrated the answer is 503 - never a success. Reopening changes
 	 * availability only: it never publishes a product.
 	 */

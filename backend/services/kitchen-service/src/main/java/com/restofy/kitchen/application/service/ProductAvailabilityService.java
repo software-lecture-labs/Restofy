@@ -8,6 +8,7 @@ import com.restofy.kitchen.domain.entity.ProductAvailabilityCommand;
 import com.restofy.kitchen.domain.enums.CommandOutcome;
 import com.restofy.kitchen.domain.exception.AvailabilityReasonRequiredException;
 import com.restofy.kitchen.domain.exception.CommandIdConflictException;
+import com.restofy.kitchen.domain.exception.ExpectedVersionRequiredException;
 import com.restofy.kitchen.infrastructure.config.MenuIntegrationConfiguration;
 import com.restofy.kitchen.infrastructure.persistence.repository.ProductAvailabilityCommandRepository;
 import org.slf4j.Logger;
@@ -36,6 +37,12 @@ import java.util.UUID;
  * <p>Closing a product needs a reason code (K-1, Menu's own rule). A closing command without one is refused before it
  * is recorded or sent; this also holds for the repeat of a command recorded without a code before K-1, which Menu
  * would refuse anyway. Reopening keeps Menu's rule: a reason is optional.
+ *
+ * <p>Every command carries the availability version it was decided on (K-2): required, never read or guessed here, part
+ * of the command's content (the same key with another version is a conflict and is not sent), kept with the record and
+ * sent unchanged on every attempt. Menu's VERSION_CONFLICT is a final refusal: Kitchen does not read the new version and
+ * try again; the staff member reads the product and decides anew with a new key. A record from before K-2 has no
+ * version; a repeat of it now always carries one, so it is a conflict and is never sent.
  *
  * <p>Menu's confirmation is the last word: it also settles a command that a parallel attempt had recorded as refused.
  * A parallel attempt whose answer is unknown turns such a refusal back into an unknown outcome, so that the next
@@ -78,8 +85,11 @@ public class ProductAvailabilityService {
 		if (request.status().requiresReason() && request.reasonCode() == null) {
 			throw new AvailabilityReasonRequiredException();
 		}
+		if (request.expectedVersion() == null) {
+			throw new ExpectedVersionRequiredException();
+		}
 		MenuAvailabilityCommand command = new MenuAvailabilityCommand(commandId, restaurantId, productId, request.status(),
-				request.reasonCode(), request.reasonText(), actorUserId);
+				request.reasonCode(), request.reasonText(), actorUserId, request.expectedVersion());
 
 		Registration registration = registerOrLoad(command);
 		if (registration.rejectedCode() != null) {
@@ -115,7 +125,7 @@ public class ProductAvailabilityService {
 		if (commandRecord == null) {
 			ProductAvailabilityCommand.Request newCommand = new ProductAvailabilityCommand.Request(command.restaurantId(),
 					command.commandId(), command.productId(), command.targetStatus(), command.reasonCode(), command.reasonText(),
-					command.requestedByUserId(), clock.instant());
+					command.requestedByUserId(), clock.instant(), command.expectedVersion());
 			commandRecord = commands.saveAndFlush(ProductAvailabilityCommand.request(newCommand));
 		} else {
 			checkSameIntent(commandRecord, command);
@@ -129,7 +139,7 @@ public class ProductAvailabilityService {
 
 	private ProductAvailabilityCommand checkSameIntent(ProductAvailabilityCommand commandRecord, MenuAvailabilityCommand command) {
 		if (!commandRecord.isSameCommand(command.productId(), command.targetStatus(), command.reasonCode(), command.reasonText(),
-				command.requestedByUserId())) {
+				command.expectedVersion(), command.requestedByUserId())) {
 			throw new CommandIdConflictException();
 		}
 		return commandRecord;

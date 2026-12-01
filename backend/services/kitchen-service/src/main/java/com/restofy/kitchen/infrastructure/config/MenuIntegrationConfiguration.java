@@ -4,6 +4,7 @@ import com.restofy.kitchen.application.contract.ClosedProductsQuery;
 import com.restofy.kitchen.application.contract.MenuAvailabilityCommand;
 import com.restofy.kitchen.application.port.MenuAvailabilityPort;
 import com.restofy.kitchen.application.port.MenuClosedProductsPort;
+import com.restofy.kitchen.application.port.MenuProductAvailabilityPort;
 import com.restofy.kitchen.infrastructure.client.HttpMenuClient;
 import com.restofy.kitchen.infrastructure.client.MenuRequestSigner;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
@@ -17,7 +18,7 @@ import java.time.Clock;
 import java.util.Optional;
 
 /**
- * The Menu boundary. With Kitchen's Menu signing key configured ({@link KitchenMenuProperties}) both ports use the real
+ * The Menu boundary. With Kitchen's Menu signing key configured ({@link KitchenMenuProperties}) all three ports use the real
  * HTTP adapter ({@link HttpMenuClient}); without it every call is reported as "Menu not integrated" (nothing is sent),
  * never as a success. Either way {@code INTERNAL_HTTP_ALLOWED} is checked at start-up (ADR-ORTAK-001), so an invalid or
  * production-enabled setting is noticed. A test may replace either port with its own bean.
@@ -59,6 +60,13 @@ public class MenuIntegrationConfiguration {
 	MenuAvailabilityPort menuAvailabilityPort(MenuConnection connection) {
 		return connection.client().<MenuAvailabilityPort>map(client -> client::change)
 				.orElseGet(() -> (MenuAvailabilityCommand command) -> MenuAvailabilityPort.Result.unavailable(NOT_INTEGRATED));
+	}
+
+	@Bean
+	@ConditionalOnMissingBean(MenuProductAvailabilityPort.class)
+	MenuProductAvailabilityPort menuProductAvailabilityPort(MenuConnection connection) {
+		return connection.client().<MenuProductAvailabilityPort>map(client -> client::read)
+				.orElseGet(() -> (restaurantId, productId) -> MenuProductAvailabilityPort.Result.unavailable(NOT_INTEGRATED));
 	}
 
 	@Bean

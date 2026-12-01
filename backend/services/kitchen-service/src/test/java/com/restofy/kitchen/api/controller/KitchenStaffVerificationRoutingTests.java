@@ -67,13 +67,17 @@ class KitchenStaffVerificationRoutingTests extends StaffCookieTestBase {
 	private final String admin = StaffTokens.access("ADMIN", restaurant, UUID.randomUUID());
 	private final String waiter = StaffTokens.access("WAITER", restaurant, UUID.randomUUID());
 
-	/** The reads, each with the status a permitted caller gets. Closed products ask the Menu service, absent today. */
+	/**
+	 * The reads, each with the status a permitted caller gets. Closed products and one product's availability ask the
+	 * Menu service, which is not integrated here (503).
+	 */
 	private enum Read {
 		ORDER_LIST("/orders", "/orders", 200),
 		ORDER_DETAIL("/orders/{orderId}", "/orders/{order}", 200),
 		CANCELLATION_HISTORY("/orders/{orderId}/cancellation-requests", "/orders/{order}/cancellation-requests", 200),
 		ORDER_CANCELLATIONS("/orders/{orderId}/order-cancellations", "/orders/{order}/order-cancellations", 200),
 		CLOSED_PRODUCTS("/products/closed", "/products/closed", 503),
+		PRODUCT_AVAILABILITY("/products/{productId}/availability", "/products/" + UUID.randomUUID() + "/availability", 503),
 		DAILY_REPORT("/reports/daily", "/reports/daily?date=2026-11-26&timeZone=Europe/Istanbul", 200),
 		WASTE_LIST("/waste", "/waste", 200);
 
@@ -138,7 +142,7 @@ class KitchenStaffVerificationRoutingTests extends StaffCookieTestBase {
 			case REQUEST_CANCELLATION -> post(BASE + "/orders/{id}/cancellation-requests", orderId)
 					.contentType("application/json").content("{\"reasonCode\":\"KITCHEN_ERROR\"}");
 			case CHANGE_AVAILABILITY -> patch(BASE + "/products/{id}/availability", UUID.randomUUID())
-					.contentType("application/json").content("{\"status\":\"OUT_OF_STOCK\",\"reasonCode\":\"STOCK\"}");
+					.contentType("application/json").content("{\"expectedVersion\":0,\"status\":\"OUT_OF_STOCK\",\"reasonCode\":\"STOCK\"}");
 			case RECORD_WASTE -> post(BASE + "/waste").contentType("application/json").content(
 					"{\"productId\":\"" + UUID.randomUUID() + "\",\"quantity\":2,\"reasonCode\":\"SPOILAGE\"}");
 			case ANSWER_ORDER_CANCELLATION -> post(BASE + "/orders/{id}/order-cancellations/{c}/answer", orderId, cancellationId)
