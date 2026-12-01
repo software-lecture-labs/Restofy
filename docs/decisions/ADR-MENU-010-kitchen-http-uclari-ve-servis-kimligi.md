@@ -32,11 +32,30 @@ ADR-MENU-002 ve 007 Menu'nün iç katmanlarını hazırladı ama HTTP ucu ve ser
    (`MALFORMED_REQUEST`), 413 (`REQUEST_TOO_LARGE`), 415 ve 5xx **kesin ret görünmez** (kodları farklı/yok; sonuç belirsiz sayılır).
 6. **Gövde sınırı 8 KiB**, `Content-Length` olmayan (chunked) gövdede de okuma sınırlıdır.
 7. **Kanonik V1 korunur:** `commandId` gövdede, zorunlu `Idempotency-Key` yok, `expectedVersion` isteğe bağlı, kapatmada neden zorunlu.
+8. **Tek kullanımlık komut kimliği (PR #50 incelemesi, 2026-12-01).** Komut rotasında her imzalı isteğin `jti`'si, diğer bütün
+   denetimler geçtikten sonra ve komut çalışmadan **önce** `kitchen_used_credentials` tablosuna (V69) kendi autocommit ifadesiyle
+   yazılır; `(key_id, jti)` birincil anahtardır. İkinci kullanım `401 CALLER_REFUSED`'tır ("bu deneme hiçbir şey yapmadı").
+   Kayıt yazılamazsa istek `503 CALLER_CHECK_UNAVAILABLE` ile reddedilir, asla kayıtsız geçirilmez. Satırlar `exp + 5 sn + 5 dk`
+   sonrasına kadar tutulur ve sonraki istekler eskileri küçük partilerle siler.
+   - **Neden gerekli:** reddedilen komut (ör. `VERSION_CONFLICT`) kayıt bırakmadığından, aynı imzalı istek 30 sn içinde durum
+     değiştikten sonra yeniden gönderilince uygulanabiliyordu (Kerem'in denemesi); Kitchen ise her reddi kesin sayar.
+   - **Neden `jti` ve veritabanı:** imzalı isteğin tamamı tek kullanımlık olur; sonucu ne olursa olsun (başarılı, reddedilmiş,
+     5xx). Veritabanı bütün Menu örneklerinde ortaktır ve yeniden başlatmada kaybolmaz; yalnız bellekte tutulan bir liste çoklu
+     örnekte ve yeniden başlatmada işe yaramazdı. "Reddedilen `commandId`'yi kaydetmek" alternatifi seçilmedi: reddedilen komutun
+     kayıt bırakmaması kuralını (ADR-MENU-002) değiştirir, bilinmeyen ürün için ürün FK'siyle çakışır, ayrı bir transaction ister ve
+     başarılı bir isteğin yeniden oynatılmasını kendiliğinden kapsamaz.
+   - **Kitchen'ın yeniden denemesi bozulmaz:** Kitchen her isteği yeni `jti` ile imzalar (`MenuRequestSigner`); belirsiz sonuçta
+     aynı `commandId` ile gönderdiği yeni istek ilk makbuzu (`replayed:true`) alır.
+   - Kimlik bilgisi yalnız imza, bağlama ve restoran yetkisi geçtikten sonra tüketilir: üçüncü bir taraf, gövdeyi veya imzayı
+     bozarak Kitchen'ın kimliğini "harcayamaz". Salt okunur liste kimliğini tüketmez.
 
 ## Bilerek yapılmayanlar
 
-- **Migration yok.** Kapatma nedeninin isteğe bağlılığı (K-1) ve `expectedVersion` zorunluluğu/aralık (K-2) kararı bekliyor.
-- `jti` saklanmaz (tekrar-oynatma koruması): komut kendi `commandId`'si ile idempotent, liste salt okunur; 30 sn içinde yeniden oynatma bir şey kazandırmaz.
+- **İş kuralı migration'ı yok.** Kapatma nedeninin isteğe bağlılığı (K-1) ve `expectedVersion` zorunluluğu/aralık (K-2) kararı
+  bekliyor. Tek eklenen migration güvenlik kaydıdır: `V69__create_kitchen_used_credentials.sql` (karar 8). `V68` hız sınırı PR'ına
+  (#56) ayrıldığından bu dal ondan önce birleşirse Flyway sıra sorunu çıkar; birleştirme sırası (#56 önce) veya yeniden
+  numaralandırma ekip kararıdır.
+
 - Hız sınırı, mTLS, servis keşfi, olay/outbox eklenmedi.
 - Kitchen'ın imzalayıcısı/adaptörü bu PR'ın konusu değil; gerçek uçtan uca test adaptör hazır olunca yapılacak.
 

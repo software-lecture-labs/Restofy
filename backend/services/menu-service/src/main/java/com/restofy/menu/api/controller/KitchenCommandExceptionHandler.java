@@ -14,6 +14,7 @@ import org.springframework.http.ProblemDetail;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import tools.jackson.core.exc.InputCoercionException;
 import tools.jackson.databind.DatabindException;
 
 /**
@@ -74,15 +75,27 @@ class KitchenCommandExceptionHandler {
     }
 
     /**
-     * Valid JSON with a value of the wrong kind (not a UUID, an unknown status, a non-numeric version) is a definitive
-     * {@code INVALID_COMMAND}; a body that is not JSON at all, or is missing, is only a malformed transport and is not.
+     * Valid JSON with a value of the wrong kind (not a UUID, an unknown status, a non-numeric version) or a number outside
+     * its type's range ({@code expectedVersion: 99999999999999999999} or {@code 1e30}) is a definitive {@code INVALID_COMMAND}:
+     * sending it again can never succeed. A body that is not JSON at all, or is missing, is only a malformed transport and
+     * is not. Jackson reports a range error as {@link InputCoercionException}, a stream-level exception like a syntax error,
+     * so the cause chain is checked for it explicitly.
      */
     @ExceptionHandler(HttpMessageNotReadableException.class)
     ProblemDetail unreadable(HttpMessageNotReadableException e) {
-        if (e.getCause() instanceof DatabindException) {
+        if (isInvalidValue(e)) {
             return problem(HttpStatus.BAD_REQUEST, "Invalid request", "The command has an invalid value.", "INVALID_COMMAND");
         }
         return problem(HttpStatus.BAD_REQUEST, "Invalid request", "The request body is not readable JSON.", "MALFORMED_REQUEST");
+    }
+
+    private static boolean isInvalidValue(Throwable failure) {
+        for (Throwable t = failure.getCause(); t != null; t = t.getCause() == t ? null : t.getCause()) {
+            if (t instanceof DatabindException || t instanceof InputCoercionException) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static ProblemDetail problem(HttpStatus status, String title, String detail, String code) {

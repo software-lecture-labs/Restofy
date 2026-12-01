@@ -89,6 +89,10 @@ public class KitchenClosedProductsService {
         if (size < 1 || size > MAX_PAGE_SIZE) {
             throw new InvalidProductException("The page size must be between 1 and " + MAX_PAGE_SIZE + ".");
         }
+        // The row offset (page * size) must fit the int the query API uses; a larger one is a 400, never an overflow (500).
+        if ((long) page * size > Integer.MAX_VALUE) {
+            throw new InvalidProductException("The page is too large.");
+        }
         return wanted;
     }
 

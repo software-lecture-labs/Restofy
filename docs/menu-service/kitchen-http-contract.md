@@ -34,6 +34,7 @@ Bu uçlar **yalnız iç ağdadır**: Gateway bu öneki yönlendirmez (`/api/v1/i
 | Anahtar → restoran | `MENU_KITCHEN_CALLER_RESTAURANTS`: anahtar başına izinli restoranlar. Girdisi olmayan anahtar **hiçbir** restoran için yetkili değildir (403). Joker yok |
 | Reddedilen istek başlıkları | `Cookie`, `Origin`, `Content-Encoding`, birden fazla `Authorization` → 401 |
 | Gövde sınırı | 8 KiB; `Content-Length` olmayan (chunked) gövdede de sınırlı okunur → `413 REQUEST_TOO_LARGE` |
+| Tek kullanım (komut) | Her imzalı komut isteği **bir kez** kabul edilir: `jti` Menu veritabanında kalıcı kaydedilir (`kitchen_used_credentials`, V69), tüm Menu örneklerinde ortaktır ve yeniden başlatmada kaybolmaz. Aynı `Authorization` ile ikinci istek → `401 CALLER_REFUSED`, sonucu ne olursa olsun. Kitchen her isteği yeni `jti` ile imzalar; yeniden deneme yeni bir istektir. Liste ucu kimliği tüketmez |
 
 `target` = istek yolu + **gönderildiği haliyle** sorgu dizesi (`?` dahil, varsa). `body_sha256` = gövdenin SHA-256'sı, küçük harf
 hex; gövdesiz istekte boş gövdenin özeti (`e3b0c442…b855`). Komut rotasında sorgu dizesi **yasaktır** (imzalı olsa bile 403).
@@ -86,8 +87,8 @@ Yalnız aşağıdaki `code` değerleri "Menu bu komutu kendisi reddetti" demekti
 
 | HTTP | `code` | Anlamı |
 |---|---|---|
-| 400 | `INVALID_COMMAND` | Geçerli JSON ama kabul edilemez (eksik/yanlış değer, bilinmeyen durum, kapatmada neden yok, negatif `expectedVersion`) |
-| 401 / 403 | `CALLER_REFUSED` | Kitchen bu istek için kabul edilmedi (kimlik, scope, bağlama, `on_behalf_of`, restoran yetkisi). Bu deneme hiçbir şey yapmadı |
+| 400 | `INVALID_COMMAND` | Geçerli JSON ama kabul edilemez (eksik/yanlış değer, bilinmeyen durum, kapatmada neden yok, negatif `expectedVersion`; `expectedVersion` yalnız JSON tam sayısıdır: `1.5`, `"1"`, `1e30` veya `long` aralığını aşan sayı da buraya girer) |
+| 401 / 403 | `CALLER_REFUSED` | Kitchen bu istek için kabul edilmedi (kimlik, scope, bağlama, `on_behalf_of`, restoran yetkisi, **aynı imzalı isteğin ikinci kullanımı**). Bu deneme hiçbir şey yapmadı |
 | 404 | `PRODUCT_NOT_FOUND` | Ürün yok **veya başka restoranın** (iki durum ayırt edilemez) |
 | 409 | `COMMAND_CONFLICT` | Aynı `commandId` farklı içerikle daha önce kullanılmış |
 | 409 | `VERSION_CONFLICT` | `expectedVersion` güncel availability sürümünden farklı |
@@ -99,6 +100,7 @@ Yalnız aşağıdaki `code` değerleri "Menu bu komutu kendisi reddetti" demekti
 |---|---|---|
 | 400 | `MALFORMED_REQUEST` | Gövde JSON değil/boş (taşıma sorunu); komut okunamadı, ret **değildir** |
 | 413 | `REQUEST_TOO_LARGE` | Gövde 8 KiB'tan büyük; komut okunmadı |
+| 503 | `CALLER_CHECK_UNAVAILABLE` | Tek kullanımlık kimlik kaydı yazılamadı; komut **çalıştırılmadı**. Yeni imzalı istekle aynı `commandId` tekrar gönderilebilir |
 | 415 | (kodsuz) | JSON olmayan `Content-Type` |
 | 5xx | (kodsuz, `incidentId`) | Beklenmeyen/altyapı hatası; komut uygulanmış **olabilir**. Aynı `commandId` ile tekrar → `replayed:true` |
 
@@ -107,7 +109,8 @@ Kodsuz veya tanınmayan her cevap kesin ret sayılmamalıdır (Kitchen'ın `Menu
 ## 4. `GET /api/v1/internal/menu/kitchen/closed-products`
 
 Sorgu: `status` (tekrarlanabilir veya virgülle ayrılmış; `OUT_OF_STOCK`, `TEMPORARILY_CLOSED`; yoksa **ikisi de**), `page` (≥0,
-varsayılan 0), `size` (1–100, varsayılan 20). `status=` (boş), `AVAILABLE`, bilinmeyen durum, sınır dışı sayı → **400** (kırpılmaz).
+varsayılan 0), `size` (1–100, varsayılan 20). `status=` (boş), `AVAILABLE`, bilinmeyen durum, sınır dışı sayı ve satır başlangıcı (`page × size`) 2 147 483 647'yi aşan sayfa → **400
+`INVALID_QUERY`** (kırpılmaz).
 **Sorgu dizesi JWT'deki `target` içindedir:** başka sayfa/boyut/süzgeç için aynı JWT kullanılamaz (403).
 
 Örnek istek: `GET /api/v1/internal/menu/kitchen/closed-products?status=OUT_OF_STOCK&page=0&size=20`
@@ -136,8 +139,9 @@ varsayılan 0), `size` (1–100, varsayılan 20). `status=` (boş), `AVAILABLE`,
 
 Sıra `changedAt DESC, productId ASC`; yalnız JWT'deki restoran; `totalElements` aynı süzgeçle, sayfa ile aynı anlık görüntüden
 (`REPEATABLE_READ`); önbellek yok (`Cache-Control: no-store`). `version`, komutun `expectedVersion` alanının karşılaştırıldığı
-değerdir. `active`/`published` ham bayraktır (yorumlanmaz; K-sorusu 5 ve 6 açık). Hata cevapları bu uçta genel Menu hata
-gövdesidir (kesin ret kodu tablosu yalnız komut ucuna aittir).
+değerdir. `active`/`published` ham bayraktır (yorumlanmaz; K-sorusu 5 ve 6 açık). Hatalar da `code` taşır: geçersiz süzgeç veya
+sayfa `400 INVALID_QUERY`, kimlik reddi `401/403 CALLER_REFUSED`; 5xx kodsuzdur. Kitchen bu okumanın 200 dışındaki her cevabını
+"Menu'ye sorulamadı" sayar; kodlar bunu değiştirmez, yalnız bilgi verir.
 
 ## 5. Nisa'nın PR #85 kodu ile karşılaştırma (tahmin yok)
 

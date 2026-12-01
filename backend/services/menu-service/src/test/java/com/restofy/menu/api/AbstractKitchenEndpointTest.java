@@ -66,6 +66,7 @@ abstract class AbstractKitchenEndpointTest {
     void clean() {
         jdbc.update("DELETE FROM product_availability_history");
         jdbc.update("DELETE FROM product_availability_commands");
+        jdbc.update("DELETE FROM kitchen_used_credentials");
         fixture.clean();
     }
 

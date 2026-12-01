@@ -8,6 +8,9 @@ import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.dao.DataAccessException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -50,8 +53,14 @@ import java.util.UUID;
  *       may act for no restaurant at all, so it is 403 for every request.</li>
  * </ol>
  * The restaurant of the request is the one in the verified credential and nowhere else: the body and every header are
- * ignored for it. A used {@code jti} is not stored: a command carries its own idempotency key ({@code commandId}) and the
- * list is read-only, so a replay within 30 seconds is harmless.
+ * ignored for it.
+ *
+ * <p><b>One-time use on the command route.</b> After every other check, the credential's {@code jti} is recorded durably
+ * ({@link KitchenCredentialReplayGuard}) before the command runs; a second use of the same credential is 401
+ * {@code CALLER_REFUSED} ("this attempt did nothing"). Without this, a command refused the first time (for example
+ * {@code VERSION_CONFLICT}, which leaves no record) could be applied by re-sending the same signed request once the state had
+ * changed, although Kitchen treats every refusal as final. If the record cannot be written the request is refused with 503
+ * (an unknown outcome for Kitchen), never let through. The read-only list does not consume its credential.
  */
 final class KitchenCallerFilter extends OncePerRequestFilter {
 
@@ -68,14 +77,18 @@ final class KitchenCallerFilter extends OncePerRequestFilter {
     static final long SKEW_SECONDS = 5;
     static final String REFUSED = "CALLER_REFUSED";
     static final String TOO_LARGE = "REQUEST_TOO_LARGE";
+    static final String CHECK_UNAVAILABLE = "CALLER_CHECK_UNAVAILABLE";
+    private static final Logger LOG = LoggerFactory.getLogger(KitchenCallerFilter.class);
     private static final String SCHEME = "Service ";
     private static final int MAX_CREDENTIAL_LENGTH = 4096;
 
     private final KitchenCallerSettings settings;
+    private final KitchenCredentialReplayGuard replayGuard;
     private final Clock clock;
 
-    KitchenCallerFilter(KitchenCallerSettings settings, Clock clock) {
+    KitchenCallerFilter(KitchenCallerSettings settings, KitchenCredentialReplayGuard replayGuard, Clock clock) {
         this.settings = settings;
+        this.replayGuard = replayGuard;
         this.clock = clock;
     }
 
@@ -125,7 +138,26 @@ final class KitchenCallerFilter extends OncePerRequestFilter {
             reject(response, HttpStatus.FORBIDDEN, REFUSED);
             return;
         }
+        if (route == COMMAND && !firstUse(verified, response)) {
+            return;
+        }
         serve(request, response, chain, body, caller.get(), verified.keyId(), route.authority());
+    }
+
+    /** Records the command credential as used; false (and the response written) for a second use or an unavailable record. */
+    private boolean firstUse(Verified verified, HttpServletResponse response) throws IOException {
+        Instant acceptableUntil = verified.claims().getExpiration().toInstant().plusSeconds(SKEW_SECONDS);
+        try {
+            if (replayGuard.firstUse(verified.keyId(), UUID.fromString(verified.claims().getId()), acceptableUntil)) {
+                return true;
+            }
+            reject(response, HttpStatus.UNAUTHORIZED, REFUSED);
+        } catch (DataAccessException e) {
+            // Class name only: no SQL text, no credential.
+            LOG.warn("Kitchen credential could not be recorded ({}); request refused", e.getClass().getSimpleName());
+            reject(response, HttpStatus.SERVICE_UNAVAILABLE, CHECK_UNAVAILABLE);
+        }
+        return false;
     }
 
     private static Route route(HttpServletRequest request) {

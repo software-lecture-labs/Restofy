@@ -1,5 +1,6 @@
 package com.restofy.menu.infrastructure.security;
 
+import tools.jackson.core.StreamReadFeature;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -26,12 +27,14 @@ import java.util.regex.Pattern;
  * request with it is refused with 403): there is no wildcard and no "all restaurants" default, and a restaurant named in a
  * signed credential is never enough on its own.
  *
- * <p>An invalid setting stops the application at startup; the message names the setting and never shows a value.
+ * <p>An invalid setting stops the application at startup; the message names the setting and never shows a value. A key id
+ * that appears twice in either setting is invalid too.
  */
 final class KitchenCallerSettings {
 
     private static final Pattern KEY_ID = Pattern.compile("[A-Za-z0-9._-]{1,64}");
-    private static final JsonMapper JSON = JsonMapper.builder().build();
+    /** A key id written twice ({@code {"k1":A,"k1":B}}) is an invalid setting, not "the last one wins". */
+    private static final JsonMapper JSON = JsonMapper.builder().enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION).build();
 
     private final Map<String, RSAPublicKey> keys;
     private final Map<String, Set<UUID>> restaurants;

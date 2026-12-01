@@ -107,6 +107,27 @@ class KitchenClosedProductsEndpointApiTests extends AbstractKitchenEndpointTest 
     }
 
     @Test
+    void aPageWhoseRowOffsetDoesNotFitAnIntIs400NotA500() throws Exception {
+        // PR #50 review: page=30000000&size=100 overflowed the offset and answered 500.
+        for (String query : new String[] {"page=30000000&size=100", "page=21474837&size=100", "page=2147483647&size=2",
+                "page=2147483647&size=100"}) {
+            closedProducts(query).andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("INVALID_QUERY"));
+        }
+        // Exactly at the limit (offset <= Integer.MAX_VALUE) is a valid, empty page.
+        for (String query : new String[] {"page=21474836&size=100", "page=2147483647&size=1"}) {
+            closedProducts(query).andExpect(status().isOk()).andExpect(jsonPath("$.items.length()").value(0));
+        }
+    }
+
+    @Test
+    void refusedQueriesCarryAMachineCode() throws Exception {
+        for (String query : new String[] {"status=AVAILABLE", "status=NOPE", "status=", "page=-1", "size=0", "size=101", "page=abc",
+                "size=1.5"}) {
+            closedProducts(query).andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("INVALID_QUERY"));
+        }
+    }
+
+    @Test
     void theQueryStringIsPartOfTheSignedTarget() throws Exception {
         close(3, "OUT_OF_STOCK");
         String credentialForPageZero = TestKitchenCredentials.authorization(KITCHEN, KID, Spec.closed(ALPHA, null, "page=0&size=1"));

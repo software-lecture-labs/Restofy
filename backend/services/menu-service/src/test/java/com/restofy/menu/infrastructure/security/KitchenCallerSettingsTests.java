@@ -70,6 +70,21 @@ class KitchenCallerSettingsTests {
     }
 
     @Test
+    void aKeyIdWrittenTwiceStopsStartupInsteadOfKeepingTheLastOne() {
+        String other = TestKitchenCredentials.publicKey(TestKitchenCredentials.newKey());
+        var keys = assertThrows(IllegalStateException.class, () -> KitchenCallerSettings.parse(
+                "{\"kitchen-1\":\"" + KEY + "\",\"kitchen-1\":\"" + other + "\"}", ""));
+        assertTrue(keys.getMessage().contains("MENU_KITCHEN_CALLER_PUBLIC_KEYS"));
+        assertFalse(keys.getMessage().contains(KEY) || keys.getMessage().contains(other) || keys.getMessage().contains("kitchen-1"));
+
+        String single = "{\"kitchen-1\":\"" + KEY + "\"}";
+        var restaurants = assertThrows(IllegalStateException.class, () -> KitchenCallerSettings.parse(single,
+                "{\"kitchen-1\":[\"" + RESTAURANT + "\"],\"kitchen-1\":[\"" + UUID.randomUUID() + "\"]}"));
+        assertTrue(restaurants.getMessage().contains("MENU_KITCHEN_CALLER_RESTAURANTS"));
+        assertFalse(restaurants.getMessage().contains(RESTAURANT.toString()));
+    }
+
+    @Test
     void aKeyShorterThan2048BitsIsRefused() throws Exception {
         var generator = java.security.KeyPairGenerator.getInstance("RSA");
         generator.initialize(1024);

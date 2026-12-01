@@ -39,7 +39,8 @@ class KitchenInternalSecurityConfiguration {
 
     @Bean
     @Order(-1)
-    SecurityFilterChain kitchenInternalChain(HttpSecurity http, KitchenCallerSettings settings) {
+    SecurityFilterChain kitchenInternalChain(HttpSecurity http, KitchenCallerSettings settings,
+            KitchenCredentialReplayGuard replayGuard) {
         http.securityMatcher(KITCHEN_PATH)
                 .csrf(AbstractHttpConfigurer::disable)
                 .formLogin(AbstractHttpConfigurer::disable)
@@ -52,7 +53,7 @@ class KitchenInternalSecurityConfiguration {
                                 HttpStatus.UNAUTHORIZED, KitchenCallerFilter.REFUSED))
                         .accessDeniedHandler((request, response, e) -> KitchenCallerFilter.reject(response,
                                 HttpStatus.FORBIDDEN, KitchenCallerFilter.REFUSED)))
-                .addFilterBefore(new KitchenCallerFilter(settings, Clock.systemUTC()), AuthorizationFilter.class)
+                .addFilterBefore(new KitchenCallerFilter(settings, replayGuard, Clock.systemUTC()), AuthorizationFilter.class)
                 .authorizeHttpRequests(requests -> requests
                         .requestMatchers(HttpMethod.POST, KitchenCallerFilter.COMMAND_PATH)
                         .hasAuthority(KitchenCallerFilter.COMMAND_AUTHORITY)

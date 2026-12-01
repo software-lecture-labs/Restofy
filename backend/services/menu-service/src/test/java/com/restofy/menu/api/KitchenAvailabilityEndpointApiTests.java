@@ -193,6 +193,32 @@ class KitchenAvailabilityEndpointApiTests extends AbstractKitchenEndpointTest {
         assertEquals(0, count("product_availability_commands"));
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"99999999999999999999", "-99999999999999999999", "9223372036854775808", "1e30", "-1e30", "1.5",
+            "1.0", "\"1\"", "true"})
+    void anExpectedVersionOutOfRangeOrNotAWholeNumberIsInvalidCommandNotMalformed(String version) throws Exception {
+        // PR #50 review: valid JSON whose number does not fit a long was MALFORMED_REQUEST, so Kitchen retried it forever.
+        String json = "{\"commandId\":\"" + UUID.randomUUID() + "\",\"productId\":\"" + product
+                + "\",\"targetStatus\":\"OUT_OF_STOCK\",\"reasonCode\":\"SOLD_OUT\",\"expectedVersion\":" + version + "}";
+        command(bytes(json)).andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("INVALID_COMMAND"));
+        assertEquals("AVAILABLE/0", state(product));
+        assertEquals(0, count("product_availability_commands"));
+    }
+
+    @Test
+    void theLargestLongIsAValidExpectedVersionThatSimplyDoesNotMatch() throws Exception {
+        command(commandBody(UUID.randomUUID(), product, "OUT_OF_STOCK", "SOLD_OUT", Long.MAX_VALUE)).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("VERSION_CONFLICT"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"{\"expectedVersion\": 1e", "{\"expectedVersion\": 12", "{\"commandId\": 01}", "{\"expectedVersion\": 1.}"})
+    void brokenJsonStaysMalformedEvenAroundNumbers(String json) throws Exception {
+        // Jackson reports the first problem it meets while reading. A number that is out of range is read before a missing
+        // closing brace, so such a body is INVALID_COMMAND: also correct, as no retry of it can ever succeed.
+        command(bytes(json)).andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("MALFORMED_REQUEST"));
+    }
+
     @Test
     void validJsonOfTheWrongShapeIsInvalidCommand() throws Exception {
         for (String json : new String[] {"[]", "[1,2]", "\"text\"", "42"}) {
