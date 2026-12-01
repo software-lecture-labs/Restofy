@@ -53,10 +53,6 @@ export const en: MessageShape<typeof tr> = {
     temporarilyClosed: "Temporarily closed",
     unavailable: "Cannot be ordered right now",
   },
-  card: {
-    noImage: "No photo",
-    details: "See details of {name}",
-  },
   detail: {
     back: "Back to menu",
     description: "Description",
@@ -89,6 +85,10 @@ export const en: MessageShape<typeof tr> = {
     empty: {
       title: "The menu is not ready yet",
       text: "This restaurant is not showing any items right now. Please look again in a moment or ask our staff.",
+    },
+    categoryUnavailable: {
+      title: "This category is no longer shown",
+      text: "The category you chose may have been closed or changed. Clear the filters to see the whole menu.",
     },
     noResults: {
       title: "No results",

@@ -66,3 +66,91 @@ it("rejects a redirect target from a malformed response", async () => {
   await screen.findByRole("alert");
   expect(replace).not.toHaveBeenCalled();
 });
+
+const openedResponse = (id: string, csrf = "c".repeat(43)) =>
+  new Response(JSON.stringify({ tableSession: { restaurantId: id }, csrfToken: csrf }), { status: 201 });
+const secondRestaurant = "87654321-4321-4321-4321-210987654321";
+
+it("opens a second QR scanned in the same tab after the first one failed", async () => {
+  request.mockResolvedValueOnce(new Response(null, { status: 404 })).mockResolvedValueOnce(openedResponse(restaurantId));
+  renderMenu(<StrictMode><QrEntryScreen /></StrictMode>);
+  expect(await screen.findByRole("alert")).toBeInTheDocument();
+  expect(window.location.hash).toBe("");
+
+  window.location.hash = "#token=" + "b".repeat(43);
+  await waitFor(() => expect(replace).toHaveBeenCalledWith("/menu/" + restaurantId));
+  expect(request).toHaveBeenCalledTimes(2);
+  expect(JSON.parse(String(request.mock.calls[1][1].body))).toEqual({ qrToken: "b".repeat(43) });
+  expect(window.location.hash).toBe("");
+  expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+});
+
+it("clears the new fragment before sending, and sends one request per scan", async () => {
+  request.mockResolvedValueOnce(new Response(null, { status: 404 }));
+  renderMenu(<QrEntryScreen />);
+  await screen.findByRole("alert");
+  let hashWhenSent = "unset";
+  request.mockImplementationOnce(() => {
+    hashWhenSent = window.location.hash;
+    return Promise.resolve(openedResponse(restaurantId));
+  });
+  window.location.hash = "#token=" + "d".repeat(43);
+  await waitFor(() => expect(replace).toHaveBeenCalled());
+  expect(hashWhenSent).toBe("");
+  expect(request).toHaveBeenCalledTimes(2);
+});
+
+it("lets the newest scan win when an older answer arrives late", async () => {
+  let resolveFirst: (value: Response) => void = () => undefined;
+  request
+    .mockImplementationOnce(() => new Promise<Response>((resolve) => { resolveFirst = resolve; }))
+    .mockResolvedValueOnce(openedResponse(secondRestaurant));
+  renderMenu(<QrEntryScreen />);
+  await waitFor(() => expect(request).toHaveBeenCalledTimes(1));
+  const firstSignal = request.mock.calls[0][1].signal as AbortSignal;
+
+  window.location.hash = "#token=" + "e".repeat(43);
+  await waitFor(() => expect(replace).toHaveBeenCalledWith("/menu/" + secondRestaurant));
+  expect(firstSignal.aborted).toBe(true);
+
+  resolveFirst(openedResponse(restaurantId));
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  expect(replace).toHaveBeenCalledTimes(1);
+  expect(replace).not.toHaveBeenCalledWith("/menu/" + restaurantId);
+});
+
+it("does not let a late failure of an older scan replace the newer result", async () => {
+  let rejectFirst: (reason: unknown) => void = () => undefined;
+  request
+    .mockImplementationOnce(() => new Promise<Response>((_, reject) => { rejectFirst = reject; }))
+    .mockResolvedValueOnce(openedResponse(restaurantId));
+  renderMenu(<QrEntryScreen />);
+  await waitFor(() => expect(request).toHaveBeenCalledTimes(1));
+  window.location.hash = "#token=" + "f".repeat(43);
+  await waitFor(() => expect(replace).toHaveBeenCalledWith("/menu/" + restaurantId));
+  rejectFirst(new TypeError("network"));
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+});
+
+it("ignores a hash change that carries no fragment", async () => {
+  request.mockResolvedValueOnce(new Response(null, { status: 404 }));
+  renderMenu(<QrEntryScreen />);
+  await screen.findByRole("alert");
+  window.dispatchEvent(new HashChangeEvent("hashchange"));
+  await new Promise((resolve) => setTimeout(resolve, 10));
+  expect(request).toHaveBeenCalledTimes(1);
+});
+
+it("keeps the guest CSRF proof of the newest scan in memory for the activity signal", async () => {
+  const { resetGuestSession, noteGuestActivity } = await import("../api/guest-session");
+  resetGuestSession();
+  request.mockResolvedValueOnce(openedResponse(restaurantId, "k".repeat(43))).mockResolvedValue(new Response("{}", { status: 200 }));
+  renderMenu(<QrEntryScreen />);
+  await waitFor(() => expect(replace).toHaveBeenCalled());
+  noteGuestActivity(0);
+  await waitFor(() => expect(request).toHaveBeenCalledTimes(2));
+  expect(request.mock.calls[1][0]).toBe("/api/v1/qr/guest-sessions/activity");
+  expect(request.mock.calls[1][1].headers).toEqual({ "X-Guest-CSRF": "k".repeat(43) });
+  expect(JSON.stringify({ ...window.localStorage, ...window.sessionStorage })).not.toContain("k".repeat(43));
+});

@@ -1,6 +1,6 @@
 /**
- * Customer menu texts, Turkish. They live with the feature (the shared message files belong to the platform) and are merged
- * into the page's messages by the menu route layout under the `customerMenu` namespace.
+ * Customer menu texts, Turkish. They live with the feature because the shared message files belong to the platform;
+ * `useMenuText` reads them directly, so no route has to merge them into the page's messages.
  */
 export const tr = {
   entry: {
@@ -53,10 +53,6 @@ export const tr = {
     temporarilyClosed: "Geçici olarak kapalı",
     unavailable: "Şu an sipariş verilemiyor",
   },
-  card: {
-    noImage: "Fotoğraf yok",
-    details: "{name} ayrıntılarını gör",
-  },
   detail: {
     back: "Menüye dön",
     description: "Açıklama",
@@ -89,6 +85,10 @@ export const tr = {
     empty: {
       title: "Menü henüz hazır değil",
       text: "Bu restoran şu anda menüde ürün göstermiyor. Lütfen biraz sonra tekrar bakın veya garsonumuza sorun.",
+    },
+    categoryUnavailable: {
+      title: "Bu kategori artık gösterilmiyor",
+      text: "Seçtiğiniz kategori kapatılmış veya değişmiş olabilir. Filtreleri temizleyip menünün tamamını görebilirsiniz.",
     },
     noResults: {
       title: "Sonuç bulunamadı",

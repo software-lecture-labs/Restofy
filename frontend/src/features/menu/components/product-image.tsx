@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import { useMenuText } from "../i18n/use-menu-text";
 import { safeImageUrl } from "../model/format";
 
 type ProductImageProps = Readonly<{
@@ -13,19 +12,17 @@ type ProductImageProps = Readonly<{
 }>;
 
 /**
- * The product photo, or a plain tile when there is none (or it fails to load). Only https photos are shown. A plain img is
+ * The product photo, or a plain decorative tile (hidden from screen readers) when there is none (or it fails to load). Only https photos are shown. A plain img is
  * used because the photo hosts are not known to the app's image optimizer configuration.
  */
 export function ProductImage({ url, name, className = "", priority = false, dimmed = false }: ProductImageProps) {
-  const t = useMenuText();
   const [failedUrl, setFailedUrl] = useState<string | null>(null);
   const safe = safeImageUrl(url);
 
   if (!safe || failedUrl === safe) {
     return (
       <div
-        role="img"
-        aria-label={t("card.noImage")}
+        aria-hidden="true"
         className={`grid place-items-center bg-surface-muted text-fg-muted ${className}`}
       >
         <svg aria-hidden="true" viewBox="0 0 24 24" className="size-8" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">

@@ -13,12 +13,14 @@ vi.mock("next/navigation", () => ({
   usePathname: () => "/menu/r",
   useSearchParams: () => new URLSearchParams(search),
 }));
+vi.mock("../api/guest-session", () => ({ noteGuestActivity: vi.fn() }));
 vi.mock("../api/menu-api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../api/menu-api")>()),
   fetchCategories: vi.fn(),
   fetchProducts: vi.fn(),
 }));
 
+import { noteGuestActivity } from "../api/guest-session";
 import { fetchCategories, fetchProducts } from "../api/menu-api";
 import { useProductList } from "../hooks/use-product-list";
 import { MenuScreen } from "./menu-screen";
@@ -213,4 +215,109 @@ it.each(["resolve", "reject"])("ignores a previous A pagination %s after A to B 
   expect(view.result.current.items.map(item => item.id)).toEqual(["p1"]);
   expect(view.result.current.loadMoreFailed).toBe(false);
   expect(view.result.current.loadingMore).toBe(false);
+});
+
+describe("MenuScreen review fixes", () => {
+  it("shows one error panel when categories and products both answer 404", async () => {
+    categories.mockRejectedValue(new ApiError(404));
+    products.mockRejectedValue(new ApiError(404));
+    show();
+    expect(await screen.findByRole("alert")).toHaveTextContent("Menüye ulaşılamıyor");
+    expect(screen.getAllByRole("alert")).toHaveLength(1);
+    expect(screen.queryByText("Kategoriler yüklenemedi")).not.toBeInTheDocument();
+  });
+
+  it("warns about the categories only when the products did load", async () => {
+    categories.mockRejectedValue(new ApiError(503));
+    show();
+    expect(await screen.findByRole("heading", { level: 3, name: "Izgara Köfte" })).toBeInTheDocument();
+    expect(await screen.findByText("Kategoriler yüklenemedi")).toBeInTheDocument();
+  });
+
+  it("does not call a closed category a session error, and offers to clear the filters", async () => {
+    search = "category=c1";
+    products.mockRejectedValueOnce(new ApiError(404)).mockResolvedValue(page());
+    show();
+    expect(await screen.findByText("Bu kategori artık gösterilmiyor")).toBeInTheDocument();
+    expect(screen.queryByText("Menüye ulaşılamıyor")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Filtreleri temizle" }));
+    expect(replace).toHaveBeenLastCalledWith("/menu/r", { scroll: false });
+  });
+
+  it("treats a 400 for a chosen category the same way", async () => {
+    search = "category=c1&sub=s1";
+    products.mockRejectedValueOnce(new ApiError(400)).mockResolvedValue(page());
+    show();
+    expect(await screen.findByText("Bu kategori artık gösterilmiyor")).toBeInTheDocument();
+  });
+
+  it("keeps a real session error when a category filter is active but the categories failed too", async () => {
+    search = "category=c1";
+    categories.mockRejectedValue(new ApiError(404));
+    products.mockRejectedValue(new ApiError(404));
+    show();
+    expect(await screen.findByRole("alert")).toHaveTextContent("Menüye ulaşılamıyor");
+  });
+
+  it("keeps a session error for a 404 without any category filter", async () => {
+    search = "q=kofte";
+    products.mockRejectedValue(new ApiError(404));
+    show();
+    expect(await screen.findByRole("alert")).toHaveTextContent("Menüye ulaşılamıyor");
+  });
+
+  it("reports guest activity only from real interactions", async () => {
+    vi.mocked(noteGuestActivity).mockClear();
+    show();
+    fireEvent.click(await screen.findByRole("button", { name: "Ana yemek" }));
+    expect(noteGuestActivity).toHaveBeenCalledTimes(1);
+    const link = screen.getByRole("link", { name: /Izgara Köfte/ });
+    link.addEventListener("click", (event) => event.preventDefault());
+    fireEvent.click(link);
+    expect(noteGuestActivity).toHaveBeenCalledTimes(2);
+  });
+
+  it("does not report activity for an untouched page", async () => {
+    vi.mocked(noteGuestActivity).mockClear();
+    show();
+    await screen.findByRole("heading", { level: 3, name: "Izgara Köfte" });
+    expect(noteGuestActivity).not.toHaveBeenCalled();
+  });
+});
+
+describe("fresh category failure verification", () => {
+  it("rejects stale category success when the guest session has expired", async () => {
+    const view = show();
+    await screen.findByRole("heading", { level: 3 });
+    products.mockRejectedValue(new ApiError(404));
+    search = "category=c1";
+    view.rerender(<MenuScreen restaurantRef="r" />);
+    expect(await screen.findByRole("alert")).toHaveTextContent("Menüye ulaşılamıyor");
+    expect(screen.queryByText("Bu kategori artık gösterilmiyor")).not.toBeInTheDocument();
+    expect(products).toHaveBeenLastCalledWith("r", { page: 0, size: 1 });
+    expect(products).toHaveBeenCalledTimes(3);
+    expect(categories).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not claim a category closed when verification is unavailable", async () => {
+    search = "category=c1";
+    products.mockRejectedValueOnce(new ApiError(404)).mockRejectedValueOnce(new ApiError(503));
+    show();
+    expect(await screen.findByRole("alert")).toHaveTextContent("Restoran şu an doğrulanamıyor");
+    expect(products).toHaveBeenCalledTimes(2);
+  });
+
+  it("ignores a delayed verification after filters change", async () => {
+    let finish!: (value: ProductPage) => void;
+    search = "category=c1";
+    products.mockRejectedValueOnce(new ApiError(404)).mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
+    const view = show();
+    await waitFor(() => expect(products).toHaveBeenCalledTimes(2));
+    search = "";
+    view.rerender(<MenuScreen restaurantRef="r" />);
+    await screen.findByRole("heading", { level: 3 });
+    await act(async () => finish(page()));
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(products).toHaveBeenCalledTimes(3);
+  });
 });

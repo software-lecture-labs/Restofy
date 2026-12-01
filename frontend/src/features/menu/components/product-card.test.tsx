@@ -1,5 +1,5 @@
-import { screen } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { fireEvent, screen } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
 import { card } from "../testing/fixtures";
 import { renderMenu } from "../testing/render-menu";
 import { ProductCard } from "./product-card";
@@ -37,10 +37,34 @@ describe("ProductCard", () => {
     expect(screen.getByText("Şu an sipariş verilemiyor")).toBeInTheDocument();
   });
 
-  it("omits the summary when there is none and shows a tile without a photo", () => {
-    renderCard({ summary: null, imageUrl: null });
+  it("omits the summary when there is none and hides the decorative tile from screen readers", () => {
+    const { container } = renderCard({ summary: null, imageUrl: null });
     expect(screen.queryByText("Közde pişmiş, yanında pilav")).not.toBeInTheDocument();
-    expect(screen.getByRole("img", { name: "Fotoğraf yok" })).toBeInTheDocument();
+    expect(screen.queryByRole("img")).not.toBeInTheDocument();
+    const tile = container.querySelector("a > div[aria-hidden]");
+    expect(tile).toHaveAttribute("aria-hidden", "true");
+  });
+
+  it("names the link from its own content: name, summary, price and stock state", () => {
+    renderCard({ availability: "OUT_OF_STOCK", canOrder: false });
+    const link = screen.getByRole("link");
+    expect(link).not.toHaveAttribute("aria-label");
+    expect(link).toHaveAccessibleName(/Izgara Köfte/);
+    expect(link).toHaveAccessibleName(/250,00/);
+    expect(link).toHaveAccessibleName(/Tükendi/);
+  });
+
+  it("reports the opening of a product", () => {
+    const onOpen = vi.fn();
+    renderMenu(
+      <ul>
+        <ProductCard product={card()} href="/menu/r/products/p1" onOpen={onOpen} />
+      </ul>,
+    );
+    const link = screen.getByRole("link");
+    link.addEventListener("click", (event) => event.preventDefault());
+    fireEvent.click(link);
+    expect(onOpen).toHaveBeenCalledTimes(1);
   });
 
   it("never loads a non-https photo", () => {

@@ -2,12 +2,13 @@
 
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
-import { fetchCategories } from "../api/menu-api";
+import { noteGuestActivity } from "../api/guest-session";
+import { fetchCategories, fetchProducts } from "../api/menu-api";
 import { useDebouncedValue } from "../hooks/use-debounced-value";
 import { useProductList } from "../hooks/use-product-list";
 import { useRemote } from "../hooks/use-remote";
 import { useMenuText } from "../i18n/use-menu-text";
-import { menuErrorKind } from "../model/errors";
+import { menuErrorKind, type MenuErrorKind } from "../model/errors";
 import { DEFAULT_SORT, SORT_OPTIONS, type SortOption } from "../model/types";
 import { CategoryBar } from "./category-bar";
 import { ErrorPanel } from "./error-panel";
@@ -63,7 +64,10 @@ export function MenuScreen({ restaurantRef }: Readonly<{ restaurantRef: string }
   useEffect(() => {
     if (debouncedSearch !== draft || draft.source !== urlSearch) return;
     const trimmed = debouncedSearch.value.trim();
-    if (trimmed !== urlSearch.trim()) update({ q: trimmed || undefined });
+    if (trimmed !== urlSearch.trim()) {
+      noteGuestActivity();
+      update({ q: trimmed || undefined });
+    }
   }, [debouncedSearch, draft, urlSearch, update]);
 
   const loadCategories = useCallback(() => fetchCategories(restaurantRef), [restaurantRef]);
@@ -76,6 +80,35 @@ export function MenuScreen({ restaurantRef }: Readonly<{ restaurantRef: string }
   });
 
   const filtered = Boolean(categoryId || urlSearch.trim());
+
+  const productsFailure: MenuErrorKind | null = products.error === undefined ? null : menuErrorKind(products.error);
+  const categoryRelated = categoryId !== undefined && (productsFailure === "session" || productsFailure === "invalidLink");
+  const failureScope = `${restaurantRef}?${params.toString()}`;
+  const [verification, setVerification] = useState<{
+    scope: string; error: unknown; kind: MenuErrorKind | "category";
+  } | null>(null);
+
+  useEffect(() => {
+    if (!categoryRelated) return;
+    let active = true;
+    // A fresh, unfiltered read proves access to this restaurant now; cached categories cannot prove a live session.
+    fetchProducts(restaurantRef, { page: 0, size: 1 }).then(
+      () => { if (active) setVerification({ scope: failureScope, error: products.error, kind: "category" }); },
+      (error: unknown) => { if (active) setVerification({ scope: failureScope, error: products.error, kind: menuErrorKind(error) }); },
+    );
+    return () => { active = false; };
+  }, [categoryRelated, restaurantRef, failureScope, products.error]);
+
+  const verified = verification?.scope === failureScope && verification.error === products.error ? verification.kind : null;
+  const waitingForCategories = categoryRelated && verified === null;
+  const categoryUnavailable = categoryRelated && verified === "category";
+  const visibleFailure = categoryRelated && verified !== "category" ? verified : productsFailure;
+  const showCategoriesNotice = categories.error !== undefined && !products.loading && products.error === undefined;
+
+  function select(category: string | undefined, sub?: string) {
+    noteGuestActivity();
+    update({ category, sub });
+  }
 
   function clearFilters() {
     setSearch("");
@@ -99,9 +132,12 @@ export function MenuScreen({ restaurantRef }: Readonly<{ restaurantRef: string }
         search={search}
         onSearch={setSearch}
         sort={sort}
-        onSort={(value) => update({ sort: value === DEFAULT_SORT ? undefined : value })}
+        onSort={(value) => {
+          noteGuestActivity();
+          update({ sort: value === DEFAULT_SORT ? undefined : value });
+        }}
       />
-      {categories.error !== undefined && (
+      {showCategoriesNotice && (
         <StatePanel
           role="alert"
           title={t("states.categoriesFailed")}
@@ -114,14 +150,22 @@ export function MenuScreen({ restaurantRef }: Readonly<{ restaurantRef: string }
           categories={categories.data.categories}
           categoryId={categoryId}
           subcategoryId={subcategoryId}
-          onSelect={(category, sub) => update({ category, sub })}
+          onSelect={select}
         />
       )}
 
       <section aria-label={t("list.productsLabel")}>
-        {products.loading && <ProductGridSkeleton />}
-        {!products.loading && products.error !== undefined && (
-          <ErrorPanel kind={menuErrorKind(products.error)} onRetry={products.reload} />
+        {(products.loading || waitingForCategories) && <ProductGridSkeleton />}
+        {!products.loading && categoryUnavailable && (
+          <StatePanel
+            role="alert"
+            title={t("states.categoryUnavailable.title")}
+            text={t("states.categoryUnavailable.text")}
+            actions={<PrimaryAction onClick={clearFilters}>{t("states.noResults.clear")}</PrimaryAction>}
+          />
+        )}
+        {!products.loading && !waitingForCategories && !categoryUnavailable && visibleFailure !== null && (
+          <ErrorPanel kind={visibleFailure} onRetry={products.reload} />
         )}
         {!products.loading && products.error === undefined && products.items.length === 0 && (
           <StatePanel
@@ -138,6 +182,7 @@ export function MenuScreen({ restaurantRef }: Readonly<{ restaurantRef: string }
                   key={product.id}
                   product={product}
                   href={`/menu/${encodeURIComponent(restaurantRef)}/products/${encodeURIComponent(product.id)}`}
+                  onOpen={() => noteGuestActivity()}
                 />
               ))}
             </ul>
@@ -151,7 +196,10 @@ export function MenuScreen({ restaurantRef }: Readonly<{ restaurantRef: string }
                 <button
                   type="button"
                   disabled={products.loadingMore}
-                  onClick={products.loadMore}
+                  onClick={() => {
+                    noteGuestActivity();
+                    products.loadMore();
+                  }}
                   className="inline-flex h-12 items-center rounded-full border border-line bg-surface px-6 font-semibold text-fg hover:border-brand focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:opacity-60"
                 >
                   {products.loadingMore ? t("list.loadingMore") : t("list.loadMore")}

@@ -2,7 +2,6 @@
 
 import Link from "next/link";
 import { RestofyLogo } from "@/shared/components/brand/restofy-logo";
-import { ThemeToggle } from "@/shared/components/theme/theme-toggle";
 import { LanguageSwitch } from "./language-switch";
 
 export function MenuHeader({ homeHref }: Readonly<{ homeHref: string }>) {
@@ -14,7 +13,6 @@ export function MenuHeader({ homeHref }: Readonly<{ homeHref: string }>) {
         </Link>
         <div className="flex items-center gap-2">
           <LanguageSwitch />
-          <ThemeToggle />
         </div>
       </div>
     </header>

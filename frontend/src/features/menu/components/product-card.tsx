@@ -1,17 +1,15 @@
 "use client";
 
 import Link from "next/link";
-import { useMenuText } from "../i18n/use-menu-text";
 import { availabilityView } from "../model/format";
 import type { ProductCard as ProductCardModel } from "../model/types";
 import { AvailabilityBadge } from "./availability-badge";
 import { PriceLabel } from "./price-label";
 import { ProductImage } from "./product-image";
 
-type ProductCardProps = Readonly<{ product: ProductCardModel; href: string }>;
+type ProductCardProps = Readonly<{ product: ProductCardModel; href: string; onOpen?: () => void }>;
 
-export function ProductCard({ product, href }: ProductCardProps) {
-  const t = useMenuText();
+export function ProductCard({ product, href, onOpen }: ProductCardProps) {
   const view = availabilityView(product.availability, product.canOrder);
   const orderable = view === "available";
 
@@ -19,7 +17,7 @@ export function ProductCard({ product, href }: ProductCardProps) {
     <li className="group">
       <Link
         href={href}
-        aria-label={t("card.details", { name: product.name })}
+        onClick={onOpen}
         className="flex h-full flex-col overflow-hidden rounded-2xl border border-line bg-surface transition-[border-color,transform] duration-200 hover:border-brand focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand motion-safe:hover:-translate-y-0.5"
       >
         <ProductImage url={product.imageUrl} name="" className="aspect-[4/3] w-full" dimmed={!orderable} />

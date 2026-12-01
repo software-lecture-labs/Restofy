@@ -1,6 +1,9 @@
 import { ApiError } from "@/shared/lib/api";
+import { qrUrl } from "./guest-session";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export type OpenedQrSession = Readonly<{ restaurantId: string; csrfToken: unknown }>;
 
 /** Consume the fragment before making any request. Credentials never enter persistent storage. */
 export function takeQrToken(): string | null {
@@ -10,11 +13,14 @@ export function takeQrToken(): string | null {
   return match?.[1] ?? null;
 }
 
-/** Guest bootstrap uses Origin + JSON, and must not use the staff client's CSRF retry. */
-export async function openQrSession(qrToken: string): Promise<string> {
+/**
+ * Guest bootstrap uses Origin + JSON, and must not use the staff client's CSRF retry. The caller decides whether the
+ * answer is still wanted and only then remembers the CSRF proof it carries.
+ */
+export async function openQrSession(qrToken: string, signal?: AbortSignal): Promise<OpenedQrSession> {
   let response: Response;
   try {
-    response = await fetch("/api/v1/qr/table-sessions/open", {
+    response = await fetch(qrUrl("/table-sessions/open"), {
       method: "POST",
       credentials: "include",
       cache: "no-store",
@@ -22,6 +28,7 @@ export async function openQrSession(qrToken: string): Promise<string> {
       referrerPolicy: "no-referrer",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ qrToken }),
+      signal,
     });
   } catch {
     throw new ApiError(0);
@@ -35,5 +42,5 @@ export async function openQrSession(qrToken: string): Promise<string> {
   const session = body.tableSession;
   if (typeof session !== "object" || session === null || !("restaurantId" in session)
       || typeof session.restaurantId !== "string" || !UUID.test(session.restaurantId)) throw new ApiError(0);
-  return session.restaurantId;
+  return { restaurantId: session.restaurantId, csrfToken: "csrfToken" in body ? body.csrfToken : null };
 }
