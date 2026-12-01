@@ -137,9 +137,16 @@ public class OrderCatalogService {
         // A product whose category cannot be resolved cannot be shown: fail closed.
         boolean published = placement != null && ProductEligibility.of(product, placement, status).isVisibleToCustomer();
 
-        CatalogMoney.Conversion price = product.isPriceIncludesVat()
-                ? CatalogMoney.toMinor(product.getBasePrice(), product.getCurrency())
-                : CatalogMoney.Conversion.refused(PriceIssue.VAT_EXCLUSIVE);
+        // The currency is checked first: an unsupported currency is UNSUPPORTED_CURRENCY whether or not VAT is included, so
+        // Order never receives an unsupported code without that marker (it treats such an answer as invalid).
+        CatalogMoney.Conversion price;
+        if (!CatalogMoney.isSupported(product.getCurrency())) {
+            price = CatalogMoney.Conversion.refused(PriceIssue.UNSUPPORTED_CURRENCY);
+        } else if (!product.isPriceIncludesVat()) {
+            price = CatalogMoney.Conversion.refused(PriceIssue.VAT_EXCLUSIVE);
+        } else {
+            price = CatalogMoney.toMinor(product.getBasePrice(), product.getCurrency());
+        }
 
         List<OrderCatalogOption> optionViews = productOptions.stream().sorted(OPTION_ORDER)
                 .map(option -> optionView(product, option)).toList();

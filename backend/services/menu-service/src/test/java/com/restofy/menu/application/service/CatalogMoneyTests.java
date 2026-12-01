@@ -38,6 +38,12 @@ class CatalogMoneyTests {
     }
 
     @ParameterizedTest
+    @CsvSource({"TRY,true", "JPY,true", "KWD,true", "EUR,true", "XAU,false", "XXX,false", "AAA,false", "ZZZ,false"})
+    void onlyACurrencyWithItsOwnMinorUnitIsSupported(String currency, boolean supported) {
+        assertEquals(supported, CatalogMoney.isSupported(currency));
+    }
+
+    @ParameterizedTest
     @CsvSource({"10000000000.01,TRY", "999999999999999.99,TRY", "100000000000000,TRY"})
     void anAmountBeyondTheOrderRangeIsRefused(String amount, String currency) {
         var result = CatalogMoney.toMinor(new BigDecimal(amount), currency);

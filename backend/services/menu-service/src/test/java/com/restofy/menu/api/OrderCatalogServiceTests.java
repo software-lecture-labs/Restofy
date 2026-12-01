@@ -193,6 +193,29 @@ class OrderCatalogServiceTests {
         assertTrue(p.orderable(), "orderability is a separate axis from price representability");
     }
 
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({"XAU, true", "AAA, true", "XAU, false", "AAA, false"})
+    void anUnsupportedCurrencyIsReportedAsSuchWhetherOrNotVatIsIncluded(String currency, boolean includesVat) {
+        // Regression (PR #49 review): a VAT-exclusive price used to answer VAT_EXCLUSIVE without looking at the currency.
+        UUID id = product("Gold", "100");
+        jdbc.update("UPDATE products SET currency = ?, price_includes_vat = ? WHERE id = ?", currency, includesVat, id);
+
+        OrderCatalogProduct p = one(ALPHA, id);
+
+        assertNull(p.grossPriceMinor());
+        assertEquals(PriceIssue.UNSUPPORTED_CURRENCY, p.priceIssue());
+        assertEquals(currency, p.currency());
+        assertEquals(includesVat, p.priceIncludesVat());
+    }
+
+    @Test
+    void aSupportedCurrencyWithoutVatIsStillVatExclusive() {
+        UUID id = product("Net yen", "100");
+        jdbc.update("UPDATE products SET currency = 'JPY', price_includes_vat = FALSE WHERE id = ?", id);
+
+        assertEquals(PriceIssue.VAT_EXCLUSIVE, one(ALPHA, id).priceIssue());
+    }
+
     @Test
     void aVatRateThatIsNotAWholeNumberOfBasisPointsIsNotRounded() {
         UUID id = product("Odd rate", "10");

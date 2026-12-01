@@ -27,13 +27,16 @@ final class CatalogMoney {
     private CatalogMoney() {
     }
 
+    /**
+     * Whether the code is a currency with its own minor unit. Menu stores any {@code [A-Z]{3}} code, so an unknown code
+     * (such as AAA) and a code without a minor unit (such as XAU, gold) are both possible and both unsupported.
+     */
+    static boolean isSupported(String currencyCode) {
+        return fractionDigits(currencyCode) >= 0;
+    }
+
     static Conversion toMinor(BigDecimal amount, String currencyCode) {
-        int digits;
-        try {
-            digits = Currency.getInstance(currencyCode).getDefaultFractionDigits();
-        } catch (IllegalArgumentException e) {
-            return Conversion.refused(PriceIssue.UNSUPPORTED_CURRENCY);
-        }
+        int digits = fractionDigits(currencyCode);
         if (digits < 0) {
             return Conversion.refused(PriceIssue.UNSUPPORTED_CURRENCY);
         }
@@ -46,6 +49,15 @@ final class CatalogMoney {
             return minor < 0 || minor > MAX_MINOR ? Conversion.refused(PriceIssue.AMOUNT_OUT_OF_RANGE) : Conversion.of(minor);
         } catch (ArithmeticException e) {
             return Conversion.refused(PriceIssue.AMOUNT_OUT_OF_RANGE);
+        }
+    }
+
+    /** The currency's minor-unit digits, or -1 when the code is unknown or has no minor unit. */
+    private static int fractionDigits(String currencyCode) {
+        try {
+            return Currency.getInstance(currencyCode).getDefaultFractionDigits();
+        } catch (IllegalArgumentException | NullPointerException e) {
+            return -1;
         }
     }
 

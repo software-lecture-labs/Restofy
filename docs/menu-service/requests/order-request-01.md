@@ -10,7 +10,7 @@
 | **Bağlı PDA görevi** | MENU-INT-02 — Order → Menu için gerekli API'lerin sağlanması |
 | **Durum** | **Order yanıtladı (PR #79, henüz `dev`'de değil); Menu HTTP ucu uygulandı ve gerçek Order ile yerelde doğrulandı** ([ADR-MENU-009](../../decisions/ADR-MENU-009-order-katalog-http-ucu.md)). Üretimde uç, Order açık anahtarı ve restoran yetki listesi tanımlanana kadar kapalıdır |
 
-Bu belge bir taleptir. Order, Auth, Kitchen veya QR kodunda değişiklik içermez. İlk commit'te yalnız belgeydi; MENU-INT-02 ile Menu tarafında kararlardan bağımsız iç katman eklendi (`OrderCatalogService`, kimliği doğrulanmış çağıran kapısı, DTO'lar, testler). Aşağıdaki "Mevcut" bölümleri bu eklemeden **önceki** `dev` durumunu anlatır; "İstenen" ve "Öneri" başlıklarından HTTP ucu ve servis kimliği **uygulanmamıştır**. Neyin yapıldığı ve neyin beklediği: bölüm 9.
+Bu belge bir taleptir ve Order, Auth, Kitchen veya QR kodunda değişiklik içermez. 24 Kasım'da yalnız belgeydi. MENU-INT-02 ile önce Menu'de iç katman (`OrderCatalogService`, DTO'lar, testler), 28 Kasım'da da HTTP ucu, servis JWT doğrulaması, iki ENV ve Compose bağlantısı eklendi; gerçek Order (PR #79 dalı) ile yerelde uçtan uca doğrulandı. Bölüm 2–8, 24 Kasım'daki **talep anını** anlatır ("Mevcut" başlıkları o günkü `dev`'dir). **Güncel durum: bölüm 9 ve 10.**
 
 ## Dayanak
 
@@ -246,21 +246,22 @@ Order'dan (Hamza) beklenen kararlar:
 
 Kararlar bu belgeye yanıt olarak (PR yorumu veya ayrı yanıt belgesi) geldikten sonra MENU-INT-02 kapsamında Menu tarafında iç uç, servis kimliği doğrulaması (fail-closed) ve sözleşme testleri ayrı bir PR'da geliştirilecek. Order'daki gerçek HTTP adaptörü Order ekibinin işidir.
 
-## 9. MENU-INT-02 uygulama durumu (Menu tarafı)
+## 9. MENU-INT-02 uygulama durumu (Menu tarafı, güncel)
 
 | Madde | Durum |
 |---|---|
 | Birden çok ürünü tek çağrıda sorgulama (`OrderCatalogService.lookup`, en çok 50 farklı id, geçici) | **UYGULANDI** (iç katman) |
 | Restoran izolasyonu: başka restoranın veya bilinmeyen id'nin yanıtta olmaması; çağıranın restoranı dışında sorgu `Forbidden` | **UYGULANDI** |
-| DTO: ad, para birimi, ham fiyat/KDV, türetilmiş brüt minor ve baz puan, `published`/`available`/`availabilityStatus`, seçenekler | **UYGULANDI** (iç kayıtlar; tel biçimi **kararlaştırılmadı**) |
-| KDV hariç, fazla ondalıklı veya aralık dışı fiyat: brüt üretilmez, yuvarlanmaz, `priceIssue` ile belirtilir | **UYGULANDI** (varsayılan fail-closed; 4.2 kararı bekliyor) |
+| DTO: ad, para birimi, ham fiyat/KDV, türetilmiş brüt minor ve baz puan, `published`/`available`, seçenekler | **UYGULANDI**; tel biçimi v1 olarak kararlaştırıldı (bölüm 10; `availabilityStatus` gönderilmez) |
+| KDV hariç, fazla ondalıklı veya aralık dışı fiyat: brüt üretilmez, yuvarlanmaz, `priceIssue` ile belirtilir | **UYGULANDI**. Para birimi önce denetlenir: desteklenmeyen kod (ör. `XAU`, `AAA`) KDV dahil de hariç de `UNSUPPORTED_CURRENCY` döner (PR #49 incelemesi) |
 | Arşivli/taslak/kapalı ürün: yanıtta işaretli, sipariş edilemez | **UYGULANDI** (arşivlinin çıkarılması açık soru) |
 | Fiyat veya availability değişikliğinden sonra güncel veri | **UYGULANDI** (önbellek yok, tek anlık görüntü) |
-| Doğrulanmış servis çağıranı kapısı | **UYGULANDI, fail-closed**: üretimde hiçbir çağıran doğrulanmaz, her sorgu 401 |
-| HTTP ucu | **UYGULANMADI.** D-09 ve yol/biçim kararları olmadan açılmaz |
-| Servis kimliği doğrulayıcı (Order → Menu) | **UYGULANMADI** (Auth/Order kararı) |
-| `priceVersion` | **UYGULANMADI** (karar yok; üretilmez) |
-| Gerçek Order → Menu uçtan uca testi | **DOĞRULANMADI** (Order'ın gerçek adaptörü yok) |
+| Doğrulanmış servis çağıranı kapısı | **UYGULANDI**: `RequestOrderCallerProvider` yalnız imzası doğrulanmış istekteki çağıranı verir. Order açık anahtarı tanımlı değilse her istek 401, anahtarın restoran listesi yoksa 403 (fail-closed) |
+| HTTP ucu | **UYGULANDI**: `POST /api/v1/internal/menu/catalog/products:lookup` ([ADR-MENU-009](../../decisions/ADR-MENU-009-order-katalog-http-ucu.md)) |
+| Servis kimliği doğrulayıcı (Order → Menu) | **UYGULANDI**: Order'ın kendi anahtarıyla imzaladığı RS256 servis JWT'si, `kid` ile açık anahtar seçimi, istek bağlama (`method`/`target`/`body_sha256`) ve `kid` bazlı restoran yetkisi. D-09'un **resmi onayı hâlâ bekleniyor** |
+| ENV ve Compose | **HAZIR**: `MENU_ORDER_CALLER_PUBLIC_KEYS`, `MENU_ORDER_CALLER_RESTAURANTS`; `application.properties`, `.env.example` (değersiz) ve Compose'un yalnız `menu-service` bloğu |
+| `priceVersion` | **ÜRETİLMİYOR**: v1'de Order'da isteğe bağlı (bölüm 10) |
+| Gerçek Order → Menu uçtan uca testi | **YERELDE DOĞRULANDI** (28 Kasım 2026, Order PR #79 dalındaki gerçek adaptörle; ADR-MENU-009). Ortak ortamda ve üretimde **yapılmadı** |
 
 ## 10. Order yanıtı ve MENU-INT-02 HTTP bağlantısı (28 Kasım 2026)
 
@@ -269,7 +270,7 @@ Kaynak: Hamza'nın PR #49 yorumu, PR #79 (`d973223`) ve `docs/order-service/menu
 | Konu | Karar ve durum |
 |---|---|
 | Uç ve sınırlar | `POST /api/v1/internal/menu/catalog/products:lookup`, en çok 50 farklı id, tekrar eden id tekilleştirilir. **UYGULANDI** |
-| Tutar ve KDV | Minor `long`, KDV tam sayı `taxRateBps`. KDV hariç, fazla ondalıklı veya kesirli KDV: `null` + `priceIssue`; Order satılamaz sayar (yuvarlama yok). **UYGULANDI** |
+| Tutar ve KDV | Minor `long`, KDV tam sayı `taxRateBps`. KDV hariç, fazla ondalıklı veya kesirli KDV: `null` + `priceIssue`; Order satılamaz sayar (yuvarlama yok). Desteklenmeyen para birimi KDV durumundan önce denetlenir (`UNSUPPORTED_CURRENCY`). **UYGULANDI** |
 | `priceVersion` | Üretilmiyor, Order'da isteğe bağlı. Menu daha sonra üretirse fiyat alanlarından türetilen opak değer |
 | Arşivli ürün, pasif seçenek | Arşivli: `published=false` ile döner. Pasif seçenek `active=false`. `sortOrder` yok. **UYGULANDI** |
 | `availabilityStatus` | **Gönderilmez** (v1 minimal, Menu kararı). **UYGULANDI** |
@@ -277,6 +278,6 @@ Kaynak: Hamza'nın PR #49 yorumu, PR #79 (`d973223`) ve `docs/order-service/menu
 | Restoran yetkisi | İmzadaki restoran = gövdedeki restoran **ve** anahtar o restoran için yetkili (operatör listesi). Liste yoksa 403. **UYGULANDI (fail-closed)** |
 | Hata eşlemesi | Menu 400/401/403/413/415; Order bunların hepsini ve 5xx/zaman aşımını `503 DEPENDENCY_UNAVAILABLE` yapar. Yanıt şemaya uymazsa Order reddeder |
 | Sürüm | `v1`; geriye uyumlu alan eklenebilir (Menu gövdede bilinmeyen alanı yok sayar) |
-| ENV | `MENU_ORDER_CALLER_PUBLIC_KEYS` ve `MENU_ORDER_CALLER_RESTAURANTS` onaylandı; `.env.example` ve Compose'un `menu-service` bloğuna değersiz eklendi |
+| ENV | `MENU_ORDER_CALLER_PUBLIC_KEYS` adını 27 Kasım 2026 21:46 (TSİ), `MENU_ORDER_CALLER_RESTAURANTS` adını aynı gün 22:01'de Merve (Menu sorumlusu) yazılı olarak onayladı (geliştirme oturumundaki talimat; GitHub'da ayrı bir onay kaydı yoktur). Hamza 27 Kasım 22:48'de PR #49 yorumunda Order tarafının bu iki ayarı kullanacağını bildirdi. Ortak ENV/Compose sorumlusu Alper'in ayrı bir onay kaydı **yoktur**. Değerler `.env.example`'a boş, Compose'a yalnız `menu-service` bloğuna eklendi |
 
 **Hâlâ açık:** PR #79 merge ve çakışma çözümü; D-09'un hoca onayı; gerçek `MENU_ORDER_CALLER_RESTAURANTS` ve açık anahtar değerlerinin ortak ortamda tanımlanması; üretim TLS'i (Compose'un düz HTTP `MENU_SERVICE_URL` varsayılanı); açık anahtar dağıtımı ve rotasyonu; hız sınırı; gerçek QR ve Auth ile üç servisli E2E.
