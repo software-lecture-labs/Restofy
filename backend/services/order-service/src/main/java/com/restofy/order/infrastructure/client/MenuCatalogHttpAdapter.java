@@ -7,6 +7,7 @@ import com.restofy.order.application.port.ProductSnapshot.OptionType;
 import com.restofy.order.application.port.ProductSnapshot.ProductOption;
 import com.restofy.order.domain.exception.BusinessException;
 import com.restofy.order.domain.exception.ErrorCode;
+import com.restofy.order.domain.pricing.MoneyConverter;
 import com.restofy.order.infrastructure.config.CartProperties;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Profile;
@@ -40,7 +41,6 @@ class MenuCatalogHttpAdapter implements MenuCatalogPort {
 
     private static final String LOOKUP = "/api/v1/internal/menu/catalog/products:lookup";
     private static final int MAX_PRODUCT_IDS = 50;
-    private static final String UNSUPPORTED_CURRENCY = "UNSUPPORTED_CURRENCY";
 
     private final URI endpoint;
     private final RestClient http;
@@ -146,8 +146,9 @@ class MenuCatalogHttpAdapter implements MenuCatalogPort {
                     || (basePriceGrossMinor != null && priceIssue != null)) {
                 throw unavailable();
             }
-            boolean unsupportedCurrency = UNSUPPORTED_CURRENCY.equals(priceIssue);
-            if (unsupportedCurrency && (currency == null || !currency.matches("[A-Z]{3}"))) {
+            boolean supportedCurrency = MoneyConverter.isCanonicalCurrency(currency);
+            // Menu may report another pricing issue (e.g. VAT_EXCLUSIVE) before checking the currency.
+            if (!supportedCurrency && (basePriceGrossMinor != null || currency == null || !currency.matches("[A-Z]{3}"))) {
                 throw unavailable();
             }
             List<ProductOption> validOptions = new ArrayList<>();
@@ -165,7 +166,7 @@ class MenuCatalogHttpAdapter implements MenuCatalogPort {
                 }
             }
             return new ProductSnapshot(productId, name, published.booleanValue(), available && priced,
-                    unsupportedCurrency ? null : currency, basePriceGrossMinor, taxRateBps, validOptions, priceVersion);
+                    supportedCurrency ? currency : null, basePriceGrossMinor, taxRateBps, validOptions, priceVersion);
         }
     }
 

@@ -10,10 +10,10 @@ Order PR #79’daki adaptör ile Menu PR #49’daki iç katalog ucu aynı V1 sö
 
 ## Fiyat ve ürün sözleşmesi
 
-- Para birimi büyük harfli ISO 4217 kodu. Fiyat ve seçenek farkı JSON tamsayısı olarak KDV dahil minor biriminde, KDV oranı tam sayı `taxRateBps` olarak iletilir.
+- Para birimi üç büyük harfle iletilir. Fiyatlandırılabilen ürünlerde desteklenen bir ISO 4217 kodu kullanılır. Fiyat ve seçenek farkı JSON tamsayısı olarak KDV dahil minor biriminde, KDV oranı tam sayı `taxRateBps` olarak iletilir.
 - Order katalog yanıtındaki kesirli veya metin biçimindeki tam sayı alanlarını `503 DEPENDENCY_UNAVAILABLE` ile reddeder. Menu bu alanları JSON tam sayısı olarak üretir. Sözleşmede izin verilen `null` değerleri fiyatın kesin olarak hesaplanamadığını belirtmeye devam eder.
 - KDV hariç fiyat, minor birime tam sığmayan tutar ve kesirli baz puan yuvarlanmaz. Kesin brüt fiyat yoksa `basePriceGrossMinor: null` ve `priceIssue` gönder. KDV oranı tam baz puan değilse `taxRateBps: null` gönder. Order ürünü satılamaz sayar ve sipariş kabul etmez.
-- Menu bir ürünü `priceIssue: "UNSUPPORTED_CURRENCY"` ve `basePriceGrossMinor: null` ile işaretlerse Order yalnız o ürünü satılamaz sayar. Sorgudaki diğer ürünler normal değerlendirilir. Desteklenmeyen para birimi bu işaret olmadan gelirse yanıt geçersiz sayılır ve `503 DEPENDENCY_UNAVAILABLE` döner.
+- Üç büyük harften oluşan desteklenmeyen bir para birimi, `basePriceGrossMinor: null` ve boş olmayan bir `priceIssue` ile gelirse Order yalnız o ürünü satılamaz sayar. Bu kural `UNSUPPORTED_CURRENCY` ve `VAT_EXCLUSIVE` gibi fiyat sorunlarını kapsar. Sorgudaki diğer ürünler normal değerlendirilir. Para biriminin biçimi bozuksa veya desteklenmeyen kod fiyatla ya da fiyat sorunu belirtilmeden gelirse Order `503 DEPENDENCY_UNAVAILABLE` döndürür.
 - Menu V1’de `priceVersion` göndermez. Order bu alanı isteğe bağlı okur ve güncel tutar, KDV ve seçenekleri karşılaştırır.
 - `published` için aktif ürün, yayımlanmış ürün ve aktif kategori zinciri gerekir. `available` yalnız `AVAILABLE` kaydında doğrudur. Arşivli ürün aynı restoranda `published=false` dönebilir. V1’de `availabilityStatus` veya kapanma açıklaması müşteriye taşınmaz.
 - Seçenekler `optionId`, `name`, `type`, `priceDeltaMinor`, `minQuantity`, `maxQuantity` ve `active` taşır. Pasif seçenek `active=false` döner. Aktif bir seçeneğin fiyatı kesin değilse Order ürünü satılamaz sayar. `sortOrder` ve varyasyon grupları Order V1 sözleşmesine alınmaz.

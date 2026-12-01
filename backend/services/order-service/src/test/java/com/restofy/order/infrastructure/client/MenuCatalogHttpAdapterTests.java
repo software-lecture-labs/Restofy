@@ -8,6 +8,7 @@ import com.restofy.order.infrastructure.config.CartProperties;
 import io.jsonwebtoken.Jwts;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.http.HttpHeaders;
@@ -99,10 +100,11 @@ class MenuCatalogHttpAdapterTests {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"XAU", "XXX"})
-    void unsupportedCurrencyOnlyMakesTheAffectedProductUnsellable(String currency) {
+    @CsvSource({"XAU, UNSUPPORTED_CURRENCY", "XXX, UNSUPPORTED_CURRENCY", "XAU, VAT_EXCLUSIVE",
+            "AAA, VAT_EXCLUSIVE"})
+    void unpricedProductWithUnsupportedCurrencyDoesNotBreakTheBatch(String currency, String priceIssue) {
         UUID affected = UUID.randomUUID();
-        String unavailable = product(affected, "null", "1000", ",\"priceIssue\":\"UNSUPPORTED_CURRENCY\"")
+        String unavailable = product(affected, "null", "1000", ",\"priceIssue\":\"" + priceIssue + "\"")
                 .replace("TRY", currency);
         respond(products(product(PRODUCT, "1300", "1000", "") + "," + unavailable));
 
@@ -119,9 +121,9 @@ class MenuCatalogHttpAdapterTests {
     @Test
     void malformedCurrencyAndContradictoryPriceIssuesStillFailTheLookup() {
         respond(products(product(PRODUCT, "1300", "1000", "").replace("TRY", "XAU")));
-        respond(products(product(PRODUCT, "null", "1000", ",\"priceIssue\":\"VAT_EXCLUSIVE\"").replace("TRY", "XAU")));
+        respond(products(product(PRODUCT, "null", "1000", "").replace("TRY", "XAU")));
         respond(products(product(PRODUCT, "1300", "1000", ",\"priceIssue\":\"UNSUPPORTED_CURRENCY\"")));
-        respond(products(product(PRODUCT, "null", "1000", ",\"priceIssue\":\"UNSUPPORTED_CURRENCY\"")
+        respond(products(product(PRODUCT, "null", "1000", ",\"priceIssue\":\"VAT_EXCLUSIVE\"")
                 .replace("TRY", "invalid")));
         var adapter = adapter();
         for (int i = 0; i < 4; i++) {
