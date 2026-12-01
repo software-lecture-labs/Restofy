@@ -252,7 +252,7 @@ public class HttpOrderEventSink implements OrderEventSink {
 			return Result.retry("HTTP_200_INVALID_ACK");
 		}
 		var payload = decided.payload();
-		if (!outcomes.record(decided.restaurantId(), payload.orderId(), payload.cancellationId(), finalWord)) {
+		if (!outcomes.recordOutcome(decided.restaurantId(), payload.orderId(), payload.cancellationId(), finalWord)) {
 			return refused(decided, "DECISION_CONFLICT");
 		}
 		log.info("Order received the kitchen's {} answer (outcome {}) and says the cancellation is {}: restaurantId={} orderId={} cancellationId={}",
