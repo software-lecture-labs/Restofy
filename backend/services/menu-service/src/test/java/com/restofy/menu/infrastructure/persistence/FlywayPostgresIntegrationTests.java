@@ -198,9 +198,11 @@ class FlywayPostgresIntegrationTests {
             assertNull(context.getStartupFailure());
             assertEquals("classpath:db/migration", context.getEnvironment().getProperty("spring.flyway.locations"));
             // V61 (categories), V62 (products), V63 (availability), V64 (ingredients text), V65 (options), V66 (nutrition bounds), V67
-            // (availability commands) and V68 (rate limit windows) are the shipped migrations; update this list when a new one is added.
-            assertEquals(List.of("61", "62", "63", "64", "65", "66", "67", "68"), versions(database));
-            assertEquals("8", scalar(database, "SELECT count(*) FROM information_schema.tables WHERE table_schema='public'"));
+            // (availability commands), V68 (rate limit windows) and V69 (used Kitchen credentials) are the shipped migrations, in
+            // this order; update this list when a new one is added.
+            assertEquals(List.of("61", "62", "63", "64", "65", "66", "67", "68", "69"), versions(database));
+            // Six Menu tables, api_rate_limit_windows (V68), kitchen_used_credentials (V69) and flyway_schema_history.
+            assertEquals("9", scalar(database, "SELECT count(*) FROM information_schema.tables WHERE table_schema='public'"));
             assertNotNull(scalar(database, "SELECT to_regclass('public.categories')"));
             assertNotNull(scalar(database, "SELECT to_regclass('public.products')"));
             assertNotNull(scalar(database, "SELECT to_regclass('public.product_availability')"));

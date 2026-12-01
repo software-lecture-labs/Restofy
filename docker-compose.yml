@@ -259,6 +259,9 @@ services:
       MENU_ORDER_CALLER_RESTAURANTS: ${MENU_ORDER_CALLER_RESTAURANTS:-}
       # Auth staff JWT verification (ADR-MENU-005): public key only. Empty = staff authentication off (every management request is 401).
       MENU_AUTH_STAFF_PUBLIC_KEY: ${MENU_AUTH_STAFF_PUBLIC_KEY:-}
+      # Kitchen service identity (ADR-MENU-010): public keys and the restaurants each key may act for. Empty = nobody trusted (401).
+      MENU_KITCHEN_CALLER_PUBLIC_KEYS: ${MENU_KITCHEN_CALLER_PUBLIC_KEYS:-}
+      MENU_KITCHEN_CALLER_RESTAURANTS: ${MENU_KITCHEN_CALLER_RESTAURANTS:-}
       # Menu rate limits: X-Forwarded-For is trusted only from the Gateway's fixed address (like Auth and QR).
       MENU_TRUSTED_PROXY_CIDRS: ${MENU_TRUSTED_PROXY_CIDRS:-10.213.0.10/32}
     ports:
