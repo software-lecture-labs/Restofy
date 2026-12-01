@@ -37,9 +37,11 @@ Bir misafir oturumu, kayan bir pencere içinde en fazla `max-new-calls` **yeni**
 Yukarıdaki misafir kuralı değişmeden kalır. Ek olarak her istek, yetkilendirmeden **sonra** ortak bir sayaç
 deposundan geçer:
 
-- Sabit pencere (varsayılan 60 sn), sayaçlar Waiter veritabanında `waiter_rate_limits` tablosunda (V106). Tüm
-  örnekler aynı satırı sayar; anahtar kapsamın SHA-256 özetidir, ham kimlik saklanmaz. İşlem başına canlı kova
-  sayısı sınırlıdır ve süresi dolanlar periyodik silinir. Depo kullanılamazsa istek geçirilmez:
+- Sabit pencere (varsayılan 60 sn), sayaçlar Waiter veritabanında `waiter_rate_limits` tablosunda (V106, V107).
+  Tüm örnekler aynı satırı sayar; anahtar kapsamın SHA-256 özetidir, ham kimlik saklanmaz. Canlı kova sayısı
+  **işlem ve restoran başına** sınırlıdır (`max-buckets-per-restaurant`, kova restoranın SHA-256 özetiyle
+  etiketlenir): sınırı dolduran restoran yalnız kendi yeni kapsamlarını pencere sonuna kadar bekletir, başka
+  restoranları etkilemez. Süresi dolan kovalar periyodik silinir. Depo kullanılamazsa istek geçirilmez:
   `503 RATE_LIMIT_UNAVAILABLE`.
 - Bütçeler `restofy.rate-limit.*` özellikleridir (ortam değişkeni değildir): çağrı okuma/claim-resolve, liste ve
   detay okuma (garson başına), QR/Order'a giden okumalar (restoran başına, Order'ın kendi Waiter kotasının

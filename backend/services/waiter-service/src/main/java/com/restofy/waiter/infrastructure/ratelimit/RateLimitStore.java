@@ -30,10 +30,11 @@ class RateLimitStore implements AutoCloseable {
                 THEN GREATEST(1, CEIL(EXTRACT(EPOCH FROM expires_at - clock_timestamp())))::bigint ELSE 0::bigint END
             """;
     private static final String INSERT = """
-            INSERT INTO waiter_rate_limits (operation, bucket_key, attempts, expires_at)
-            VALUES (?, ?, 1, statement_timestamp() + make_interval(secs => ?))
+            INSERT INTO waiter_rate_limits (operation, bucket_key, tenant_key, attempts, expires_at)
+            VALUES (?, ?, ?, 1, statement_timestamp() + make_interval(secs => ?))
             """;
-    private static final String COUNT = "SELECT count(*) FROM waiter_rate_limits WHERE operation = ?";
+    private static final String COUNT =
+            "SELECT count(*) FROM waiter_rate_limits WHERE operation = ? AND tenant_key = ?";
     private static final String CLEAR_EXPIRED = """
             DELETE FROM waiter_rate_limits WHERE (operation, bucket_key) IN (
                 SELECT operation, bucket_key FROM waiter_rate_limits
@@ -65,22 +66,26 @@ class RateLimitStore implements AutoCloseable {
     /**
      * Counts one request of the bucket. Zero means admitted; a positive result is the number of seconds until the
      * bucket's window ends. A refused request is counted too (capped at limit + 1), so it cannot extend the window.
+     *
+     * <p>The cap on live buckets is per operation <em>and restaurant</em> ({@code tenant}): a restaurant that opens
+     * too many scopes at once only makes its own new scopes wait, never those of another restaurant.
      */
-    long hit(String operation, String key, int limit, int windowSeconds, int maxBuckets) {
+    long hit(String operation, String tenant, String key, int limit, int windowSeconds, int maxBucketsPerTenant) {
         Long result = transactions.execute(status -> {
             Long retryAfter = update(operation, key, limit, windowSeconds);
             if (retryAfter != null) return retryAfter;
-            // Only the creation of a bucket is serialized, per operation; existing buckets use their row lock.
+            // Only the creation of a bucket is serialized, per operation and restaurant; existing buckets use their
+            // row lock, and restaurants never wait for each other.
             jdbc.query("SELECT pg_advisory_xact_lock(hashtextextended(?, 0))", rs -> { },
-                    "waiter:rate-limit:" + operation);
+                    "waiter:rate-limit:" + operation + ":" + tenant);
             retryAfter = update(operation, key, limit, windowSeconds);
             if (retryAfter != null) return retryAfter;
-            if (count(operation) >= maxBuckets) {
-                jdbc.update(CLEAR_EXPIRED.formatted("AND operation = ?"), operation);
-                // Too many live scopes at once: a new scope waits for the window instead of growing the table.
-                if (count(operation) >= maxBuckets) return (long) windowSeconds;
+            if (count(operation, tenant) >= maxBucketsPerTenant) {
+                jdbc.update(CLEAR_EXPIRED.formatted("AND operation = ? AND tenant_key = ?"), operation, tenant);
+                // Too many live scopes of this restaurant at once: its new scope waits for the window.
+                if (count(operation, tenant) >= maxBucketsPerTenant) return (long) windowSeconds;
             }
-            jdbc.update(INSERT, operation, key, windowSeconds);
+            jdbc.update(INSERT, operation, key, tenant, windowSeconds);
             return 0L;
         });
         return result == null ? 0L : result;
@@ -91,8 +96,8 @@ class RateLimitStore implements AutoCloseable {
         return result.isEmpty() ? null : result.getFirst();
     }
 
-    private int count(String operation) {
-        Integer count = jdbc.queryForObject(COUNT, Integer.class, operation);
+    private int count(String operation, String tenant) {
+        Integer count = jdbc.queryForObject(COUNT, Integer.class, operation, tenant);
         return count == null ? 0 : count;
     }
 

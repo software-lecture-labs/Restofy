@@ -12,11 +12,12 @@ import java.util.Map;
  * limit, so a forgotten one fails the start instead of running unlimited.
  *
  * @param windowSeconds          length of the fixed window every budget is counted in
- * @param maxBucketsPerOperation live counters one operation may hold; beyond it new scopes wait for the window
+ * @param maxBucketsPerRestaurant live counters one restaurant may hold per operation; beyond it that restaurant's
+ *                                new scopes wait for the window, other restaurants are not affected
  * @param limits                 requests allowed per scope and window, per operation
  */
 @ConfigurationProperties("restofy.rate-limit")
-public record WaiterRateLimitProperties(int windowSeconds, int maxBucketsPerOperation, Map<Operation, Integer> limits) {
+public record WaiterRateLimitProperties(int windowSeconds, int maxBucketsPerRestaurant, Map<Operation, Integer> limits) {
 
     /** What is counted, and per which scope. */
     public enum Operation {
@@ -46,8 +47,8 @@ public record WaiterRateLimitProperties(int windowSeconds, int maxBucketsPerOper
         if (windowSeconds < 1 || windowSeconds > 3600) {
             throw new IllegalArgumentException("restofy.rate-limit.window-seconds must be between 1 and 3600");
         }
-        if (maxBucketsPerOperation < 1 || maxBucketsPerOperation > 50_000) {
-            throw new IllegalArgumentException("restofy.rate-limit.max-buckets-per-operation must be between 1 and 50000");
+        if (maxBucketsPerRestaurant < 1 || maxBucketsPerRestaurant > 50_000) {
+            throw new IllegalArgumentException("restofy.rate-limit.max-buckets-per-restaurant must be between 1 and 50000");
         }
         if (limits == null || limits.size() != Operation.values().length) {
             throw new IllegalArgumentException("restofy.rate-limit.limits needs a value for every operation");

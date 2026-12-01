@@ -126,10 +126,10 @@ class ServiceRequestPersistenceTests {
     }
 
     @Test
-    void flywayAppliedV101ToV106AndHibernateValidatesTheSchema() {
+    void flywayAppliedV101ToV107AndHibernateValidatesTheSchema() {
         List<String> versions = jdbc.queryForList(
                 "SELECT version FROM flyway_schema_history WHERE success ORDER BY installed_rank", String.class);
-        assertEquals(List.of("101", "102", "103", "104", "105", "106"), versions,
+        assertEquals(List.of("101", "102", "103", "104", "105", "106", "107"), versions,
                 "Waiter migrations must stay inside the V101-V110 range, in order and without gaps");
         assertEquals("validate", entityManagerFactory.getProperties().get("hibernate.hbm2ddl.auto"));
     }

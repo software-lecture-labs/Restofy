@@ -37,17 +37,17 @@ public class RateLimiter {
 
     /** Counts a request of the waiter in the operation's per-waiter budget. */
     public void perWaiter(Operation operation, AuthenticatedStaff staff) {
-        hit(operation, "staff:" + staff.restaurantId() + ":" + staff.staffUserId());
+        hit(operation, staff.restaurantId(), "staff:" + staff.restaurantId() + ":" + staff.staffUserId());
     }
 
     /** Counts a request in the operation's budget shared by the whole restaurant. */
     public void perRestaurant(Operation operation, UUID restaurantId) {
-        hit(operation, "restaurant:" + restaurantId);
+        hit(operation, restaurantId, "restaurant:" + restaurantId);
     }
 
     /** Counts a request of the guest session. */
     public void perGuest(Operation operation, AuthenticatedGuest guest) {
-        hit(operation, "guest:" + guest.restaurantId() + ":" + guest.guestSessionId());
+        hit(operation, guest.restaurantId(), "guest:" + guest.restaurantId() + ":" + guest.guestSessionId());
     }
 
     /** A new serve command: the waiter's budget, then the restaurant's. A repeat of a known command is not counted. */
@@ -61,11 +61,12 @@ public class RateLimiter {
         perWaiter(Operation.NEW_TABLE_COMMAND, staff);
     }
 
-    private void hit(Operation operation, String scope) {
+    /** Every bucket belongs to the verified restaurant of its scope; the bucket cap is counted per restaurant. */
+    private void hit(Operation operation, UUID restaurantId, String scope) {
         long retryAfter;
         try {
-            retryAfter = store.hit(operation.name(), digest(scope), properties.limit(operation),
-                    properties.windowSeconds(), properties.maxBucketsPerOperation());
+            retryAfter = store.hit(operation.name(), digest("tenant:" + restaurantId), digest(scope),
+                    properties.limit(operation), properties.windowSeconds(), properties.maxBucketsPerRestaurant());
         } catch (DataAccessException | TransactionException failure) {
             throw new RateLimitUnavailableException(failure);
         }

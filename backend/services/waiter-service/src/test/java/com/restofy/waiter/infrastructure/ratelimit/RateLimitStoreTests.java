@@ -37,6 +37,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class RateLimitStoreTests extends ApiTestBase {
 
     private static final int WINDOW = 60;
+    private static final String TENANT = "c".repeat(64);
+    private static final String OTHER_TENANT = "d".repeat(64);
 
     @Autowired
     private DataSourceProperties database;
@@ -68,7 +70,7 @@ class RateLimitStoreTests extends ApiTestBase {
         List<Callable<Long>> hits = new ArrayList<>();
         for (int i = 0; i < 40; i++) {
             RateLimitStore store = i % 2 == 0 ? first : second;
-            hits.add(() -> store.hit("LIST_READ", "a".repeat(64), limit, WINDOW, 100));
+            hits.add(() -> store.hit("LIST_READ", TENANT, "a".repeat(64), limit, WINDOW, 100));
         }
 
         List<Long> answers = race(hits);
@@ -88,7 +90,7 @@ class RateLimitStoreTests extends ApiTestBase {
         for (int i = 0; i < 20; i++) {
             RateLimitStore store = i % 2 == 0 ? first : second;
             String key = String.format("%064d", i % 5);
-            hits.add(() -> store.hit("DETAIL_READ", key, 100, WINDOW, 100));
+            hits.add(() -> store.hit("DETAIL_READ", TENANT, key, 100, WINDOW, 100));
         }
 
         assertTrue(race(hits).stream().allMatch(answer -> answer == 0));
@@ -100,11 +102,11 @@ class RateLimitStoreTests extends ApiTestBase {
     void anElapsedWindowStartsAgainAndIsPurged() {
         RateLimitStore store = instance();
         String key = "b".repeat(64);
-        assertEquals(0, store.hit("CALL_READ", key, 1, WINDOW, 100));
-        assertTrue(store.hit("CALL_READ", key, 1, WINDOW, 100) > 0);
+        assertEquals(0, store.hit("CALL_READ", TENANT, key, 1, WINDOW, 100));
+        assertTrue(store.hit("CALL_READ", TENANT, key, 1, WINDOW, 100) > 0);
 
         jdbc.update("UPDATE waiter_rate_limits SET expires_at = now() - interval '1 second'");
-        assertEquals(0, store.hit("CALL_READ", key, 1, WINDOW, 100), "a new window admits again");
+        assertEquals(0, store.hit("CALL_READ", TENANT, key, 1, WINDOW, 100), "a new window admits again");
 
         jdbc.update("UPDATE waiter_rate_limits SET expires_at = now() - interval '1 second'");
         store.purgeExpired();
@@ -112,14 +114,43 @@ class RateLimitStoreTests extends ApiTestBase {
     }
 
     @Test
-    void theTableCannotGrowBeyondTheBucketCapOfAnOperation() {
+    void theTableCannotGrowBeyondTheBucketCapOfARestaurant() {
         RateLimitStore store = instance();
-        assertEquals(0, store.hit("CALL_READ", "1".repeat(64), 5, WINDOW, 2));
-        assertEquals(0, store.hit("CALL_READ", "2".repeat(64), 5, WINDOW, 2));
+        assertEquals(0, store.hit("CALL_READ", TENANT, "1".repeat(64), 5, WINDOW, 2));
+        assertEquals(0, store.hit("CALL_READ", TENANT, "2".repeat(64), 5, WINDOW, 2));
 
-        assertEquals(WINDOW, store.hit("CALL_READ", "3".repeat(64), 5, WINDOW, 2), "a third scope waits for the window");
-        assertEquals(0, store.hit("LIST_READ", "3".repeat(64), 5, WINDOW, 2), "the cap is per operation");
+        assertEquals(WINDOW, store.hit("CALL_READ", TENANT, "3".repeat(64), 5, WINDOW, 2),
+                "a third scope of the same restaurant waits for the window");
+        assertEquals(0, store.hit("LIST_READ", TENANT, "3".repeat(64), 5, WINDOW, 2), "the cap is per operation");
+        assertEquals(0, store.hit("CALL_READ", TENANT, "1".repeat(64), 5, WINDOW, 2),
+                "the restaurant's existing scopes keep working");
         assertEquals(3, jdbc.queryForObject("SELECT count(*) FROM waiter_rate_limits", Integer.class));
+    }
+
+    @Test
+    void aRestaurantFillingItsCapNeverRefusesTheNewScopesOfAnotherRestaurant() {
+        RateLimitStore store = instance();
+        for (int i = 0; i < 3; i++) store.hit("GUEST_CALL_REQUEST", TENANT, String.format("%064d", i), 5, WINDOW, 3);
+        assertEquals(WINDOW, store.hit("GUEST_CALL_REQUEST", TENANT, "9".repeat(64), 5, WINDOW, 3),
+                "the flooding restaurant is full");
+
+        assertEquals(0, store.hit("GUEST_CALL_REQUEST", OTHER_TENANT, "e".repeat(64), 5, WINDOW, 3),
+                "another restaurant still opens a new scope");
+    }
+
+    @Test
+    void theLimiterStoresTheRestaurantOfEachBucketOnlyAsAHash() {
+        RateLimiter limiter = new RateLimiter(allLimits(5), instance());
+        UUID other = UUID.randomUUID();
+        limiter.perRestaurant(Operation.LIST_READ, RESTAURANT);
+        limiter.perWaiter(Operation.LIST_READ, new AuthenticatedStaff(UUID.randomUUID(), RESTAURANT, StaffRole.WAITER));
+        limiter.perRestaurant(Operation.LIST_READ, other);
+
+        List<String> tenants = jdbc.queryForList(
+                "SELECT DISTINCT tenant_key FROM waiter_rate_limits ORDER BY tenant_key", String.class);
+        assertEquals(2, tenants.size(), "the waiter's bucket belongs to its restaurant: " + tenants);
+        assertTrue(tenants.stream().allMatch(key -> key.matches("[0-9a-f]{64}")
+                && !key.contains(RESTAURANT.toString()) && !key.contains(other.toString())));
     }
 
     @Test
