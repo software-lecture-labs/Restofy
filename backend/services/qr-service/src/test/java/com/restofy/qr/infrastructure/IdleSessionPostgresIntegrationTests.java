@@ -2,6 +2,7 @@ package com.restofy.qr.infrastructure;
 
 import com.restofy.qr.application.service.SessionIdleExpiryService;
 import com.restofy.qr.domain.OrderSessionState;
+import com.restofy.qr.domain.entity.GuestSession;
 import com.restofy.qr.domain.enums.*;
 import com.restofy.qr.domain.exception.*;
 import com.restofy.qr.infrastructure.security.ratelimit.QrRateLimits;
@@ -89,6 +90,36 @@ class IdleSessionPostgresIntegrationTests extends TransitionIntegrationSupport {
         assertThatThrownBy(() -> opening.open(qrToken)).isInstanceOf(RateLimitExceededException.class);
         assertThat(guests.countByRestaurantIdAndTableSessionId(tenant, main(fixture)))
                 .isEqualTo(QrRateLimits.ACTIVE_GUESTS_PER_SESSION);
+    }
+
+    @Test void aGuestOccupiesCapacityUntilTheCancellationWindowEnds() {
+        var fixture = create();
+        String qrToken = fixture.code().qrToken();
+        UUID releasedGuest = fixture.owner().guestSession().id();
+        UUID sessionId = main(fixture);
+        Set<UUID> protectedGuests = new HashSet<>();
+        while (protectedGuests.size() < QrRateLimits.ACTIVE_GUESTS_PER_SESSION - 1) {
+            // Seed the capacity fixture without consuming the independent table scan budget.
+            String digest = UUID.randomUUID().toString().replace("-", "").repeat(2);
+            var guest = guests.saveAndFlush(new GuestSession(tenant, sessionId, digest, time.get()));
+            protectedGuests.add(guest.getId());
+        }
+        Instant cancelledAt = time.get().plusSeconds(1000);
+        Instant windowEnds = cancelledAt.plusSeconds(900);
+        when(source.inspect(tenant, sessionId)).thenAnswer(invocation -> {
+            Instant now = time.get();
+            return new OrderSessionState(tenant, sessionId, OrderSessionState.Knowledge.OPEN_WORK, 2,
+                    now, now.plusSeconds(300), protectedGuests, Map.of(releasedGuest, cancelledAt), null);
+        });
+
+        time.set(windowEnds.minusSeconds(1));
+        assertThat(statistics.get(fixture.code().tableId()).activeGuestCount())
+                .isEqualTo(QrRateLimits.ACTIVE_GUESTS_PER_SESSION);
+        assertThatThrownBy(() -> opening.open(qrToken)).isInstanceOf(RateLimitExceededException.class);
+        time.set(windowEnds);
+        assertThat(statistics.get(fixture.code().tableId()).activeGuestCount())
+                .isEqualTo(QrRateLimits.ACTIVE_GUESTS_PER_SESSION - 1);
+        assertThat(opening.open(qrToken).tableSession().id()).isEqualTo(sessionId);
     }
 
     @ParameterizedTest @ValueSource(strings = {"restaurant", "main", "guest", "token"})

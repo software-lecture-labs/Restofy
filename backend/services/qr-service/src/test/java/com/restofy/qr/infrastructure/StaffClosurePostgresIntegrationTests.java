@@ -91,6 +91,28 @@ class StaffClosurePostgresIntegrationTests extends TransitionIntegrationSupport 
         assertThat(cleanCommands.findById(commandId).orElseThrow().getRequestDigest()).isEqualTo(digest);
     }
 
+    @Test void aForeignCommandIdConflictLeavesTheRequestedSessionOpen() throws Exception {
+        var first = create();
+        state(first, Knowledge.SETTLED, Set.of());
+        var original = request(first);
+        assertThat(staffClosure.close(original, Origin.STAFF).state()).isEqualTo(State.CLOSED);
+
+        tenant = UUID.randomUUID();
+        var second = create();
+        state(second, Knowledge.SETTLED, Set.of());
+        var target = request(second);
+        var conflict = new Request(original.commandId(), target.restaurantId(), target.tableId(), target.tableSessionId(),
+                target.expectedVersion(), target.requestedByUserId(), target.reason(), target.requestedAt());
+
+        api().perform(post(path(conflict, false) + "/close").header("Idempotency-Key", conflict.commandId().toString())
+                .contentType(MediaType.APPLICATION_JSON).content(body(conflict)))
+                .andExpect(status().isConflict());
+        assertThat(sessions.findById(main(second)).orElseThrow().getStatus()).isEqualTo(TableSessionStatus.OPEN);
+        assertThat(transitions.findCommand(tenant, original.commandId())).isEmpty();
+        assertThat(operations.findById(original.commandId()).orElseThrow().getRestaurantId())
+                .isEqualTo(original.restaurantId());
+    }
+
     @ParameterizedTest @EnumSource(Origin.class)
     void verifiedStaffEndsEveryGuestAndRecordsTheRealActorWithoutASecondFinancialLedger(Origin origin) {
         var fixture = create();
