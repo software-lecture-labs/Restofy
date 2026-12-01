@@ -30,10 +30,11 @@ Order üç kimlik türünü, her biri kendi portu üzerinden doğrular. `X-Role`
 - `order-auth` kapalıyken personel için `Authorization: Staff <opak kimlik>` geliştirme/test sözleşmesidir. Gerçek Auth adaptörü ve mock personel adaptörü aynı profilde yüklenmez.
 - `order-qr` profili gelen QR lifecycle çağrılarının RS256 doğrulayıcısını, Order → QR HTTP adaptörünü ve QR sepet aktivitesi dispatcher'ını yükler. Bu profil `dev` veya `test` ile birlikte başlatılamaz. Gerçek Auth personel ve Menu katalog bağlantıları bu kapsamın dışındadır. `dev`, `test` veya `order-qr` dışındaki profillerde QR ve servis kimliği adaptörleri erişimi güvenli biçimde reddeder.
 - `order-kitchen` profili yalnız üç Kitchen olay ucu için kapsamı, HTTPS isteğini ve gövde özetini imzayla doğrular. Aynı profilde Order → Kitchen outbox iletimi açılır. `dev` veya `test` ile birleştirilemez. Kitchen alıcısı, göndericisi ve gerçek TLS bağlantısı devreye alma ön koşullarıdır. [Kitchen entegrasyon rehberi](kitchen-entegrasyon-rehberi.md)
+- `order-menu` profili Order → Menu imzalı HTTPS katalog çağrısını açar. Sepet ve checkout aynı katalog portunu kullanır. [Menu entegrasyon rehberi](menu-entegrasyon-rehberi.md)
 - Order, QR'ın ürettiği `restofy_guest` cookie'sinden tek bir 43 karakterli opak token okur ve her guest isteğinde ACTIVE bağlamı QR'dan doğrulatır. Guest yazma işlemleri tam olarak bir izinli `Origin`, tek `restofy_guest_csrf` cookie'si ve aynı değerde tek `X-Guest-CSRF` header'ı gerektirir. Order, Origin'i `CORS_ALLOWED_ORIGINS` ile karşılaştırır. Personel ve iç servis kimliği ayrı kalır. Guest Bearer istekleri reddedilir.
 - Salt okunur GET ve HEAD için CSRF kanıtı aranmaz. Birden fazla veya birleştirilmiş `Authorization` değeri kimlik doğrulamasından önce `400 INVALID_REQUEST` alır. `401` challenge'ı ilgili akışa göre `GuestSession`, `Staff` veya `Service` adını taşır. `GuestSession` challenge'ı cookie sözleşmesini belirtir.
 - **`dev` profili kimlik doğrulama yapmaz.** Sabit yer tutucu misafir, personel (ADMIN dahil) ve servis kimlikleri, API Gateway üzerinden gelen isteklerde de kabul edilir. Bu yüzden `dev` profili yalnızca yerel makinede kullanılmalı, paylaşılan veya erişilebilir bir sunucuda çalıştırılmamalıdır. Servis `dev` profiliyle açıldığında günlüğe tek ve belirgin bir uyarı bloğu yazılır (kimlik bilgilerini yazmaz, `dev` dışında üretilmez).
-- Hedef servis kimliği yöntemi (kısa ömürlü imzalı token) yalnız QR → Order çağrıları için uygulandı (`order-qr`). Kitchen ve Payment için SECURITY.md'de tarif edilen yöntem **UYGULANMADI**.
+- QR → Order (`order-qr`), Kitchen → Order (`order-kitchen`) ve delege Waiter çağrılarında kısa ömürlü imzalı servis kimliği uygulanır. Payment için gerçek servis kimliği bağlantısı doğrulanmadı.
 - QR → Order credential üretimi ve dağıtım işi için [QR entegrasyon talebine](QR-REQUESTS-01.md) bakın.
 
 ### 2.1 Auth personel oturumu
@@ -344,6 +345,8 @@ Order, V41–V50 zincirini ve onaylı V131 ek sürümünü kullanır. V50, payla
 - Bir sayaç grubunda kapasiteye (varsayılan 10.000) ulaşıldığında önce süresi dolmuş kayıtlar temizlenir. Yer açılamazsa bu grupta ilk kez sayaç açması gereken kimlikler `429` ve `Retry-After` alır. Mevcut sayaçlar kendi kotalarıyla çalışmaya devam eder. Aktif sayaçlar, istek hakkını pencere bitmeden yenilememek için korunur.
 
 ## 9. Açık işler
+
+- Servis sürümleri, örnek istekler, gerçek ağ kabul senaryosu ve çalıştırılan kontroller için [Order entegrasyon rehberi ve E2E doğrulama](ORDER_INTEGRATION_E2E.md) belgesine bakın.
 
 - Ortak tarayıcı akışı, QR entegrasyon ve guest-cookie dallarının birleşmesine ve QR rate limit kapısına bağlı. Tarayıcı sayfası `/api/v1` dışında çalışıyorsa bu path'e bağlı CSRF cookie'si sayfanın JavaScript'inden okunamaz. QR, Gateway ve frontend için ortak çözüm ayrıca kararlaştırılacak.
 - Order → Payment doğrulama sorgusu ve QR sepet aktivitesi ile Kitchen kabul/iptal kanalı dışındaki outbox teslimatları.
