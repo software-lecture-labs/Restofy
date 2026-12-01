@@ -9,8 +9,9 @@ import java.util.UUID;
 /**
  * The Order service asks the kitchen to confirm a cancellation of an order in preparation (Order's
  * {@code OrderCancellationRequested} with {@code kitchenConfirmationRequired=true}). Only what Kitchen needs is kept:
- * no amounts, no reasons, no guest or staff data. A future AUTHENTICATED receiver maps the Order service's event onto
- * this and calls {@code OrderCancellationConfirmationService#register}; the body never says who sent it.
+ * no amounts, no reasons, no guest or staff data. The signed Order event receiver hands the event to
+ * {@code OrderCancellationEventService}, which maps it onto this and calls
+ * {@code OrderCancellationConfirmationService#register}; the body never says who sent it.
  */
 public record OrderCancellationRequestedMessage(
 		UUID eventId,

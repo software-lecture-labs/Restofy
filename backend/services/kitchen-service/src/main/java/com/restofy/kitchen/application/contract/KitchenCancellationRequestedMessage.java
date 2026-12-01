@@ -7,8 +7,9 @@ import java.time.Instant;
 import java.util.UUID;
 
 /**
- * Proposed, versioned "the kitchen asks for this whole order to be cancelled" event (schemaVersion 1). It is a REQUEST:
- * only the Order service decides, and an acknowledgement of this event is not that decision. Nothing sends it yet.
+ * Kitchen's versioned "the kitchen asks for this whole order to be cancelled" outbox event (schemaVersion 1). It is a
+ * REQUEST: only the Order service decides. With the {@code kitchen-order} profile {@code HttpOrderEventSink} sends it to
+ * the Order service's {@code kitchen-cancellation-request} endpoint, whose answer carries that decision.
  * Minimal on purpose: no user, table or price data, and free text in one case only. For the reason OTHER the Order
  * service requires an explanation, so the staff member's {@code reasonText} is part of the payload; the order's guest
  * and the restaurant's waiter and admin can read it there. For every other reason the text stays in Kitchen.
