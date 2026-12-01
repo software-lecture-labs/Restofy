@@ -40,6 +40,7 @@ class MenuCatalogHttpAdapter implements MenuCatalogPort {
 
     private static final String LOOKUP = "/api/v1/internal/menu/catalog/products:lookup";
     private static final int MAX_PRODUCT_IDS = 50;
+    private static final String UNSUPPORTED_CURRENCY = "UNSUPPORTED_CURRENCY";
 
     private final URI endpoint;
     private final RestClient http;
@@ -145,6 +146,10 @@ class MenuCatalogHttpAdapter implements MenuCatalogPort {
                     || (basePriceGrossMinor != null && priceIssue != null)) {
                 throw unavailable();
             }
+            boolean unsupportedCurrency = UNSUPPORTED_CURRENCY.equals(priceIssue);
+            if (unsupportedCurrency && (currency == null || !currency.matches("[A-Z]{3}"))) {
+                throw unavailable();
+            }
             List<ProductOption> validOptions = new ArrayList<>();
             Set<UUID> optionIds = new HashSet<>();
             boolean priced = basePriceGrossMinor != null && taxRateBps != null;
@@ -159,8 +164,8 @@ class MenuCatalogHttpAdapter implements MenuCatalogPort {
                     priced = false;
                 }
             }
-            return new ProductSnapshot(productId, name, published.booleanValue(), available && priced, currency,
-                    basePriceGrossMinor, taxRateBps, validOptions, priceVersion);
+            return new ProductSnapshot(productId, name, published.booleanValue(), available && priced,
+                    unsupportedCurrency ? null : currency, basePriceGrossMinor, taxRateBps, validOptions, priceVersion);
         }
     }
 

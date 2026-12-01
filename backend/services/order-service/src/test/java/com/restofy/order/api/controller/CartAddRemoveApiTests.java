@@ -109,6 +109,33 @@ class CartAddRemoveApiTests extends AbstractCartApiTest {
     }
 
     @Test
+    void cartIsStillUsableWhenOneProductLosesItsSupportedCurrency() throws Exception {
+        String cart = addItem(A1, product(DevFixtures.BURGER, 1)).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        String affectedLine = json.readTree(cart).path("items").get(0).path("cartItemId").asString();
+        var burger = DevFixtures.burgerSnapshot();
+        menu.put(DevFixtures.RESTAURANT_A, new ProductSnapshot(burger.productId(), burger.name(), true, false,
+                null, null, burger.taxRateBps(), burger.options(), null));
+
+        addItem(A1, product(DevFixtures.BURGER, 1)).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("PRODUCT_UNAVAILABLE"));
+        addItem(A1, product(DevFixtures.SALAD, 1)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.items", hasSize(2)));
+        getCart(A1).andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[0].available").value(false))
+                .andExpect(jsonPath("$.items[1].available").value(true))
+                .andExpect(jsonPath("$.totals.grossMinor").value(9_000));
+        placeOrder(A1, newKey(), confirmedCheckout(A1)).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("PRODUCT_UNAVAILABLE"))
+                .andExpect(jsonPath("$.details.productId").value(DevFixtures.BURGER.toString()));
+        assertEquals(0, count("orders"));
+
+        removeItem(A1, affectedLine).andExpect(status().isOk());
+        placeOrder(A1, newKey(), confirmedCheckout(A1)).andExpect(status().isCreated());
+        assertEquals(1, count("orders"));
+    }
+
+    @Test
     void clientSuppliedPriceOrIdentityFieldsAreRejected() throws Exception {
         for (String extraField : List.of("\"unitPrice\": 1", "\"price\": 1", "\"restaurantId\": \"" + UUID.randomUUID() + "\"",
                 "\"guestSessionId\": \"" + UUID.randomUUID() + "\"", "\"taxRateBps\": 0")) {

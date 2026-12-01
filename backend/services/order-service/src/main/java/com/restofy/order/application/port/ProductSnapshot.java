@@ -11,6 +11,7 @@ import java.util.UUID;
  *
  * @param published   visible on the menu
  * @param available   currently sellable (not out of stock / temporarily closed)
+ * @param currency    supported ISO currency, or `null` for an unavailable product without a usable currency or price
  * @param taxRateBps  VAT rate in basis points (1000 = 10%); {@code null} when the catalog gave none
  * @param priceVersion opaque version of the product's price/option data, when the catalog provides one; compared by
  *                     the cart reconciliation so a changed version is a changed price even if the amounts look equal
@@ -38,7 +39,7 @@ public record ProductSnapshot(UUID productId, String name, boolean published, bo
         if (name == null || name.isBlank() || name.length() > MAX_PRODUCT_NAME_LENGTH) {
             throw new IllegalArgumentException("product name must be 1.." + MAX_PRODUCT_NAME_LENGTH + " characters");
         }
-        if (!MoneyConverter.isCanonicalCurrency(currency)) {
+        if (currency == null ? available || basePriceGrossMinor != null : !MoneyConverter.isCanonicalCurrency(currency)) {
             throw new IllegalArgumentException("currency must be a supported upper-case ISO 4217 code");
         }
         if (basePriceGrossMinor != null && (basePriceGrossMinor < 0 || basePriceGrossMinor > MAX_AMOUNT_MINOR)) {

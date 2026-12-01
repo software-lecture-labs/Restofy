@@ -18,6 +18,7 @@ import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestClient;
 import tools.jackson.databind.json.JsonMapper;
 
+import java.net.ConnectException;
 import java.security.KeyPair;
 import java.security.MessageDigest;
 import java.time.Clock;
@@ -35,6 +36,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withStatus;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withException;
 
 class MenuCatalogHttpAdapterTests {
     private static final String BASE = "https://menu.example";
@@ -93,6 +95,81 @@ class MenuCatalogHttpAdapterTests {
         assertNull(noGrossPrice.basePriceGrossMinor());
         assertFalse(noGrossPrice.sellable());
         assertFalse(adapter.findProducts(RESTAURANT, List.of(PRODUCT)).get(PRODUCT).sellable());
+        peer.verify();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"XAU", "XXX"})
+    void unsupportedCurrencyOnlyMakesTheAffectedProductUnsellable(String currency) {
+        UUID affected = UUID.randomUUID();
+        String unavailable = product(affected, "null", "1000", ",\"priceIssue\":\"UNSUPPORTED_CURRENCY\"")
+                .replace("TRY", currency);
+        respond(products(product(PRODUCT, "1300", "1000", "") + "," + unavailable));
+
+        var result = adapter().findProducts(RESTAURANT, List.of(PRODUCT, affected));
+        assertEquals(2, result.size());
+        assertTrue(result.get(PRODUCT).sellable());
+        assertEquals(1300L, result.get(PRODUCT).basePriceGrossMinor());
+        assertFalse(result.get(affected).sellable());
+        assertNull(result.get(affected).currency());
+        assertNull(result.get(affected).basePriceGrossMinor());
+        peer.verify();
+    }
+
+    @Test
+    void malformedCurrencyAndContradictoryPriceIssuesStillFailTheLookup() {
+        respond(products(product(PRODUCT, "1300", "1000", "").replace("TRY", "XAU")));
+        respond(products(product(PRODUCT, "null", "1000", ",\"priceIssue\":\"VAT_EXCLUSIVE\"").replace("TRY", "XAU")));
+        respond(products(product(PRODUCT, "1300", "1000", ",\"priceIssue\":\"UNSUPPORTED_CURRENCY\"")));
+        respond(products(product(PRODUCT, "null", "1000", ",\"priceIssue\":\"UNSUPPORTED_CURRENCY\"")
+                .replace("TRY", "invalid")));
+        var adapter = adapter();
+        for (int i = 0; i < 4; i++) {
+            assertUnavailable(adapter, List.of(PRODUCT));
+        }
+        peer.verify();
+    }
+
+    @Test
+    void rejectsDuplicateProductsAndOptionsNullOptionsAndMalformedJson() {
+        UUID optionId = UUID.randomUUID();
+        String item = product(PRODUCT, "1300", "1000", "");
+        String option = """
+                {"optionId":"%s","name":"Cheese","type":"ADD","priceDeltaMinor":200,
+                "minQuantity":0,"maxQuantity":2,"active":true}
+                """.formatted(optionId);
+        respond(products(item + "," + item));
+        respond(products(item.replace("\"options\":[]", "\"options\":[" + option + "," + option + "]")));
+        respond(products(item.replace("\"options\":[]", "\"options\":null")));
+        respond("{\"products\":[");
+        var adapter = adapter();
+        // Two requested products allow the response size check to pass before duplicate IDs are checked.
+        var ids = List.of(PRODUCT, UUID.randomUUID());
+        for (int i = 0; i < 4; i++) {
+            assertUnavailable(adapter, ids);
+        }
+        peer.verify();
+    }
+
+    @Test
+    void reportsConnectionFailureAsUnavailable() {
+        peer.expect(requestTo(BASE + LOOKUP)).andRespond(withException(new ConnectException("connection refused")));
+        assertUnavailable(adapter(), List.of(PRODUCT));
+        peer.verify();
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void nullOptionPriceOnlyMakesTheProductUnsellableWhenTheOptionIsActive(boolean active) {
+        String option = """
+                {"optionId":"%s","name":"Cheese","type":"ADD","priceDeltaMinor":null,
+                "minQuantity":0,"maxQuantity":2,"active":%s}
+                """.formatted(UUID.randomUUID(), active);
+        respond(products(product(PRODUCT, "1300", "1000", "")
+                .replace("\"options\":[]", "\"options\":[" + option + "]")));
+        var snapshot = adapter().findProducts(RESTAURANT, List.of(PRODUCT)).get(PRODUCT);
+        assertEquals(!active, snapshot.sellable());
+        assertTrue(snapshot.options().isEmpty());
         peer.verify();
     }
 
@@ -175,10 +252,11 @@ class MenuCatalogHttpAdapterTests {
         peer.verify();
     }
 
-    @Test
-    void explicitlyEnabledMenuProfileUsesOnlyTheHttpAdapter() {
+    @ParameterizedTest
+    @ValueSource(strings = {"test", "prod"})
+    void explicitlyEnabledMenuProfileUsesOnlyTheHttpAdapter(String environment) {
         new ApplicationContextRunner()
-                .withInitializer(context -> context.getEnvironment().setActiveProfiles("test", "order-menu"))
+                .withInitializer(context -> context.getEnvironment().setActiveProfiles(environment, "order-menu"))
                 .withUserConfiguration(MenuCatalogHttpAdapter.class, UnavailableMenuCatalogAdapter.class,
                         InMemoryMenuCatalogAdapter.class)
                 .withBean(CartProperties.class, () -> new CartProperties(50, 50))
@@ -190,6 +268,17 @@ class MenuCatalogHttpAdapterTests {
                 .run(context -> assertEquals(List.of(MenuCatalogHttpAdapter.class),
                         context.getBeansOfType(MenuCatalogPort.class)
                                 .values().stream().map(Object::getClass).toList()));
+    }
+
+    @Test
+    void invalidCatalogSettingsPreventStartup() {
+        assertThrows(IllegalStateException.class, () -> new MenuCatalogHttpAdapter(BASE, "catalog-key", PRIVATE_KEY,
+                RESTAURANT.toString(), new CartProperties(50, 51), Clock.systemUTC(), client, json));
+        assertThrows(IllegalStateException.class, () -> new MenuCatalogHttpAdapter("http://menu.example",
+                "catalog-key", PRIVATE_KEY, RESTAURANT.toString(), new CartProperties(50, 50), Clock.systemUTC(),
+                client, json));
+        assertThrows(IllegalStateException.class, () -> new MenuCatalogHttpAdapter(BASE, "catalog-key", PRIVATE_KEY,
+                "not-a-uuid", new CartProperties(50, 50), Clock.systemUTC(), client, json));
     }
 
     private void respond(String body) {

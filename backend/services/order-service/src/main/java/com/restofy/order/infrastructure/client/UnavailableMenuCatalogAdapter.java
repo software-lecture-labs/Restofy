@@ -11,7 +11,7 @@ import java.util.Collection;
 import java.util.Map;
 import java.util.UUID;
 
-/** Fail-closed stand-in used outside the dev/test profiles until the real Menu Service adapter exists. */
+/** Fail-closed catalog adapter when neither order-menu nor a development catalog is active. */
 @Component
 @Profile("!order-menu & ((!dev & !test) | prod)")
 public class UnavailableMenuCatalogAdapter implements MenuCatalogPort {
