@@ -486,7 +486,7 @@ Yukarıdaki `OTHER` kuralı dışında personel uçları bu bölümün kapsamın
 
 ## 12. Menu entegrasyonu (KITCHEN-INT-04)
 
-> Kitchen'ın Menu adaptörü **UYGULANDI**, ama Kitchen'ın Menu imza anahtarı tanımlanmadıkça **kapalıdır**: o durumda her komut ve kapalı ürün sorgusu `503 MENU_NOT_INTEGRATED` alır ve Menu'ya hiçbir şey gönderilmez. Menu'nun karşılık gelen uçları ve servis kimliği doğrulayıcısı [PR #50](https://github.com/software-lecture-labs/Restofy/pull/50)'dedir; bu belge yazılırken #50 **`dev`'e birleşmemişti**. #50 birleşmeden Kitchen'ın adaptörü açılırsa Menu uçları bulunmaz ve her çağrı sonucu bilinmeyen (`503`) olur. Menu sözleşmesi: `docs/menu-service/kitchen-http-contract.md` (#50).
+> Kitchen'ın Menu adaptörü **UYGULANDI**, ama Kitchen'ın Menu imza anahtarı tanımlanmadıkça **kapalıdır**: o durumda Menu'ya hiçbir şey gönderilmez; kapalı ürün sorgusu ve daha önce Menu'ya ulaşmamış her komut `503 MENU_NOT_INTEGRATED` alır (önceki denemesi sonucu belirsiz bir komut `503 MENU_UNAVAILABLE` alır, §12.4). Menu'nun karşılık gelen uçları ve servis kimliği doğrulayıcısı [PR #50](https://github.com/software-lecture-labs/Restofy/pull/50)'dedir; bu belge yazılırken #50 **`dev`'e birleşmemişti**. #50 birleşmeden Kitchen'ın adaptörü açılırsa Menu uçları bulunmaz ve her çağrı sonucu bilinmeyen (`503`) olur. Menu sözleşmesi: `docs/menu-service/kitchen-http-contract.md` (#50).
 
 Menu, ürün availability bilgisinin **tek yazarıdır** ([ADR-MENU-002](../decisions/ADR-MENU-002-kitchen-availability-komutlari.md)). Kitchen kopya tutmaz; yalnız kimin neyi istediğini ve Menu'nun ne yanıtladığını kaydeder.
 
@@ -554,7 +554,8 @@ Menu'nun `200` gövdesinde dört alandan biri eksik, yanlış türde ya da tanı
 | `401`/`403 CALLER_REFUSED` | `503 MENU_CALLER_REFUSED` | `true` | `UNCONFIRMED` |
 | Zaman aşımı, bağlantı hatası, yönlendirme, 5xx, `400 MALFORMED_REQUEST`, `413`, `415`, kodsuz veya tanınmayan cevap, büyük ya da okunamayan gövde | `503 MENU_UNAVAILABLE` + `Retry-After: 2`. Komut uygulanmış **olabilir** | `true` | `UNCONFIRMED` |
 | Daha önce onaylanan komuta sonradan ret | `409 COMMAND_ALREADY_CONFIRMED` | `false` | `CONFIRMED` kalır |
-| Adaptör kapalı (anahtar yok) | `503 MENU_NOT_INTEGRATED` (hiçbir şey gönderilmedi) | `false` | `UNCONFIRMED` |
+| Adaptör kapalı (anahtar yok), komut daha önce Menu'ya hiç ulaşmamış | `503 MENU_NOT_INTEGRATED` (hiçbir şey gönderilmedi) | `false` | `UNCONFIRMED` |
+| Adaptör kapalı, ama aynı komutun önceki denemesi `MENU_NOT_INTEGRATED` dışında bir kodla bitmiş ya da cevabı kaydedilmemiş | `503 MENU_UNAVAILABLE` + `Retry-After: 2`: önceki deneme uygulanmış **olabilir** | `true` | `UNCONFIRMED`; önceki kod korunur |
 
 **Kapalı liste** hiçbir hatada boş liste dönmez: `503 MENU_UNAVAILABLE` veya `MENU_NOT_INTEGRATED`. Boş liste yalnız Menu "kapalı ürün yok" dediğinde görünür. Kitchen şu sayfaları iletmez:
 - Sorulan sayfa ve boyutu geri yansıtmayan.
@@ -591,15 +592,16 @@ Liste öğesi: `productId, productName, status, reasonCode, reasonText, changedA
 
 ### 12.7 Doğrulama
 
-**Yerel testler (30 Kasım 2026, Kitchen `clean verify`: 719 test geçti):**
+**Yerel testler (1 Aralık 2026, güncel `dev` ile birleşik dal, Kitchen `clean verify`: 897 test geçti):**
 - Taşıma testleri (`HttpMenuClientTests`) yerel bir HTTP sunucusuna karşı gerçek adaptörü çalıştırır. Gönderilen gövde, header ve JWT alanları, makbuz ayrıştırma, ret tablosu, yönlendirmenin izlenmemesi, zaman aşımı, kapalı port, büyük yanıt ve bozuk sayfalar sınanır.
 - ADR-ORTAK-001 testleri (`InternalHttpPolicyTests`) ve yapılandırma testleri (`KitchenMenuPropertiesTests`) bu kurala uyumu sınar.
 - `KitchenMenuHttpWiringTests` tam Kitchen uygulamasını gerçek adaptörle, imzayı açık anahtarla doğrulayan bir test sunucusuna bağlar.
 - Yaşam döngüsü testleri gerçek PostgreSQL ve Menu portunun test karşılığıyla (`FakeMenuCatalogue`) çalışır.
+- `KitchenProductAvailabilityAfterUnknownAttemptTests`: sonucu belirsiz bir denemeden sonra adaptör kapalıyken cevap `MENU_UNAVAILABLE` olur ve önceki kod korunur; hiç gönderilmemiş komutun cevabı değişmez.
 
-**Gerçek Menu ile geçici deneme (30 Kasım 2026, 18/18 senaryo geçti):**
+**Gerçek Menu ile geçici deneme (1 Aralık 2026, 18/18 senaryo geçti):**
 - **Kurulum:**
-  - Kitchen bu branch'in kodunu (`9b5c459`), Menu `dev` + #50 kodunu (`eca301c`) çalıştırdı.
+  - Kitchen bu branch'in güncel `dev` ile birleşik kodunu (`c1cfc7a`), Menu #50'nin güncel kodunu (`57922a7`) çalıştırdı. #50'nin tek kullanımlık komut kimliği (`jti`) yanıt kaybı ve aynı anahtarla yeniden denemede sorun çıkarmadı: Kitchen her denemeyi yeni kimlikle imzalar.
   - İki uygulama ayrı süreçlerde, ayrı PostgreSQL veritabanlarıyla çalıştı.
   - Kitchen'ın gerçek adaptörü Menu'nun gerçek uçlarına ve servis kimliği doğrulayıcısına bağlandı.
   - Yalnız o denemede üretilen anahtarlar kullanıldı.

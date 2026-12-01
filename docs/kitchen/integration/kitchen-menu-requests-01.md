@@ -9,7 +9,7 @@ Bu belge Menu kodunda, testlerinde, migration'ında veya yapılandırmasında de
 
 ## 0. Durum güncellemesi (30 Kasım 2026)
 
-Merve, MENU-01–05'i [PR #50](https://github.com/software-lecture-labs/Restofy/pull/50)'de karşıladı (head `eca301c`; **`dev`'e birleşmedi**; `dev` `5a603f7`). Sözleşme #50'deki `docs/menu-service/kitchen-http-contract.md` ve ADR-MENU-010'dadır. Kitchen adaptörü bu sözleşmeye göre yazıldı ve gerçek Menu koduyla denendi ([rehber §12](../entegrasyon-rehberi.md#12-menu-entegrasyonu-kitchen-int-04)).
+Merve, MENU-01–05'i [PR #50](https://github.com/software-lecture-labs/Restofy/pull/50)'de karşıladı (1 Aralık 2026'da head `57922a7`; **`dev`'e birleşmedi**; `dev` `4ea5d70`). Sözleşme #50'deki `docs/menu-service/kitchen-http-contract.md` ve ADR-MENU-010'dadır. Kitchen adaptörü bu sözleşmeye göre yazıldı ve gerçek Menu koduyla denendi ([rehber §12](../entegrasyon-rehberi.md#12-menu-entegrasyonu-kitchen-int-04)).
 
 | Talep | #50'deki karşılığı | Kitchen'da |
 |---|---|---|
