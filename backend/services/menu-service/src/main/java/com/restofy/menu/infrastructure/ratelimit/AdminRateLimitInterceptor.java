@@ -37,7 +37,13 @@ public final class AdminRateLimitInterceptor implements HandlerInterceptor {
         this.addresses = addresses;
     }
 
+    /**
+     * Always {@code true}: a spent budget is signalled by the exception {@link RateLimiter#require} throws (429 or 503), never by
+     * a {@code false} result, because that would end the request with an empty body. {@link HandlerInterceptor#preHandle} must
+     * return a boolean, so a constant result is the contract, not a defect.
+     */
     @Override
+    @SuppressWarnings("java:S3516")
     public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) {
         boolean read = "GET".equals(request.getMethod()) || "HEAD".equals(request.getMethod());
         Optional<AuthenticatedActor> actor = currentActor();

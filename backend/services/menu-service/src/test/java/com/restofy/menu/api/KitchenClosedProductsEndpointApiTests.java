@@ -21,14 +21,18 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  */
 class KitchenClosedProductsEndpointApiTests extends AbstractKitchenEndpointTest {
 
+    private static final java.time.Instant CLOSING_BASE = java.time.Instant.parse("2026-01-01T10:00:00Z");
+
     /** Closes {@code count} new products one after the other (so their closing times differ) and returns them oldest first. */
     private List<UUID> close(int count, String status) throws Exception {
         List<UUID> ids = new ArrayList<>();
         for (int i = 0; i < count; i++) {
             UUID id = fixture.visible(ALPHA, category, "Closed " + status + " " + i);
             command(commandBody(UUID.randomUUID(), id, status, "SOLD_OUT", null)).andExpect(status().isOk());
+            // Distinct, increasing closing times set explicitly: the order does not depend on how fast the commands ran.
+            jdbc.update("UPDATE product_availability SET changed_at = ? WHERE product_id = ?",
+                    java.sql.Timestamp.from(CLOSING_BASE.plusSeconds(ids.size())), id);
             ids.add(id);
-            Thread.sleep(5);
         }
         return ids;
     }

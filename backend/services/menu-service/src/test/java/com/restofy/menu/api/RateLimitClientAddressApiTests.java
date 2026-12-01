@@ -1,5 +1,7 @@
 package com.restofy.menu.api;
 
+import java.time.Duration;
+import com.restofy.menu.support.TestWaits;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -34,11 +36,9 @@ class RateLimitClientAddressApiTests {
 
     @BeforeEach
     @AfterEach
-    void empty() throws InterruptedException {
-        long left = jdbc.queryForObject("SELECT 3600 - mod(floor(extract(epoch FROM clock_timestamp()))::bigint, 3600)", Long.class);
-        if (left < 30) {
-            Thread.sleep((left + 1) * 1000);
-        }
+    void empty() {
+        TestWaits.until("a window with at least 30 seconds left", Duration.ofSeconds(60), () -> jdbc.queryForObject(
+                "SELECT 3600 - mod(floor(extract(epoch FROM clock_timestamp()))::bigint, 3600)", Long.class) >= 30);
         jdbc.update("DELETE FROM api_rate_limit_windows");
     }
 

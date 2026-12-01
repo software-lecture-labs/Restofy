@@ -166,7 +166,8 @@ class CategorySchemaPostgresIntegrationTests {
 
     @Test
     void nameLongerThan150CharactersIsRejected() {
-        var failure = assertThrows(DataIntegrityViolationException.class, () -> insert(RESTAURANT_A, null, "x".repeat(151)));
+        String tooLong = "x".repeat(151);
+        var failure = assertThrows(DataIntegrityViolationException.class, () -> insert(RESTAURANT_A, null, tooLong));
         assertNotNull(failure.getMessage());
     }
 }

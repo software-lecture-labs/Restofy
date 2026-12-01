@@ -117,8 +117,11 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
         String incidentId = UUID.randomUUID().toString();
         Object route = request.getAttribute(HandlerMapping.BEST_MATCHING_PATTERN_ATTRIBUTE);
         Throwable root = rootCause(e);
-        LOG.error("Unexpected {} (root cause {}) on {} {} [incident {}] at {}", e.getClass().getName(), root.getClass().getName(),
-                request.getMethod(), route == null ? "unmatched route" : route, incidentId, applicationFrames(root));
+        if (LOG.isErrorEnabled()) {
+            // applicationFrames walks the stack trace: only pay for it when the line is actually written.
+            LOG.error("Unexpected {} (root cause {}) on {} {} [incident {}] at {}", e.getClass().getName(), root.getClass().getName(),
+                    request.getMethod(), route == null ? "unmatched route" : route, incidentId, applicationFrames(root));
+        }
         ProblemDetail problem = problem(HttpStatus.INTERNAL_SERVER_ERROR, "Internal error", "An unexpected error occurred.");
         problem.setProperty("incidentId", incidentId);
         return problem;

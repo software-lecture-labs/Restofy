@@ -122,6 +122,7 @@ class CategoryQueryApiTests {
     void paginationCoversEveryRowExactlyOnceEvenWithEqualSortOrder() throws Exception {
         for (int i = 0; i < 5; i++) root(RESTAURANT_A, "Cat " + i, 0, true);
         var seen = new HashSet<String>();
+        Pattern id = Pattern.compile("\"id\":\"([0-9a-f-]{36})\"");
         int[] expectedSizes = {2, 2, 1};
         for (int page = 0; page < 3; page++) {
             String body = fetch(CATEGORIES + "?page=" + page + "&size=2").andExpect(status().isOk())
@@ -130,7 +131,7 @@ class CategoryQueryApiTests {
                     .andExpect(jsonPath("$.page").value(page))
                     .andExpect(jsonPath("$.items.length()").value(expectedSizes[page]))
                     .andReturn().getResponse().getContentAsString();
-            Matcher m = Pattern.compile("\"id\":\"([0-9a-f-]{36})\"").matcher(body);
+            Matcher m = id.matcher(body);
             while (m.find()) assertTrue(seen.add(m.group(1)), "row repeated across pages");
         }
         assertEquals(5, seen.size());

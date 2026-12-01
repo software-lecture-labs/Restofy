@@ -30,13 +30,12 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /**
  * MENU-INT-06 · what a caller can really do against Menu as it is wired for production, over a real socket.
  *
- * <p>A real embedded server and real PostgreSQL, <b>no test stand-ins imported</b>: the staff actor, the customer
- * restaurant resolver, the Kitchen caller and the Rating source are the fail-closed defaults that ship today. No other
- * service is running, and Menu has no client to any of them, so this proves the opposite of an end-to-end flow: that
- * every integration point that still waits for a team decision (Auth key, QR verification, D-09 service identity,
- * Order and Kitchen endpoints) is closed and stays closed under forged headers. A route that opens up (answers 2xx or
- * fails with 5xx) or a verifier that vouches for a forged identity fails these tests; a correctly protected new route
- * still answers 401/403 and needs its own contract test. It is a boot smoke test, not an end-to-end test.
+ * <p>A real embedded server and real PostgreSQL, <b>no test stand-ins imported and no key configured</b>: this is how Menu
+ * ships before an operator sets its integration keys (Auth public key, QR caller key, Order and Kitchen caller keys).
+ * Every integration point is then closed and stays closed under forged headers: the real Order and Kitchen internal routes
+ * answer exactly 401, every other path answers its chain's exact refusal, and nothing is read or changed. A route that
+ * opens up, answers another status or fails with 5xx fails these tests. It is a boot smoke test; the real multi-service
+ * flow with keys configured is {@code ops/tests/menu-e2e.mjs}.
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
         "spring.datasource.hikari.maximum-pool-size=3", "spring.datasource.hikari.minimum-idle=1"})
@@ -124,8 +123,8 @@ class ProductionWiringHttpSmokeTests {
         String before = availability();
         for (String[] route : routes) {
             HttpResponse<String> response = call(route[0], route[1], "GET".equals(route[0]) ? null : json, forged());
-            int status = response.statusCode();
-            assertTrue(status == 401 || status == 403, route[0] + " " + route[1] + " answered " + status);
+            // A read without the staff cookie is 401; a write is refused first by the CSRF/Origin proof (403).
+            assertEquals("GET".equals(route[0]) ? 401 : 403, response.statusCode(), route[0] + " " + route[1]);
             assertFalse(response.body().contains(RESTAURANT.toString()), "the body must not echo the claimed restaurant");
             assertFalse(response.body().contains("Pide"), "the body must carry no menu data");
         }
@@ -159,14 +158,15 @@ class ProductionWiringHttpSmokeTests {
     }
 
     @Test
-    void noInternalRouteOfAnyTeamsProposalExistsAndNoneOfThemProcessesAnything() throws Exception {
+    void everyInternalRouteIsClosedWithoutAConfiguredCallerAndProcessesNothing() throws Exception {
         String before = availability();
         String command = "{\"commandId\":\"" + UUID.randomUUID() + "\",\"productId\":\"" + product
                 + "\",\"targetStatus\":\"OUT_OF_STOCK\",\"reasonCode\":\"SOLD_OUT\"}";
         String lookup = "{\"restaurantId\":\"" + RESTAURANT + "\",\"productIds\":[\"" + product + "\"]}";
         String[] paths = {
-                "/api/v1/internal/menu/catalog/products:lookup",  // Order's proposal (order-request-01)
-                "/api/v1/internal/menu/availability-commands", "/api/v1/internal/menu/closed-products",  // Kitchen's (kitchen-request-01)
+                "/api/v1/internal/menu/catalog/products:lookup",  // Order's real route (ADR-MENU-009)
+                "/api/v1/internal/menu/kitchen/availability-commands", "/api/v1/internal/menu/kitchen/closed-products",  // Kitchen's (ADR-MENU-010)
+                "/api/v1/internal/menu/availability-commands", "/api/v1/internal/menu/closed-products",  // earlier proposals
                 "/api/v1/internal/qr/guest-sessions/validate",  // QR's route; Menu is a caller, never a host of it
                 "/internal/v1/menu/catalog", "/internal/v1/menu/availability-commands", "/api/v1/menu/internal/catalog",
                 "/api/v1/menu/internal/availability-commands", "/api/v1/menu/availability-commands"};
@@ -174,12 +174,22 @@ class ProductionWiringHttpSmokeTests {
             for (String method : new String[] {"GET", "POST", "PUT"}) {
                 HttpResponse<String> response = call(method, path, "GET".equals(method) ? null : (path.contains("catalog") ? lookup : command),
                         forged());
-                int status = response.statusCode();
-                assertTrue(status == 401 || status == 403 || status == 404 || status == 405, method + " " + path + " answered " + status);
+                assertEquals(expectedRefusal(method, path), response.statusCode(), method + " " + path);
                 assertFalse(response.body().contains("Pide"), "no product data over an internal route");
             }
         }
         assertEquals(before, availability(), "no forged command changed anything");
+    }
+
+    /**
+     * The exact refusal: the internal Menu chains (Order, Kitchen) check the service credential first, so without one every
+     * method is 401. Elsewhere a read without the staff cookie is 401 and a write is refused first by the CSRF/Origin proof (403).
+     */
+    private static int expectedRefusal(String method, String path) {
+        if (path.startsWith("/api/v1/internal/menu/")) {
+            return 401;
+        }
+        return "GET".equals(method) ? 401 : 403;
     }
 
     @Test

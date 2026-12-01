@@ -43,7 +43,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
-import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static com.restofy.menu.support.StaffRequests.csrf;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
@@ -54,7 +54,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  *
  * <p><b>This is not an end-to-end test of any other service.</b> Three collaborators are in-process test stand-ins that
  * live in {@code src/test} and are never packaged: the staff actor ({@link TestActorProvider}, stands in for Auth), the
- * Kitchen service caller ({@link TestKitchenCallerProvider}, stands in for the D-09 service identity that does not exist)
+ * Kitchen service caller ({@link TestKitchenCallerProvider}, stands in for the signed Kitchen service credential that
+ * {@code KitchenCallerSecurityApiTests} covers)
  * and the customer restaurant resolver ({@link TestPublicScopeConfiguration}, stands in for QR). What is real is Menu
  * itself: HTTP stack, security chain, services, Flyway schema and PostgreSQL. The tests check that the three surfaces
  * agree after each step, that identities of different kinds are never interchangeable, and that restaurants never see
@@ -233,8 +234,8 @@ class CrossSurfaceAvailabilityJourneyTests {
         KitchenAvailabilityResult first = kitchen.handle(command(id, alphaProduct, AvailabilityStatus.OUT_OF_STOCK, "SOLD_OUT", null, null));
         adminSetAvailability(alphaProduct, "AVAILABLE", first.version());
 
-        assertThrows(CommandIdConflictException.class,
-                () -> kitchen.handle(command(id, alphaProduct, AvailabilityStatus.TEMPORARILY_CLOSED, "CLEANING", null, null)));
+        KitchenAvailabilityCommand differentClosure = command(id, alphaProduct, AvailabilityStatus.TEMPORARILY_CLOSED, "CLEANING", null, null);
+        assertThrows(CommandIdConflictException.class, () -> kitchen.handle(differentClosure));
         assertEquals("AVAILABLE", liveStatus(alphaProduct));
     }
 
@@ -245,7 +246,8 @@ class CrossSurfaceAvailabilityJourneyTests {
         kitchenCaller.actAsNobody();
         long before = liveVersion(alphaProduct);
 
-        assertThrows(UnauthenticatedException.class, () -> kitchen.handle(close(alphaProduct)));
+        KitchenAvailabilityCommand closing = close(alphaProduct);
+        assertThrows(UnauthenticatedException.class, () -> kitchen.handle(closing));
 
         assertEquals(before, liveVersion(alphaProduct));
         assertEquals(0, count("product_availability_commands"));
@@ -290,8 +292,10 @@ class CrossSurfaceAvailabilityJourneyTests {
 
         // Kitchen of restaurant B names restaurant A's product: the same refusal as for a product that does not exist.
         kitchenCaller.actAs(BETA, COOK);
-        ProductNotFoundException foreign = assertThrows(ProductNotFoundException.class, () -> kitchen.handle(close(alphaProduct)));
-        ProductNotFoundException unknown = assertThrows(ProductNotFoundException.class, () -> kitchen.handle(close(UUID.randomUUID())));
+        KitchenAvailabilityCommand closeForeign = close(alphaProduct);
+        KitchenAvailabilityCommand closeUnknown = close(UUID.randomUUID());
+        ProductNotFoundException foreign = assertThrows(ProductNotFoundException.class, () -> kitchen.handle(closeForeign));
+        ProductNotFoundException unknown = assertThrows(ProductNotFoundException.class, () -> kitchen.handle(closeUnknown));
         assertEquals(unknown.getMessage().replaceAll("[0-9a-f-]{36}", "<id>"), foreign.getMessage().replaceAll("[0-9a-f-]{36}", "<id>"));
 
         // Staff of restaurant B.

@@ -22,7 +22,6 @@ import java.security.NoSuchAlgorithmException;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.Collections;
-import java.util.Date;
 import java.util.HexFormat;
 import java.util.Optional;
 import java.util.UUID;
@@ -51,6 +50,7 @@ import java.util.UUID;
  */
 final class OrderCallerFilter extends OncePerRequestFilter {
 
+    @SuppressWarnings("java:S1075") // a fixed route of the signed contract (ADR-MENU-009), never configurable: the security matcher and the signature bind it
     static final String LOOKUP_PATH = "/api/v1/internal/menu/catalog/products:lookup";
     static final String AUTHORITY = "ORDER_CATALOG_READ";
     static final String SCOPE = "menu:catalog-read";
@@ -110,18 +110,18 @@ final class OrderCallerFilter extends OncePerRequestFilter {
         }
         var jws = Jwts.parser().keyLocator(h -> settings.key(h.get("kid") instanceof String id ? id : null))
                 .sig().clear().add(Jwts.SIG.RS256).and()
-                .clock(() -> Date.from(clock.instant())).clockSkewSeconds(SKEW_SECONDS)
+                .clock(JwtClock.of(clock)).clockSkewSeconds(SKEW_SECONDS)
                 .requireIssuer(ISSUER).requireSubject(SUBJECT).requireAudience(AUDIENCE).require("token_type", "service")
                 .build().parseSignedClaims(header.substring(SCHEME.length()));
         Claims claims = jws.getPayload();
-        Date issued = claims.getIssuedAt();
-        Date notBefore = claims.getNotBefore();
-        Date expiration = claims.getExpiration();
+        Instant issued = JwtClock.instant(claims.getIssuedAt());
+        Instant notBefore = JwtClock.instant(claims.getNotBefore());
+        Instant expiration = JwtClock.instant(claims.getExpiration());
         Instant now = clock.instant();
         if (issued == null || !issued.equals(notBefore) || expiration == null
-                || issued.toInstant().isAfter(now.plusSeconds(SKEW_SECONDS))
-                || expiration.toInstant().isBefore(now.minusSeconds(SKEW_SECONDS)) || !expiration.after(issued)
-                || expiration.toInstant().isAfter(issued.toInstant().plusSeconds(MAX_LIFETIME_SECONDS))
+                || issued.isAfter(now.plusSeconds(SKEW_SECONDS))
+                || expiration.isBefore(now.minusSeconds(SKEW_SECONDS)) || !expiration.isAfter(issued)
+                || expiration.isAfter(issued.plusSeconds(MAX_LIFETIME_SECONDS))
                 || !standardUuid(claims.getId()) || !java.util.Set.of(AUDIENCE).equals(claims.getAudience())) {
             throw new IllegalArgumentException("Invalid Order credential lifetime or identifier");
         }

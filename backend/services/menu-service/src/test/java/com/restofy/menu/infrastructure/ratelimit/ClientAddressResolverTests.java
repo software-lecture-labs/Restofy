@@ -79,9 +79,9 @@ class ClientAddressResolverTests {
 
     @Test
     void containerRewritingOfThePeerIsRefused() {
-        assertThrows(IllegalStateException.class, () -> new ClientAddressResolver(new MockEnvironment()
-                .withProperty("server.forward-headers-strategy", "NATIVE")));
-        assertThrows(IllegalStateException.class, () -> new ClientAddressResolver(new MockEnvironment()
-                .withProperty("server.tomcat.remoteip.remote-ip-header", "x-forwarded-for")));
+        MockEnvironment nativeStrategy = new MockEnvironment().withProperty("server.forward-headers-strategy", "NATIVE");
+        assertThrows(IllegalStateException.class, () -> new ClientAddressResolver(nativeStrategy));
+        MockEnvironment remoteIp = new MockEnvironment().withProperty("server.tomcat.remoteip.remote-ip-header", "x-forwarded-for");
+        assertThrows(IllegalStateException.class, () -> new ClientAddressResolver(remoteIp));
     }
 }

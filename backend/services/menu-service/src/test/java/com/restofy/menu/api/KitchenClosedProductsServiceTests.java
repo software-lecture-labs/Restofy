@@ -288,7 +288,8 @@ class KitchenClosedProductsServiceTests {
         assertThrows(InvalidProductException.class, () -> closed.list(null, 0, 20));
         assertThrows(InvalidProductException.class, () -> closed.list(Set.of(), 0, 20));
         assertThrows(InvalidProductException.class, () -> closed.list(withNull, 0, 20));
-        assertThrows(InvalidProductException.class, () -> closed.list(Set.of(AvailabilityStatus.AVAILABLE), 0, 20));
+        Set<AvailabilityStatus> availableOnly = Set.of(AvailabilityStatus.AVAILABLE);
+        assertThrows(InvalidProductException.class, () -> closed.list(availableOnly, 0, 20));
         assertThrows(InvalidProductException.class, () -> closed.list(withAvailable, 0, 20));
         assertThrows(InvalidProductException.class, () -> closed.list(BOTH, -1, 20));
         assertThrows(InvalidProductException.class, () -> closed.list(BOTH, 0, 0));
