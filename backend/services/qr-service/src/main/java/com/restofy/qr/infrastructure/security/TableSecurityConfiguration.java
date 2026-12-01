@@ -61,11 +61,10 @@ public class TableSecurityConfiguration {
         http.addFilterBefore(new GuestRequestFilter(settings), org.springframework.security.web.access.intercept.AuthorizationFilter.class);
         // After both: only requests that passed the cheap proofs are counted (ADR-QR-002 K7).
         http.addFilterBefore(new RateLimitFilter(limits, clients), org.springframework.security.web.access.intercept.AuthorizationFilter.class);
+        // K7 guest routes require the preceding filters and server-side credential verification on every use.
         http.authorizeHttpRequests(requests -> requests
                 .requestMatchers(EndpointRequest.to(HealthEndpoint.class)).permitAll()
                 .requestMatchers(request -> StaffRequestFilter.staffPath(request.getMethod(), request.getRequestURI())).authenticated()
-                // Public guest routes (K7 approval): GuestRequestFilter proofs and RateLimitFilter budgets already ran;
-                // the guest credential itself is verified against the server by the service on every use.
                 .requestMatchers(request -> GuestRequestFilter.guestPath(request.getMethod(), request.getRequestURI())).permitAll()
                 .anyRequest().denyAll());
         http.exceptionHandling(errors -> errors

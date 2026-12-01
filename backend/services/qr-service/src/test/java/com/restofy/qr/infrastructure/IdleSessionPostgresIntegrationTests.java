@@ -4,6 +4,7 @@ import com.restofy.qr.application.service.SessionIdleExpiryService;
 import com.restofy.qr.domain.OrderSessionState;
 import com.restofy.qr.domain.enums.*;
 import com.restofy.qr.domain.exception.*;
+import com.restofy.qr.infrastructure.security.ratelimit.QrRateLimits;
 import java.time.*;
 import java.util.*;
 import org.junit.jupiter.api.Test;
@@ -70,6 +71,24 @@ class IdleSessionPostgresIntegrationTests extends TransitionIntegrationSupport {
         assertThat(sessions.findById(main(f)).orElseThrow().getStatus()).isEqualTo(TableSessionStatus.OPEN);
         assertThat(guests.findById(f.owner().guestSession().id()).orElseThrow().getStatus()).isEqualTo(GuestSessionStatus.ACTIVE);
         verify(source, never()).prepare(any());
+    }
+
+    @Test void guestsProtectedByOrdersStillOccupyCapacityAfterTheirLocalDeadlines() {
+        var fixture = create();
+        String qrToken = fixture.code().qrToken();
+        Set<UUID> heldGuests = new HashSet<>();
+        heldGuests.add(fixture.owner().guestSession().id());
+        while (heldGuests.size() < QrRateLimits.ACTIVE_GUESTS_PER_SESSION) {
+            heldGuests.add(opening.open(qrToken).guestSession().id());
+        }
+        state(fixture, OrderSessionState.Knowledge.OPEN_WORK, heldGuests);
+        time.set(time.get().plusSeconds(1200));
+
+        assertThat(statistics.get(fixture.code().tableId()).activeGuestCount())
+                .isEqualTo(QrRateLimits.ACTIVE_GUESTS_PER_SESSION);
+        assertThatThrownBy(() -> opening.open(qrToken)).isInstanceOf(RateLimitExceededException.class);
+        assertThat(guests.countByRestaurantIdAndTableSessionId(tenant, main(fixture)))
+                .isEqualTo(QrRateLimits.ACTIVE_GUESTS_PER_SESSION);
     }
 
     @ParameterizedTest @ValueSource(strings = {"restaurant", "main", "guest", "token"})

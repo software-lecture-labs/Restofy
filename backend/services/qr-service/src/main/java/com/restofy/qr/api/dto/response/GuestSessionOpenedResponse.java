@@ -9,4 +9,9 @@ public record GuestSessionOpenedResponse(TableSessionResponse tableSession, Gues
     public static GuestSessionOpenedResponse from(OpenedGuestSessionResponse opened, String csrfToken) {
         return new GuestSessionOpenedResponse(opened.tableSession(), opened.guestSession(), csrfToken);
     }
+
+    @Override
+    public String toString() {
+        return "GuestSessionOpenedResponse[sessionDetails=[REDACTED], csrfToken=[REDACTED]]";
+    }
 }
