@@ -1,7 +1,7 @@
 # Menu Service — MENU-01 … MENU-04
 
 Menu Service, restoranın kategori, ürün, içerik, seçenek ve satışa uygunluk bilgisinin **tek sahibidir** ve müşteri menüsünü salt
-okunur sunar. Java 25, Spring Boot 4, PostgreSQL 17 (Flyway V61–V67), kendi veritabanı `DB_MENU_NAME`.
+okunur sunar. Java 25, Spring Boot 4, PostgreSQL 17 (Flyway V61–V69), kendi veritabanı `DB_MENU_NAME`.
 
 ## Durum özeti (gerçek durum)
 
@@ -204,22 +204,39 @@ Ayrıntılı karşılaştırma, alternatifler ve açık kararlar:
 ## Veri
 
 `V61` kategoriler, `V62` ürünler, `V63` availability ve geçmiş, `V64` içerik metni, `V65` seçenekler, `V66` kalori/gramaj/süre
-sınırları, `V67` komut kayıtları, `V69` kullanılmış Kitchen kimlikleri (`kitchen_used_credentials`). `V68` hız sınırı PR'ına (#56)
-ayrılmıştır; o PR bu daldan önce birleşmezse Flyway sırası için birleştirme sırası kararlaştırılmalıdır (Menu aralığı V61–V70). `ddl-auto=validate`; uygulanmış migration
+sınırları, `V67` komut kayıtları, `V68` hız sınırı sayaçları (`api_rate_limit_windows`), `V69` kullanılmış Kitchen kimlikleri
+(`kitchen_used_credentials`). Menu aralığı V61–V70. `ddl-auto=validate`; uygulanmış migration
 değiştirilmez.
 
 ## Yapılandırma
 
-Standart veritabanı ENV'lerinin (`POSTGRES_*`, `DB_MENU_NAME`) ve yukarıdaki personel kimliği ayarlarının yanında:
+Standart veritabanı ENV'lerinin (`POSTGRES_*`, `DB_MENU_NAME`) ve yukarıdaki personel kimliği ayarlarının yanında Menu'ya özel
+anahtarlar:
 
 | Anahtar | Anlam |
 |---|---|
 | `MENU_KITCHEN_CALLER_PUBLIC_KEYS` | Tek satır JSON `{"<kid>":"<Base64 X.509 RSA açık anahtar, ≥2048 bit>"}`: Kitchen'ın isteklerini imzaladığı anahtarların **açık** yarıları. Boş = kimseye güvenilmez, her Kitchen isteği 401. Aynı `kid` iki kez yazılırsa uygulama başlamaz |
 | `MENU_KITCHEN_CALLER_RESTAURANTS` | Tek satır JSON `{"<kid>":["<restoran uuid>", …]}`: anahtarın adına iş yapabileceği restoranlar. Girdisi olmayan anahtar hiçbir restoranda yetkili değildir (403); joker yoktur |
+| `MENU_TRUSTED_PROXY_CIDRS` | API Gateway'in Menu'nün gördüğü adresi (virgülle adres/CIDR; sıfır önek reddedilir). `X-Forwarded-For` yalnız bağlantı bu adresten gelirse ve sağdan okunur; Menu'ye Gateway'siz gelen bağlantıda soket adresi kullanılır. Compose varsayılanı Gateway'in sabit adresi `10.213.0.10/32`; Compose dışındaki ortamda o ortamın yalnız Gateway adresi yazılmalıdır. Boş = başlık yok sayılır. **Yeni ENV, ekip onayı bekliyor** |
 | `MENU_IMAGE_ALLOWED_ORIGINS` | Ürün görseli URL'sinin işaret edebileceği tam HTTPS origin'leri (virgülle). **Boş = görseller kapalı**: URL kaldırılabilir, ayarlanamaz. Geçersiz giriş uygulamayı başlatmaz ve hata iletisi anahtar adını verir (değeri vermez) |
 
-Menu görseli indirmez, saklamaz, yönlendirmez; yalnız doğrulanmış bir referans tutar. Anahtarı `.env.example` ve `docker-compose.yml`
-içinde bulabilirsiniz (isteğe bağlı, boş varsayılan).
+Menu görseli indirmez, saklamaz, yönlendirmez; yalnız doğrulanmış bir referans tutar. Anahtarları `.env.example` ve `docker-compose.yml`
+içinde bulabilirsiniz.
+
+**Hız sınırı** ([ADR-MENU-011](../../../docs/decisions/ADR-MENU-011-api-hiz-siniri.md)). Bütçeler `restofy.menu.rate-limit.*`
+özellikleridir (ENV değil; gerekirse `RESTOFY_MENU_RATELIMIT_…` ile ezilir). Koda gömülü varsayılan ve kapatma anahtarı yoktur: eksik veya
+aralık dışı değer uygulamayı başlatmaz. Önerilen değerler `application.properties`'tedir ve ekip onayı bekler:
+
+| Kapsam | Anahtar (sayaç konusu) | Öneri |
+|---|---|---|
+| Müşteri, tek istemci | `public-guest`: QR'ın doğruladığı guest kimliğinin tek yönlü özeti | 120 / 60 sn |
+| Müşteri, restoran | `public-restaurant`: doğrulanmış restoran (tüm müşterileri) | 600 / 60 sn |
+| Müşteri, doğrulanmamış | `public-unverified`: istemci adresi | 30 / 60 sn |
+| Yönetim, kullanıcı | `admin-read` / `admin-write`: doğrulanmış kullanıcı (her rol) | 120 / 30 |
+| Yönetim, restoran | `admin-restaurant-read` / `admin-restaurant-write`: **yalnız ADMIN istekleri** | 600 / 150 |
+| Yönetim, doğrulanmamış | `admin-unverified`: istemci adresi | 20 |
+
+Aşımda `429` + `Retry-After`, sayaç sayılamazsa `503` + `Retry-After` (istek geçirilmez).
 
 ## Java 25 ile test
 
@@ -239,7 +256,7 @@ anahtarını (aynı `@Import` kümesi) paylaşmalıdır, aksi hâlde `too many c
 - Personel kimliği yerel doğrulanır: hesap pasifleştirme/rol değişikliği/logout Menu'ye en çok 300 sn gecikmeyle yansır. Gerçek
   Auth'la ölçüldü: logout'tan sonra Auth eski cookie'yi hemen reddetti, Menu süre dolana kadar kabul etti. Anlık iptal yoktur
   ([ADR-MENU-005](../../../docs/decisions/ADR-MENU-005-auth-personel-kimligi.md)).
-- **Hız sınırı yok** (müşteri uçları açılmadan önce gerekir); restoran açık/kapalı kontrolü yok (Admin yok).
+- Hız sınırı Menu'nün kendi PostgreSQL'inde sabit pencereyle tutulur ([ADR-MENU-011](../../../docs/decisions/ADR-MENU-011-api-hiz-siniri.md)); değerler ekip onayı bekler. Restoran açık/kapalı kontrolü yok (Admin yok).
 - `expectedVersion` olmayan gecikmiş Kitchen komutu yeni durumu ezebilir; gerçek entegrasyonda sıralama/tazelik gerekir.
 - Rating puan ölçeği (1–5) geçici bir varsayımdır; tazelik bilgisi sözleşmede yoktur.
 - Seçenek fiyat farkı ürünün para birimiyle okunur; ürün para birimi değişirse aynı sayı yeni birimde okunur (belgelenmiş açık karar).
@@ -253,4 +270,5 @@ anahtarını (aynı `@Import` kümesi) paylaşmalıdır, aksi hâlde `too many c
 [ADR-MENU-002](../../../docs/decisions/ADR-MENU-002-kitchen-availability-komutlari.md) Kitchen komutları ·
 [ADR-MENU-010](../../../docs/decisions/ADR-MENU-010-kitchen-http-uclari-ve-servis-kimligi.md) Kitchen HTTP uçları ve servis kimliği ·
 [ADR-MENU-003](../../../docs/decisions/ADR-MENU-003-rating-ozeti-sozlesmesi.md) Rating özeti ·
-[ADR-MENU-004](../../../docs/decisions/ADR-MENU-004-kalicilik-erisimi-ve-arama.md) kalıcılık erişimi ve arama.
+[ADR-MENU-004](../../../docs/decisions/ADR-MENU-004-kalicilik-erisimi-ve-arama.md) kalıcılık erişimi ve arama ·
+[ADR-MENU-011](../../../docs/decisions/ADR-MENU-011-api-hiz-siniri.md) API hız sınırı.

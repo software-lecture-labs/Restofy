@@ -250,6 +250,10 @@ class WaiterTableCleanHttpTests extends Q5TestSecuritySupport {
     }
 
     private UUID table(String operationalStatus) {
+        return table(TENANT, operationalStatus);
+    }
+
+    private UUID table(UUID restaurantId, String operationalStatus) {
         UUID table = UUID.randomUUID();
         if (operationalStatus == null) {
             operationalStatus = "AVAILABLE";
@@ -258,8 +262,31 @@ class WaiterTableCleanHttpTests extends Q5TestSecuritySupport {
         jdbc.update("""
                 INSERT INTO dining_tables(id, restaurant_id, table_number, operational_status, is_active, created_at, updated_at)
                 VALUES (?, ?, ?, ?, true, ?, ?)
-                """, table, TENANT, "C" + table.toString().substring(0, 8), operationalStatus, now, now);
+                """, table, restaurantId, "C" + table.toString().substring(0, 8), operationalStatus, now, now);
         return table;
+    }
+
+    @Test
+    void aForeignCommandIdConflictDoesNotCleanTheRequestedTable() throws Exception {
+        UUID otherTenant = UUID.randomUUID();
+        UUID otherTable = table(otherTenant, "CLEANING");
+        UUID target = table("CLEANING");
+        UUID user = UUID.randomUUID();
+        UUID command = UUID.randomUUID();
+        String at = "2026-11-24T10:00:00Z";
+        jdbc.update("""
+                INSERT INTO table_clean_commands(command_id, restaurant_id, table_id, request_digest,
+                    requested_by_user_id, requested_at, status, rejection_code)
+                VALUES (?, ?, ?, ?, ?, ?, 'REJECTED', 'TABLE_NOT_CLEANING')
+                """, command, otherTenant, otherTable, "a".repeat(64), user, Timestamp.from(Instant.parse(at)));
+
+        var result = clean(target, command, body(command, target, 0, user, at), staffToken(user, "WAITER"), CLEAN_SCOPE);
+
+        assertThat(result.statusCode()).isEqualTo(409);
+        assertThat(jdbc.queryForObject("SELECT operational_status FROM dining_tables WHERE id=?", String.class, target))
+                .isEqualTo("CLEANING");
+        assertThat(jdbc.queryForObject("SELECT table_id FROM table_clean_commands WHERE command_id=?", UUID.class, command))
+                .isEqualTo(otherTable);
     }
 
     private static String body(UUID command, UUID table, long version, UUID requestedBy, String requestedAt) {

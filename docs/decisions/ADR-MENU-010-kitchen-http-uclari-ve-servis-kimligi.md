@@ -52,9 +52,8 @@ ADR-MENU-002 ve 007 Menu'nün iç katmanlarını hazırladı ama HTTP ucu ve ser
 ## Bilerek yapılmayanlar
 
 - **İş kuralı migration'ı yok.** Kapatma nedeninin isteğe bağlılığı (K-1) ve `expectedVersion` zorunluluğu/aralık (K-2) kararı
-  bekliyor. Tek eklenen migration güvenlik kaydıdır: `V69__create_kitchen_used_credentials.sql` (karar 8). `V68` hız sınırı PR'ına
-  (#56) ayrıldığından bu dal ondan önce birleşirse Flyway sıra sorunu çıkar; birleştirme sırası (#56 önce) veya yeniden
-  numaralandırma ekip kararıdır.
+  bekliyor. Tek eklenen migration güvenlik kaydıdır: `V69__create_kitchen_used_credentials.sql` (karar 8). `V68` hız sınırı PR'ının
+  (#56) migration'ıdır; #56 bu daldan önce `dev`'e girdiği için sıra `V68 → V69` doğrudur (yeniden numaralandırma gerekmedi).
 
 - Hız sınırı, mTLS, servis keşfi, olay/outbox eklenmedi.
 - Kitchen'ın imzalayıcısı/adaptörü bu PR'ın konusu değil; gerçek uçtan uca test adaptör hazır olunca yapılacak.

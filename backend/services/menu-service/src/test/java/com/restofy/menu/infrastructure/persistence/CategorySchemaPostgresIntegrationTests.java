@@ -53,8 +53,8 @@ class CategorySchemaPostgresIntegrationTests {
         assertEquals(1, jdbc.queryForObject(
                 "SELECT count(*) FROM flyway_schema_history WHERE success AND version = '61' AND type = 'SQL'", Integer.class));
         // V62 (products), V63 (availability), V64 (ingredients text), V65 (options), V66 (nutrition bounds), V67 (availability
-        // commands) and V69 (used Kitchen credentials) are the only migrations after V61.
-        assertEquals(List.of("61", "62", "63", "64", "65", "66", "67", "69"), jdbc.queryForList(
+        // commands), V68 (rate limit windows) and V69 (used Kitchen credentials) are the only migrations after V61.
+        assertEquals(List.of("61", "62", "63", "64", "65", "66", "67", "68", "69"), jdbc.queryForList(
                 "SELECT version FROM flyway_schema_history ORDER BY installed_rank", String.class));
     }
 

@@ -2,7 +2,6 @@ package com.restofy.mail.infrastructure.security;
 
 import java.time.Clock;
 import java.time.Instant;
-import java.util.Date;
 import java.util.Set;
 import java.util.UUID;
 import com.restofy.mail.infrastructure.config.MailSettings;
@@ -33,18 +32,19 @@ public class MailServiceTokens {
                 throw new IllegalArgumentException();
             }
             var claims = Jwts.parser().verifyWith(settings.key()).sig().clear().add(Jwts.SIG.RS256).and()
-                    .clock(() -> Date.from(clock.instant())).requireIssuer(settings.issuer())
+                    .clock(JjwtTime.parserClock(clock)).requireIssuer(settings.issuer())
                     .requireSubject(contract("subject")).requireAudience(contract("audience"))
                     .require("token_type", contract("token-type")).require("scope", contract("scope"))
                     .build().parseSignedClaims(token).getPayload();
             Instant now = clock.instant();
-            if (claims.getIssuedAt() == null || claims.getExpiration() == null || claims.getNotBefore() == null
+            Instant issuedAt = JjwtTime.issuedAt(claims);
+            Instant expiresAt = JjwtTime.expiration(claims);
+            if (issuedAt == null || expiresAt == null || JjwtTime.notBefore(claims) == null
                     || !Set.of(contract("audience")).equals(claims.getAudience())
-                    || !claims.getNotBefore().equals(claims.getIssuedAt())
-                    || claims.getIssuedAt().toInstant().isAfter(now) || !now.isBefore(claims.getExpiration().toInstant())
-                    || !claims.getExpiration().after(claims.getIssuedAt())
-                    || claims.getExpiration().toInstant().isAfter(claims.getIssuedAt().toInstant().plusSeconds(
-                            Long.parseLong(contract("ttl-seconds"))))) {
+                    || !JjwtTime.notBefore(claims).equals(issuedAt)
+                    || issuedAt.isAfter(now) || !now.isBefore(expiresAt)
+                    || !expiresAt.isAfter(issuedAt)
+                    || expiresAt.isAfter(issuedAt.plusSeconds(Long.parseLong(contract("ttl-seconds"))))) {
                 throw new IllegalArgumentException();
             }
             return UUID.fromString(claims.getId());

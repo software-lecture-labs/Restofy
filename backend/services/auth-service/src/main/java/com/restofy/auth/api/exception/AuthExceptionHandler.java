@@ -3,6 +3,7 @@ package com.restofy.auth.api.exception;
 import java.util.Arrays;
 import java.util.stream.Collectors;
 
+import com.restofy.auth.application.service.PasswordChangeRefusedException;
 import com.restofy.auth.application.service.StaffChangeRefusedException;
 import com.restofy.auth.application.service.StepUpRejectedException;
 import com.restofy.auth.infrastructure.security.LoginRateLimiter.LoginLimitException;
@@ -31,6 +32,8 @@ public class AuthExceptionHandler {
     private static final int MAX_CAUSE_DEPTH = 10;
     private static final int LOGGED_STACK_FRAMES = 5;
     private static final String NO_STORE = "no-store";
+    /** Problem-detail field the screens read to tell refusals apart. */
+    private static final String REASON = "reason";
 
     @ExceptionHandler(BadCredentialsException.class)
     ResponseEntity<ProblemDetail> unauthorized() { return response(HttpStatus.UNAUTHORIZED); }
@@ -39,7 +42,7 @@ public class AuthExceptionHandler {
     @ExceptionHandler(StepUpRejectedException.class)
     ResponseEntity<ProblemDetail> stepUpRejected() {
         ProblemDetail problem = AuthProblems.detail(HttpStatus.UNAUTHORIZED);
-        problem.setProperty("reason", "STEP_UP_REJECTED");
+        problem.setProperty(REASON, "STEP_UP_REJECTED");
         return ResponseEntity.status(HttpStatus.UNAUTHORIZED).header(HttpHeaders.CACHE_CONTROL, NO_STORE).body(problem);
     }
 
@@ -47,12 +50,19 @@ public class AuthExceptionHandler {
     ResponseEntity<ProblemDetail> staffChangeRefused(StaffChangeRefusedException refusal) {
         HttpStatus status = refusal.reason().status();
         ProblemDetail problem = AuthProblems.detail(status);
-        problem.setProperty("reason", refusal.reason().name());
+        problem.setProperty(REASON, refusal.reason().name());
         var response = ResponseEntity.status(status).header(HttpHeaders.CACHE_CONTROL, NO_STORE);
         if (refusal.reason() == StaffChangeRefusedException.Reason.BUSY) {
             response.header("Retry-After", Long.toString(StaffChangeRefusedException.BUSY_RETRY_AFTER_SECONDS));
         }
         return response.body(problem);
+    }
+
+    @ExceptionHandler(PasswordChangeRefusedException.class)
+    ResponseEntity<ProblemDetail> passwordChangeRefused(PasswordChangeRefusedException refusal) {
+        ProblemDetail problem = AuthProblems.detail(HttpStatus.BAD_REQUEST);
+        problem.setProperty(REASON, refusal.reason().name());
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST).header(HttpHeaders.CACHE_CONTROL, NO_STORE).body(problem);
     }
 
     @ExceptionHandler(AccessDeniedException.class)
