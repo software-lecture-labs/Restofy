@@ -213,19 +213,20 @@ class KitchenProductAvailabilityFlowTests {
 		closedList(restaurant, "").andExpect(jsonPath("$.totalElements").value(0));
 	}
 
-	/** Kitchen forwards what staff gave; Menu as it stands refuses a closure without a reason code (open decision). */
+	/** K-1: a closure needs a reason code, as in Menu. Kitchen refuses one without it; nothing is recorded or sent. */
 	@Test
-	void aClosureWithoutAReasonCodeIsRefusedByMenusRuleAndNeverShownAsClosed() throws Exception {
+	void aClosureWithoutAReasonCodeIsRefusedByKitchenAndNeverShownAsClosed() throws Exception {
 		UUID restaurant = UUID.randomUUID();
 		UUID product = menu.addProduct(restaurant, "Burger", true, true);
 		UUID key = UUID.randomUUID();
 
 		command(restaurant, UUID.randomUUID(), product, key, "{\"status\":\"TEMPORARILY_CLOSED\",\"reasonText\":\"Fritöz\"}")
-				.andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("INVALID_COMMAND"))
+				.andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("REASON_REQUIRED"))
 				.andExpect(jsonPath("$.retryable").value(false));
 
 		assertEquals(ProductAvailabilityStatus.AVAILABLE, menu.statusOf(product));
-		assertEquals("REJECTED", row(restaurant, key).get("outcome"));
+		assertEquals(0L, menu.versionOf(product), "Menu was not asked");
+		assertEquals(0, rows(restaurant));
 		closedList(restaurant, "").andExpect(jsonPath("$.totalElements").value(0));
 	}
 
@@ -284,7 +285,7 @@ class KitchenProductAvailabilityFlowTests {
 		assertEquals(2, row(restaurant, reopen).get("attempt_count"));
 		assertEquals(2, rows(restaurant));
 		// The same key for a different intent is a conflict and never reaches Menu.
-		command(restaurant, actor, product, reopen, "{\"status\":\"OUT_OF_STOCK\"}").andExpect(status().isConflict())
+		command(restaurant, actor, product, reopen, "{\"status\":\"OUT_OF_STOCK\",\"reasonCode\":\"STOCK\"}").andExpect(status().isConflict())
 				.andExpect(jsonPath("$.code").value("COMMAND_ID_CONFLICT"));
 		assertEquals(2L, menu.versionOf(product));
 	}

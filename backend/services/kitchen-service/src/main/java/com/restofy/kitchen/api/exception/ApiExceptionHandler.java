@@ -1,6 +1,7 @@
 package com.restofy.kitchen.api.exception;
 
 import com.restofy.kitchen.application.service.ProductAvailabilityException;
+import com.restofy.kitchen.domain.exception.AvailabilityReasonRequiredException;
 import com.restofy.kitchen.domain.exception.CancellationAlreadyAnsweredException;
 import com.restofy.kitchen.domain.exception.CancellationAlreadyRequestedException;
 import com.restofy.kitchen.domain.exception.OrderCancellationAwaitingAnswerException;
@@ -48,6 +49,7 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
 	public static final String ORDER_CANCELLATION_UNDECIDED = "ORDER_CANCELLATION_UNDECIDED";
 	public static final String INVALID_STOCK_REFERENCE = "INVALID_STOCK_REFERENCE";
 	public static final String INVALID_REASON_TEXT = "INVALID_REASON_TEXT";
+	public static final String REASON_REQUIRED = "REASON_REQUIRED";
 	public static final String AVAILABILITY_CONFLICT = "AVAILABILITY_CONFLICT";
 	public static final String MENU_UNAVAILABLE = "MENU_UNAVAILABLE";
 	public static final String AVAILABILITY_MISSING = "AVAILABILITY_MISSING";
@@ -99,6 +101,15 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
 	ProblemDetail invalidStockReference(InvalidStockReferenceException e) {
 		ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, e.getMessage());
 		problem.setProperty(CODE, INVALID_STOCK_REFERENCE);
+		problem.setProperty(RETRYABLE, false);
+		return problem;
+	}
+
+	/** A product is to be closed without a reason code (K-1). Nothing was stored and nothing was sent to Menu. */
+	@ExceptionHandler(AvailabilityReasonRequiredException.class)
+	ProblemDetail availabilityReasonRequired(AvailabilityReasonRequiredException e) {
+		ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, e.getMessage());
+		problem.setProperty(CODE, REASON_REQUIRED);
 		problem.setProperty(RETRYABLE, false);
 		return problem;
 	}

@@ -6,6 +6,7 @@ import com.restofy.kitchen.application.contract.MenuAvailabilityReceipt;
 import com.restofy.kitchen.application.port.MenuAvailabilityPort;
 import com.restofy.kitchen.domain.entity.ProductAvailabilityCommand;
 import com.restofy.kitchen.domain.enums.CommandOutcome;
+import com.restofy.kitchen.domain.exception.AvailabilityReasonRequiredException;
 import com.restofy.kitchen.domain.exception.CommandIdConflictException;
 import com.restofy.kitchen.infrastructure.config.MenuIntegrationConfiguration;
 import com.restofy.kitchen.infrastructure.persistence.repository.ProductAvailabilityCommandRepository;
@@ -31,6 +32,10 @@ import java.util.UUID;
  * after the caller was told that it was refused. A command id used for a different intent is a conflict. Kitchen never
  * creates a command id and never retries on its own. An unknown outcome (Menu unreachable, not integrated,
  * unreliable answer) is never reported as success or as a rejection.
+ *
+ * <p>Closing a product needs a reason code (K-1, Menu's own rule). A closing command without one is refused before it
+ * is recorded or sent; this also holds for the repeat of a command recorded without a code before K-1, which Menu
+ * would refuse anyway. Reopening keeps Menu's rule: a reason is optional.
  *
  * <p>Menu's confirmation is the last word: it also settles a command that a parallel attempt had recorded as refused.
  * A parallel attempt whose answer is unknown turns such a refusal back into an unknown outcome, so that the next
@@ -70,6 +75,9 @@ public class ProductAvailabilityService {
 
 	public MenuAvailabilityReceipt change(UUID restaurantId, UUID actorUserId, UUID commandId, UUID productId,
 			ChangeProductAvailabilityRequest request) {
+		if (request.status().requiresReason() && request.reasonCode() == null) {
+			throw new AvailabilityReasonRequiredException();
+		}
 		MenuAvailabilityCommand command = new MenuAvailabilityCommand(commandId, restaurantId, productId, request.status(),
 				request.reasonCode(), request.reasonText(), actorUserId);
 

@@ -138,7 +138,8 @@ public final class HttpMenuClient {
 
 	/**
 	 * Exactly the canonical v1 fields. The command id is Kitchen's Idempotency-Key; the reason is passed on as staff gave
-	 * it, {@code null} included. {@code expectedVersion} is optional in Menu and not sent (no ordering guarantee).
+	 * it, {@code null} included (a closing command always has a code, K-1). {@code expectedVersion} is optional in Menu
+	 * and not sent yet: K-2 needs a Kitchen migration number first (no ordering guarantee until then).
 	 */
 	private static byte[] commandBody(MenuAvailabilityCommand command) {
 		Map<String, Object> body = new LinkedHashMap<>();

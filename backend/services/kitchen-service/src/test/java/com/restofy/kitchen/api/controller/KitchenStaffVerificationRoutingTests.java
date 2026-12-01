@@ -138,7 +138,7 @@ class KitchenStaffVerificationRoutingTests extends StaffCookieTestBase {
 			case REQUEST_CANCELLATION -> post(BASE + "/orders/{id}/cancellation-requests", orderId)
 					.contentType("application/json").content("{\"reasonCode\":\"KITCHEN_ERROR\"}");
 			case CHANGE_AVAILABILITY -> patch(BASE + "/products/{id}/availability", UUID.randomUUID())
-					.contentType("application/json").content("{\"status\":\"OUT_OF_STOCK\"}");
+					.contentType("application/json").content("{\"status\":\"OUT_OF_STOCK\",\"reasonCode\":\"STOCK\"}");
 			case RECORD_WASTE -> post(BASE + "/waste").contentType("application/json").content(
 					"{\"productId\":\"" + UUID.randomUUID() + "\",\"quantity\":2,\"reasonCode\":\"SPOILAGE\"}");
 			case ANSWER_ORDER_CANCELLATION -> post(BASE + "/orders/{id}/order-cancellations/{c}/answer", orderId, cancellationId)

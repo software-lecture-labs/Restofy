@@ -912,72 +912,98 @@ class KitchenProductAvailabilityApiTests {
 	}
 
 	@Test
-	void noReasonAtAllIsValidForEveryStatusAndNothingIsInventedInItsPlace() throws Exception {
+	void closingWithoutAReasonCodeIsRefusedBeforeAnythingIsStoredOrSent() throws Exception {
 		UUID restaurant = UUID.randomUUID();
 		UUID actor = UUID.randomUUID();
 		menuConfirmsEverything();
-		int expectedCalls = 0;
 
 		for (String status : List.of("OUT_OF_STOCK", "TEMPORARILY_CLOSED")) {
 			for (String json : List.of(
 					"{\"status\":\"" + status + "\"}",
 					"{\"status\":\"" + status + "\",\"reasonCode\":null,\"reasonText\":null}",
-					"{\"status\":\"" + status + "\",\"reasonCode\":\"\",\"reasonText\":\"   \"}")) {
-				UUID product = UUID.randomUUID();
-				UUID key = UUID.randomUUID();
-
-				send(restaurant, actor, product, key, json).andExpect(status().isOk())
-						.andExpect(jsonPath("$.status").value(status));
-
-				expectedCalls++;
-				ArgumentCaptor<MenuAvailabilityCommand> sent = ArgumentCaptor.forClass(MenuAvailabilityCommand.class);
-				verify(menu, times(expectedCalls)).change(sent.capture());
-				MenuAvailabilityCommand command = sent.getValue();
-				assertNull(command.reasonCode(), json);
-				assertNull(command.reasonText(), json);
-				Map<String, Object> commandRow = row(restaurant, key);
-				assertNull(commandRow.get("reason_code"), json);
-				assertNull(commandRow.get("reason_text"), json);
-				assertEquals("CONFIRMED", commandRow.get("outcome"));
+					"{\"status\":\"" + status + "\",\"reasonCode\":\"\",\"reasonText\":\"   \"}",
+					"{\"status\":\"" + status + "\",\"reasonCode\":\"   \"}",
+					// A description alone is not a reason code: Menu needs the code and Kitchen does not make one up.
+					"{\"status\":\"" + status + "\",\"reasonText\":\"Fritöz bozuldu\"}")) {
+				send(restaurant, actor, UUID.randomUUID(), UUID.randomUUID(), json).andExpect(status().isBadRequest())
+						.andExpect(jsonPath("$.code").value("REASON_REQUIRED"))
+						.andExpect(jsonPath("$.retryable").value(false));
 			}
 		}
+		verifyNoInteractions(menu);
+		assertEquals(0, rows(restaurant));
 	}
 
 	@Test
-	void eitherReasonFieldAloneIsPassedOnAsGivenAndTheOtherStaysEmpty() throws Exception {
+	void aCodeAloneClosesAndAReopeningMayCarryNoReasonOrOnlyADescription() throws Exception {
 		UUID restaurant = UUID.randomUUID();
 		menuConfirmsEverything();
 		UUID codeOnly = UUID.randomUUID();
-		UUID textOnly = UUID.randomUUID();
+		UUID reopenTextOnly = UUID.randomUUID();
+		UUID reopenNothing = UUID.randomUUID();
 
 		send(restaurant, UUID.randomUUID(), UUID.randomUUID(), codeOnly,
 				"{\"status\":\"TEMPORARILY_CLOSED\",\"reasonCode\":\"EQUIPMENT_FAILURE\"}")
 				.andExpect(status().isOk());
-		send(restaurant, UUID.randomUUID(), UUID.randomUUID(), textOnly, "{\"status\":\"TEMPORARILY_CLOSED\",\"reasonText\":\"Fritöz bozuldu\"}")
+		send(restaurant, UUID.randomUUID(), UUID.randomUUID(), reopenTextOnly, "{\"status\":\"AVAILABLE\",\"reasonText\":\"Fritöz onarıldı\"}")
 				.andExpect(status().isOk());
+		send(restaurant, UUID.randomUUID(), UUID.randomUUID(), reopenNothing, "{\"status\":\"AVAILABLE\"}").andExpect(status().isOk());
 
 		assertEquals("EQUIPMENT_FAILURE", row(restaurant, codeOnly).get("reason_code"));
 		assertNull(row(restaurant, codeOnly).get("reason_text"));
-		assertNull(row(restaurant, textOnly).get("reason_code"));
-		assertEquals("Fritöz bozuldu", row(restaurant, textOnly).get("reason_text"));
+		assertNull(row(restaurant, reopenTextOnly).get("reason_code"));
+		assertEquals("Fritöz onarıldı", row(restaurant, reopenTextOnly).get("reason_text"));
+		assertNull(row(restaurant, reopenNothing).get("reason_code"));
+		assertNull(row(restaurant, reopenNothing).get("reason_text"));
+		ArgumentCaptor<MenuAvailabilityCommand> sent = ArgumentCaptor.forClass(MenuAvailabilityCommand.class);
+		verify(menu, times(3)).change(sent.capture());
+		assertEquals("EQUIPMENT_FAILURE", sent.getAllValues().get(0).reasonCode());
+		assertNull(sent.getAllValues().get(1).reasonCode());
+		assertNull(sent.getAllValues().get(2).reasonCode());
+		assertNull(sent.getAllValues().get(2).reasonText());
 	}
 
 	@Test
-	void withAndWithoutAReasonAreDifferentCommandsForTheSameKey() throws Exception {
+	void withAndWithoutAReasonAreDifferentReopeningsForTheSameKey() throws Exception {
 		UUID restaurant = UUID.randomUUID();
 		UUID actor = UUID.randomUUID();
 		UUID product = UUID.randomUUID();
 		UUID key = UUID.randomUUID();
 		menuConfirmsEverything();
 
-		send(restaurant, actor, product, key, "{\"status\":\"OUT_OF_STOCK\"}").andExpect(status().isOk());
+		send(restaurant, actor, product, key, "{\"status\":\"AVAILABLE\"}").andExpect(status().isOk());
 		// Spelled differently but still "no reason": the same command.
-		send(restaurant, actor, product, key, "{\"status\":\"OUT_OF_STOCK\",\"reasonCode\":\"\",\"reasonText\":null}").andExpect(status().isOk());
+		send(restaurant, actor, product, key, "{\"status\":\"AVAILABLE\",\"reasonCode\":\"\",\"reasonText\":null}").andExpect(status().isOk());
 		// Now a reason is given: another command.
-		send(restaurant, actor, product, key, body("OUT_OF_STOCK", null)).andExpect(status().isConflict())
+		send(restaurant, actor, product, key, "{\"status\":\"AVAILABLE\",\"reasonCode\":\"RESTOCKED\"}").andExpect(status().isConflict())
 				.andExpect(jsonPath("$.code").value("COMMAND_ID_CONFLICT"));
 		verify(menu, times(2)).change(any());
 		assertEquals(1, rows(restaurant));
+	}
+
+	@Test
+	void aClosingRecordedWithoutAReasonBeforeK1IsNotSentAgainAndStaysAsItWas() throws Exception {
+		UUID restaurant = UUID.randomUUID();
+		UUID actor = UUID.randomUUID();
+		UUID product = UUID.randomUUID();
+		UUID key = UUID.randomUUID();
+		menuConfirmsEverything();
+		// Before K-1 a closing without a reason was recorded and, with Menu not integrated, left unconfirmed.
+		jdbc.update("INSERT INTO product_availability_commands (id, restaurant_id, command_id, product_id, target_status, "
+				+ "reason_code, reason_text, requested_by_user_id, requested_at, outcome, outcome_code, attempt_count) "
+				+ "VALUES (?, ?, ?, ?, 'OUT_OF_STOCK', NULL, NULL, ?, now(), 'UNCONFIRMED', 'MENU_NOT_INTEGRATED', 1)",
+				UUID.randomUUID(), restaurant, key, product, actor);
+		Map<String, Object> before = row(restaurant, key);
+
+		send(restaurant, actor, product, key, "{\"status\":\"OUT_OF_STOCK\"}").andExpect(status().isBadRequest())
+				.andExpect(jsonPath("$.code").value("REASON_REQUIRED"));
+
+		verifyNoInteractions(menu);
+		assertEquals(before, row(restaurant, key), "the old record is neither counted as an attempt nor changed");
+		// The same key with a reason is another command than the one on record.
+		send(restaurant, actor, product, key, body()).andExpect(status().isConflict())
+				.andExpect(jsonPath("$.code").value("COMMAND_ID_CONFLICT"));
+		verifyNoInteractions(menu);
 	}
 
 	@Test

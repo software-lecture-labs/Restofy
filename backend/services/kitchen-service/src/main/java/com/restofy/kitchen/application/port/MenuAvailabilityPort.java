@@ -27,7 +27,7 @@ public interface MenuAvailabilityPort {
 		PRODUCT_NOT_FOUND(true),
 		/** The product exists but Menu has no availability record for it. */
 		AVAILABILITY_MISSING(true),
-		/** Menu rejected the command content (for example a closure without a reason code). */
+		/** Menu rejected the command content (for example a reason code it does not accept). */
 		INVALID_COMMAND(true),
 		/** The same command id was already used by Menu for a different command. */
 		COMMAND_CONFLICT(true),
