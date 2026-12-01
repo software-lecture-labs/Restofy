@@ -57,6 +57,11 @@ public class WaiterQrRequestSigner {
                 : new Credentials(readKeyId(id), readKey(key), readRestaurant(tenant));
     }
 
+    /** Whether a service key is configured, i.e. whether requests to QR carry credentials (and, for commands, the staff token). */
+    boolean enabled() {
+        return credentials != null;
+    }
+
     /** The guest-validation credential; see {@link #authorization(String, HttpMethod, String, byte[], String)}. */
     Optional<String> authorization(HttpMethod method, String target, byte[] body) {
         return authorization(GUEST_VALIDATE, method, target, body, null);

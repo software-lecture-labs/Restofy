@@ -8,6 +8,7 @@ import com.restofy.waiter.domain.exception.SnapshotLimitExceededException;
 import com.restofy.waiter.infrastructure.client.DownstreamCalls;
 import com.restofy.waiter.infrastructure.config.ServiceUrlProperties;
 import com.restofy.waiter.infrastructure.security.StaffAccessToken;
+import org.springframework.core.env.Environment;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
@@ -23,6 +24,7 @@ import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
+import java.net.URI;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -73,11 +75,18 @@ public class QrClient {
     private final RestClient client;
     private final JsonMapper requests;
     private final WaiterQrRequestSigner signer;
+    private final boolean secureStaffTransport;
 
     public QrClient(RestClient.Builder builder, ServiceUrlProperties urls, JsonMapper json,
-                    WaiterQrRequestSigner signer) {
+                    WaiterQrRequestSigner signer, Environment environment) {
         this.requests = json;
         this.signer = signer;
+        URI qrUrl = urls.qrUrl();
+        // Same rule as OrderClient: the staff token travels only over HTTPS. Plain HTTP is accepted solely for local
+        // test peers bound to a literal loopback address.
+        this.secureStaffTransport = "https".equalsIgnoreCase(qrUrl.getScheme())
+                || (environment.matchesProfiles("test")
+                && ("127.0.0.1".equals(qrUrl.getHost()) || "[::1]".equals(qrUrl.getHost())));
         JsonMapper answers = json.rebuild().disable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES).build();
         this.client = builder.clone().baseUrl(urls.qrUrl().toString())
                 .configureMessageConverters(converters -> converters.withJsonConverter(
@@ -171,10 +180,17 @@ public class QrClient {
      * Signs the request for QR: one service credential per request, bound to its method, target (with the query
      * string, exactly as sent) and body digest. Close and clean POSTs also require the current staff access token.
      * Result lookups use the service credential alone, including when the background reconciler calls QR.
+     *
+     * <p>The staff token is a bearer credential: whoever reads it can act as that staff member until it expires. So
+     * it is never put on an unencrypted connection; the request is refused before anything is sent. That refusal is
+     * {@link DependencyFailure#REJECTED}, a Waiter configuration problem for which QR certainly processed nothing.
      */
     private void sign(HttpHeaders headers, String scope, HttpMethod method, String target, byte[] body,
                       boolean delegated) {
         String staffToken = delegated ? StaffAccessToken.current().orElse(null) : null;
+        if (staffToken != null && signer.enabled() && !secureStaffTransport) {
+            throw new DependencyException(DEPENDENCY, DependencyFailure.REJECTED, "QR's staff connection requires HTTPS");
+        }
         signer.authorization(scope, method, target, body, staffToken).ifPresent(credential -> {
             headers.set(HttpHeaders.AUTHORIZATION, credential);
             if (staffToken != null) headers.set(STAFF_TOKEN_HEADER, staffToken);

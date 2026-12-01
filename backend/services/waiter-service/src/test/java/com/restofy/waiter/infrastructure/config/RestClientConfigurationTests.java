@@ -27,6 +27,8 @@ import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.core.env.StandardEnvironment;
 import org.springframework.core.env.SystemEnvironmentPropertySource;
 import org.springframework.core.io.support.ResourcePropertySource;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.context.SecurityContextHolder;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -38,6 +40,7 @@ import java.security.KeyPairGenerator;
 import java.security.MessageDigest;
 import java.security.interfaces.RSAPublicKey;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.Base64;
 import java.util.HashMap;
 import java.util.HexFormat;
@@ -149,6 +152,78 @@ class RestClientConfigurationTests {
         runner(env).run(context -> assertNotNull(context.getStartupFailure()));
     }
 
+    /**
+     * Close and clean forward the staff access token, a bearer credential. Over plain HTTP anyone on the path could
+     * read it and act as that staff member until it expires, so Waiter refuses before sending anything: a network
+     * HTTP address is never used, and a loopback test peer only under the {@code test} profile. A refused send is
+     * REJECTED (QR processed nothing), not UNAVAILABLE, which would leave the command's outcome unknown.
+     */
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+            "http://qr-service:8080|test", "HTTP://10.0.0.5:8080|test", "http://localhost:8080|test",
+            "LOOPBACK|''", "LOOPBACK|dev"})
+    void staffTokenIsNeverSentToQrOverUnencryptedHttp(String qrUrl, String profile) throws Exception {
+        Map<String, Object> env = signedEnvironment(rsaKeyPair());
+        env.put("QR_SERVICE_URL", "LOOPBACK".equals(qrUrl) ? peer.baseUrl().toString() : qrUrl);
+        env.put("SPRING_PROFILES_ACTIVE", profile);
+        new FakeBackends().installOn(peer);
+        UUID restaurant = UUID.randomUUID();
+        UUID table = UUID.randomUUID();
+        UUID staff = UUID.randomUUID();
+        Instant at = Instant.parse("2026-11-25T10:00:00Z");
+        asStaff(staff, "staff.access.token", () -> runner(env).run(qr -> {
+            QrClient client = qr.getBean(QrClient.class);
+            var close = assertThrows(DependencyException.class, () -> client.closeSession(new QrCloseRequestDto(
+                    UUID.randomUUID(), restaurant, table, UUID.randomUUID(), 3L, staff, null, at)));
+            var clean = assertThrows(DependencyException.class, () -> client.markCleaned(
+                    new QrCleanRequestDto(UUID.randomUUID(), restaurant, table, 4L, staff, at)));
+            for (DependencyException refusal : List.of(close, clean)) {
+                assertEquals(DependencyFailure.REJECTED, refusal.failure());
+                assertEquals("QR's staff connection requires HTTPS", refusal.getMessage());
+            }
+        }));
+        assertTrue(peer.requests().isEmpty(), "Nothing may be sent once the staff token cannot be protected");
+    }
+
+    @Test
+    void readsWithoutTheStaffTokenStillUseThePlainHttpPeer() throws Exception {
+        Map<String, Object> env = signedEnvironment(rsaKeyPair());
+        new FakeBackends().installOn(peer);
+        UUID restaurant = UUID.randomUUID();
+        asStaff(UUID.randomUUID(), "staff.access.token", () -> runner(env).run(qr ->
+                assertTrue(qr.getBean(QrClient.class).listAllTables(restaurant).isEmpty())));
+        DownstreamStub.Request sent = peer.requests().getFirst();
+        assertTrue(sent.header("Authorization").startsWith("Service "));
+        assertNull(sent.header("X-Restofy-Staff-Delegation"));
+    }
+
+    private static KeyPair rsaKeyPair() throws Exception {
+        KeyPairGenerator generator = KeyPairGenerator.getInstance("RSA");
+        generator.initialize(2048);
+        return generator.generateKeyPair();
+    }
+
+    private Map<String, Object> signedEnvironment(KeyPair pair) {
+        Map<String, Object> env = environment();
+        env.put("WAITER_QR_CALLER_KEY_ID", "waiter-key-1");
+        env.put("WAITER_QR_CALLER_PRIVATE_KEY", Base64.getEncoder().encodeToString(pair.getPrivate().getEncoded()));
+        env.put("WAITER_QR_CALLER_RESTAURANT_ID", UUID.randomUUID().toString());
+        return env;
+    }
+
+    private static void asStaff(UUID staff, String token, Runnable call) {
+        var authentication = UsernamePasswordAuthenticationToken.authenticated(staff, null, List.of());
+        authentication.setDetails(new StaffAccessToken(token));
+        var context = SecurityContextHolder.createEmptyContext();
+        context.setAuthentication(authentication);
+        SecurityContextHolder.setContext(context);
+        try {
+            call.run();
+        } finally {
+            SecurityContextHolder.clearContext();
+        }
+    }
+
     @Test
     void clientsSendNoInventedCredentialsAndUseTheConfiguredPaths() {
         FakeBackends backends = new FakeBackends().installOn(peer);
@@ -227,6 +302,8 @@ class RestClientConfigurationTests {
         env.put("WAITER_QR_CALLER_KEY_ID", "waiter-key-1");
         env.put("WAITER_QR_CALLER_PRIVATE_KEY", Base64.getEncoder().encodeToString(pair.getPrivate().getEncoded()));
         env.put("WAITER_QR_CALLER_RESTAURANT_ID", UUID.randomUUID().toString());
+        // The stub is plain HTTP on 127.0.0.1; only the test profile lets the staff token reach it.
+        env.put("SPRING_PROFILES_ACTIVE", "test");
         new FakeBackends().installOn(peer);
         UUID restaurant = UUID.randomUUID();
         UUID table = UUID.randomUUID();
