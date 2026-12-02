@@ -89,20 +89,24 @@ public class KitchenOrder {
 	@BatchSize(size = 100)
 	private List<KitchenOrderItem> items = new ArrayList<>();
 
+	/** What an accepted order brings to the kitchen when it is first received. */
+	public record Receipt(UUID restaurantId, UUID orderId, UUID tableSessionId, String tableNumber, String orderNumber,
+			Instant receivedAt, long sourceOrderVersion, UUID sourceEventId) {
+	}
+
 	/** First receipt of an accepted order: always starts as WAITING. */
-	public static KitchenOrder receive(UUID restaurantId, UUID orderId, UUID tableSessionId, String tableNumber,
-			String orderNumber, Instant receivedAt, long sourceOrderVersion, UUID sourceEventId, Instant now) {
+	public static KitchenOrder receive(Receipt receipt, Instant now) {
 		KitchenOrder order = new KitchenOrder();
 		order.id = UUID.randomUUID();
-		order.restaurantId = restaurantId;
-		order.orderId = orderId;
-		order.tableSessionId = tableSessionId;
-		order.tableNumberSnapshot = tableNumber;
-		order.orderNumberSnapshot = orderNumber;
+		order.restaurantId = receipt.restaurantId();
+		order.orderId = receipt.orderId();
+		order.tableSessionId = receipt.tableSessionId();
+		order.tableNumberSnapshot = receipt.tableNumber();
+		order.orderNumberSnapshot = receipt.orderNumber();
 		order.status = KitchenOrderStatus.WAITING;
-		order.receivedAt = receivedAt;
-		order.sourceOrderVersion = sourceOrderVersion;
-		order.sourceEventId = sourceEventId;
+		order.receivedAt = receipt.receivedAt();
+		order.sourceOrderVersion = receipt.sourceOrderVersion();
+		order.sourceEventId = receipt.sourceEventId();
 		order.createdAt = now;
 		order.updatedAt = now;
 		return order;
@@ -110,8 +114,8 @@ public class KitchenOrder {
 
 	public KitchenOrderItem addItem(int lineNumber, UUID orderItemId, UUID productId, String productName, int quantity,
 			String optionsSnapshot, String note) {
-		KitchenOrderItem item = new KitchenOrderItem(this, lineNumber, orderItemId, productId, productName, quantity,
-				optionsSnapshot, note);
+		KitchenOrderItem item = new KitchenOrderItem(this, new KitchenOrderItem.Line(lineNumber, orderItemId, productId,
+				productName, quantity, optionsSnapshot, note));
 		items.add(item);
 		return item;
 	}

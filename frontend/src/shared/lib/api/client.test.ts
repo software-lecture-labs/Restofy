@@ -146,6 +146,20 @@ describe("api client", () => {
     expect((failure as InstanceType<typeof ApiError>).status).toBe(401);
   });
 
+  it.each([
+    ["12", 12],
+    ["0", 0],
+    ["soon", undefined],
+    ["-3", undefined],
+    [null, undefined],
+  ])("reads how long to wait from Retry-After %s", async (header, seconds) => {
+    const headers: HeadersInit = header === null ? {} : { "Retry-After": header };
+    fetchMock.mockResolvedValueOnce(new Response(null, { status: 429, headers }));
+    const { apiRequest } = await load();
+
+    await expect(apiRequest("/api/v1/qr/tables")).rejects.toMatchObject({ status: 429, retryAfter: seconds });
+  });
+
   it("closes the refused first answer before it retries with a new token", async () => {
     const refused = json({}, 403);
     const cancel = vi.spyOn(refused.body!, "cancel");
@@ -168,6 +182,25 @@ describe("api client", () => {
 
     await apiRequest("/api/v1/auth/session").catch(() => undefined);
     expect(cancel).toHaveBeenCalledOnce();
+  });
+
+  it.each(["PUT", "PATCH", "DELETE"] as const)("protects a %s like a POST", async (method) => {
+    fetchMock
+      .mockResolvedValueOnce(csrf("old"))
+      .mockResolvedValueOnce(new Response(null, { status: 403 }))
+      .mockResolvedValueOnce(csrf("new"))
+      .mockResolvedValueOnce(new Response(null, { status: 204 }));
+    const { apiRequest } = await load();
+
+    await apiRequest("/api/v1/qr/tables/1", { method, body: { version: 1 } });
+
+    const sent = calls("/api/v1/qr/tables/1").map(([, init]) => init as RequestInit);
+    expect(sent.map(({ method: used }) => used)).toEqual([method, method]);
+    expect(sent.map(({ body }) => body)).toEqual(['{"version":1}', '{"version":1}']);
+    expect(sent.map(({ headers }) => headers)).toEqual([
+      { "Content-Type": "application/json", "X-CSRF-TOKEN": "old" },
+      { "Content-Type": "application/json", "X-CSRF-TOKEN": "new" },
+    ]);
   });
 
   it("reports status 0 when the request never gets an answer", async () => {
@@ -205,5 +238,26 @@ describe("api client", () => {
 
     expect(apiBaseUrl).toBe("https://gateway.example.com");
     expect(fetchMock.mock.calls[0][0]).toBe("https://gateway.example.com/api/v1/auth/session");
+  });
+});
+
+describe("apiFile", () => {
+  it("reads a file with cookies and no cache", async () => {
+    fetchMock.mockResolvedValueOnce(new Response("png", { headers: { "Content-Type": "image/png" } }));
+    const { apiFile } = await load();
+
+    const file = await apiFile("/api/v1/qr/tables/1/qr-codes/2/image");
+
+    expect(file.type).toBe("image/png");
+    expect(file.size).toBe(3);
+    expect(fetchMock.mock.calls[0][1]).toMatchObject({ method: "GET", credentials: "include", cache: "no-store" });
+    expect(calls("/api/v1/auth/csrf")).toHaveLength(0);
+  });
+
+  it("fails like any other request", async () => {
+    fetchMock.mockResolvedValueOnce(new Response(null, { status: 503, headers: { "Retry-After": "5" } }));
+    const { apiFile } = await load();
+
+    await expect(apiFile("/x")).rejects.toMatchObject({ status: 503, retryAfter: 5 });
   });
 });

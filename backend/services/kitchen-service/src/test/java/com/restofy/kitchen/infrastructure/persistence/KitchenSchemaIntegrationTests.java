@@ -115,8 +115,9 @@ class KitchenSchemaIntegrationTests {
 		UUID kitchenOrder = insertOrder(restaurant, UUID.randomUUID(), "WAITING", null, null);
 
 		insertItem(restaurant, kitchenOrder, 1, 2, 0, "{\"schemaVersion\":1,\"options\":[]}");
+		UUID otherRestaurant = UUID.randomUUID();
 		assertThrows(DataIntegrityViolationException.class,
-				() -> insertItem(UUID.randomUUID(), kitchenOrder, 2, 1, 0, "{\"schemaVersion\":1,\"options\":[]}"));
+				() -> insertItem(otherRestaurant, kitchenOrder, 2, 1, 0, "{\"schemaVersion\":1,\"options\":[]}"));
 	}
 
 	@Test
@@ -132,12 +133,15 @@ class KitchenSchemaIntegrationTests {
 	@Test
 	void statusAndTimestampChecksProtectTheStateModel() {
 		UUID restaurant = UUID.randomUUID();
+		UUID delivered = UUID.randomUUID();
+		UUID preparing = UUID.randomUUID();
+		UUID ready = UUID.randomUUID();
 		assertThrows(DataIntegrityViolationException.class,
-				() -> insertOrder(restaurant, UUID.randomUUID(), "DELIVERED", null, null));
+				() -> insertOrder(restaurant, delivered, "DELIVERED", null, null));
 		assertThrows(DataIntegrityViolationException.class,
-				() -> insertOrder(restaurant, UUID.randomUUID(), "PREPARING", null, null));
+				() -> insertOrder(restaurant, preparing, "PREPARING", null, null));
 		assertThrows(DataIntegrityViolationException.class,
-				() -> insertOrder(restaurant, UUID.randomUUID(), "READY", "2026-01-01T10:00:00Z", null));
+				() -> insertOrder(restaurant, ready, "READY", "2026-01-01T10:00:00Z", null));
 	}
 
 	@Test
@@ -146,8 +150,8 @@ class KitchenSchemaIntegrationTests {
 		UUID orderId = UUID.randomUUID();
 		String options = "{\"schemaVersion\":1,\"options\":[{\"action\":\"REMOVE\",\"name\":\"Soğan\"}]}";
 		tx.executeWithoutResult(status -> {
-			KitchenOrder order = KitchenOrder.receive(restaurant, orderId, UUID.randomUUID(), "12", "A-100",
-					Instant.parse("2026-10-17T10:00:00Z"), 1, UUID.randomUUID(), Instant.now());
+			KitchenOrder order = KitchenOrder.receive(new KitchenOrder.Receipt(restaurant, orderId, UUID.randomUUID(), "12", "A-100",
+					Instant.parse("2026-10-17T10:00:00Z"), 1, UUID.randomUUID()), Instant.now());
 			order.addItem(2, UUID.randomUUID(), UUID.randomUUID(), "Ayran", 1, "{\"schemaVersion\":1,\"options\":[]}", null);
 			order.addItem(1, UUID.randomUUID(), UUID.randomUUID(), "Burger", 2, options, "az pişmiş");
 			orders.save(order);

@@ -200,6 +200,160 @@
       }
     }
   },
+  "pagination": {
+    "label": "Sayfalar",
+    "previous": "Önceki",
+    "next": "Sonraki",
+    "page": "Sayfa {page}"
+  },
+  "problems": {
+    "offline": "Sunucuya ulaşılamadı. Bağlantınızı kontrol edip tekrar deneyin.",
+    "signedOut": "Oturumunuz sona erdi. Devam etmek için giriş yapın.",
+    "forbidden": "Bu işlem için yetkiniz yok.",
+    "notFound": "Aradığınız kayıt bulunamadı. Silinmiş olabilir.",
+    "conflict": "Kayıt bu sırada değişti. Güncel hâlini görüp tekrar deneyin.",
+    "rateLimited": "Çok fazla istek gönderildi. Biraz bekleyip tekrar deneyin.",
+    "rateLimitedFor": "Çok fazla istek gönderildi. {seconds, plural, other {# saniye}} sonra tekrar deneyin.",
+    "unavailable": "Servis şu anda yanıt vermiyor. Biraz sonra tekrar deneyin.",
+    "unexpected": "Beklenmeyen bir sorun oluştu. Tekrar deneyin.",
+    "retry": "Tekrar dene",
+    "signIn": "Giriş yap"
+  },
+  "tables": {
+    "summary": "Masa özeti",
+    "counts": {
+      "total": "Toplam",
+      "free": "Boş",
+      "occupied": "Dolu",
+      "cleaning": "Temizlikte",
+      "passive": "Pasif"
+    },
+    "search": {
+      "label": "Masa ara",
+      "placeholder": "Masa no veya ad ara"
+    },
+    "filter": {
+      "label": "Filtre",
+      "all": "Tümü",
+      "active": "Aktif",
+      "passive": "Pasif"
+    },
+    "view": {
+      "label": "Görünüm",
+      "plan": "Plan görünümü",
+      "list": "Liste görünümü"
+    },
+    "refreshAll": "Tümünü yenile",
+    "title": "Masa {number}",
+    "capacity": "{count, plural, other {# kişilik}}",
+    "noCapacity": "Kapasite girilmedi",
+    "qr": {
+      "active": "QR aktif",
+      "inactive": "QR kapalı",
+      "none": "QR yok",
+      "unknown": "QR okunamadı",
+      "loading": "QR okunuyor"
+    },
+    "range": "{total} masadan {from}–{to}",
+    "found": "{count, plural, other {# masa}} gösteriliyor",
+    "empty": "Henüz masa yok.",
+    "notAllowed": "Masalar ekranını yalnızca yöneticiler ve garsonlar görebilir.",
+    "noMatch": "Aramaya veya filtreye uyan masa yok.",
+    "clear": "Filtreyi temizle",
+    "loading": "Masalar yükleniyor",
+    "new": "Yeni masa",
+    "settings": {
+      "label": "Görünüm ayarları",
+      "animations": "Animasyonlar",
+      "animationsHint": "Kapalıyken masa ekleme ve düzenleme sade bir pencerede açılır."
+    },
+    "actions": {
+      "of": "{table}: {action}",
+      "refresh": "Masayı yenile",
+      "edit": "Düzenle",
+      "more": "Diğer işlemler",
+      "deactivate": "Kullanıma kapat",
+      "activate": "Aktif et",
+      "inUse": "{table}: kullanıma açık",
+      "available": "Kullanıma açık",
+      "notNow": "Dolu veya temizlikteki masa kapatılamaz",
+      "occupied": "Açık oturum var",
+      "cleaning": "Temizlik sürüyor",
+      "createQr": "QR oluştur",
+      "previewQr": "QR önizle",
+      "downloadQr": "QR indir",
+      "rotateQr": "QR'ı yenile",
+      "qrOff": "QR'ı kapat",
+      "qrOn": "QR'ı aç",
+      "activateWithNewQr": "QR oluştur ve aktif et",
+      "activateWithQr": "QR'ı aç ve aktif et",
+      "archive": "Masayı sil"
+    },
+    "form": {
+      "new": "Yeni masa",
+      "edit": "Masayı düzenle",
+      "number": "Masa no",
+      "name": "Görünen ad (isteğe bağlı)",
+      "capacity": "Kapasite (isteğe bağlı)",
+      "cancel": "Vazgeç",
+      "save": "Kaydet",
+      "create": "Masa oluştur",
+      "numberMissing": "Masa no yaz.",
+      "numberTaken": "Bu masa numarası kullanılıyor.",
+      "capacityInvalid": "Kapasite 1 ile {largest} arasında bir tam sayı olmalı."
+    },
+    "stage": {
+      "addSeat": "Sandalye ekle",
+      "add": "Ekle",
+      "removeSeat": "Sandalye çıkar",
+      "remove": "Çıkar",
+      "seats": "Sandalye sayısı",
+      "seatWord": "{count, plural, =0 {sandalye yok} other {sandalye}}",
+      "drawn": "Çizimde {drawn} sandalye görünür, kapasite {count} olarak kaydedilir."
+    },
+    "done": {
+      "saved": "Masa kaydedildi",
+      "created": "Masa oluşturuldu",
+      "deactivated": "Masa kullanıma kapatıldı",
+      "activated": "Masa aktif",
+      "refreshed": "{table} güncellendi",
+      "refreshedAll": "Masalar güncellendi",
+      "qrCreated": "QR oluşturuldu",
+      "qrOn": "QR açıldı",
+      "qrOff": "QR kapatıldı",
+      "qrRotated": "QR yenilendi",
+      "activatedWithQr": "QR oluşturuldu, masa aktif",
+      "archived": "Masa silindi"
+    },
+    "refreshFailed": {
+      "table": "{table} yenilenemedi. {reason}",
+      "qr": "{table} güncellendi ama QR bilgisi okunamadı. Tekrar deneyin.",
+      "both": "{table} ve QR bilgisi yenilenemedi. {reason}"
+    },
+    "qrDialog": {
+      "active": "QR aktif.",
+      "inactive": "QR kapalı.",
+      "image": "{table} QR kodu",
+      "loading": "QR görseli okunuyor",
+      "close": "Kapat",
+      "download": "QR indir",
+      "file": "masa-{number}-qr.png",
+      "rotateTitle": "QR yenilensin mi?",
+      "rotateText": "Basılı QR artık çalışmaz, yenisini indirip masaya koyman gerekir. Açık oturumlar sürer.",
+      "cancel": "Vazgeç",
+      "rotate": "QR'ı yenile"
+    },
+    "archiveDialog": {
+      "title": "{table} silinsin mi?",
+      "text": "Masa listeden kalkar, QR'ı iptal edilir ve masa numarası yeniden kullanılabilir. Geçmiş kayıtlar korunur.",
+      "confirm": "Masayı sil"
+    },
+    "archiveRefused": {
+      "occupied": "{table} silinemedi: masada açık oturum var.",
+      "cleaning": "{table} temizlik bitmeden silinemez.",
+      "changed": "{table} bu sırada değişti, silinmedi. Güncel hâline bakıp tekrar deneyin."
+    }
+  },
   "order": {
     "nav": {
       "label": "Müşteri menüsü",

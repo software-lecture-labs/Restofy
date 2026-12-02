@@ -20,8 +20,8 @@ class KitchenOrderTransitionTests {
 	private static final Instant RECEIVED = Instant.parse("2026-10-17T10:00:00Z");
 
 	private static KitchenOrder order(KitchenOrderStatus status) {
-		KitchenOrder order = KitchenOrder.receive(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), "1", "A-1",
-				RECEIVED, 1, UUID.randomUUID(), RECEIVED);
+		KitchenOrder order = KitchenOrder.receive(new KitchenOrder.Receipt(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(),
+				"1", "A-1", RECEIVED, 1, UUID.randomUUID()), RECEIVED);
 		ReflectionTestUtils.setField(order, "status", status);
 		return order;
 	}

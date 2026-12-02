@@ -55,11 +55,11 @@ class KitchenOrderOptionsApiTests {
 	void mixedAddAndRemoveOptionsAreShownInOrderWithAmountsAndNotes() throws Exception {
 		UUID restaurant = UUID.randomUUID();
 		UUID orderId = UUID.randomUUID();
-		var soğan = option(OptionAction.REMOVE, "Soğan", 1, null);
+		var sogan = option(OptionAction.REMOVE, "Soğan", 1, null);
 		var peynir = option(OptionAction.ADD, "Peynir", 2, "çift kaşar");
-		var turşu = option(OptionAction.REMOVE, "Turşu", 1, "alerjisi var");
+		var tursu = option(OptionAction.REMOVE, "Turşu", 1, "alerjisi var");
 		ingest.ingest(message(restaurant, orderId, UUID.randomUUID(), "3", "A-3", 1, UUID.randomUUID(),
-				item("Burger", 1, "az pişmiş", soğan, peynir, turşu), item("Ayran", 1, null)));
+				item("Burger", 1, "az pişmiş", sogan, peynir, tursu), item("Ayran", 1, null)));
 
 		for (var auth : List.of(kitchen(restaurant), admin(restaurant))) {
 			mvc.perform(get(URL + orderId).with(auth))
@@ -67,7 +67,7 @@ class KitchenOrderOptionsApiTests {
 					.andExpect(jsonPath("$.items[0].options.length()").value(3))
 					.andExpect(jsonPath("$.items[0].options[0].action").value("REMOVE"))
 					.andExpect(jsonPath("$.items[0].options[0].name").value("Soğan"))
-					.andExpect(jsonPath("$.items[0].options[0].optionId").value(soğan.optionId().toString()))
+					.andExpect(jsonPath("$.items[0].options[0].optionId").value(sogan.optionId().toString()))
 					.andExpect(jsonPath("$.items[0].options[0].quantity").value(1))
 					.andExpect(jsonPath("$.items[0].options[1].action").value("ADD"))
 					.andExpect(jsonPath("$.items[0].options[1].name").value("Peynir"))
@@ -155,8 +155,9 @@ class KitchenOrderOptionsApiTests {
 		tooBig.add(new OrderAcceptedMessage.Item(UUID.randomUUID(), UUID.randomUUID(), "p", 1, null, overTheLimit));
 
 		for (var bad : tooBig) {
-			assertThrows(InvalidOrderMessageException.class, () -> ingest.ingest(message(restaurant, UUID.randomUUID(),
-					UUID.randomUUID(), "1", "A-X", 1, UUID.randomUUID(), bad)));
+			OrderAcceptedMessage refused = message(restaurant, UUID.randomUUID(), UUID.randomUUID(), "1", "A-X", 1,
+					UUID.randomUUID(), bad);
+			assertThrows(InvalidOrderMessageException.class, () -> ingest.ingest(refused));
 		}
 		assertEquals(2, countOrders(restaurant));
 	}
@@ -187,8 +188,9 @@ class KitchenOrderOptionsApiTests {
 		var add = new OrderAcceptedMessage.Option(OptionAction.ADD, sharedOptionId, "Peynir", 1, null);
 		var remove = new OrderAcceptedMessage.Option(OptionAction.REMOVE, sharedOptionId, "Peynir", 1, null);
 
-		assertThrows(InvalidOrderMessageException.class, () -> ingest.ingest(message(restaurant, UUID.randomUUID(),
-				UUID.randomUUID(), "1", "A-1", 1, UUID.randomUUID(), item("Burger", 1, null, add, remove))));
+		OrderAcceptedMessage contradictory = message(restaurant, UUID.randomUUID(), UUID.randomUUID(), "1", "A-1", 1,
+				UUID.randomUUID(), item("Burger", 1, null, add, remove));
+		assertThrows(InvalidOrderMessageException.class, () -> ingest.ingest(contradictory));
 		assertEquals(0, countOrders(restaurant));
 	}
 

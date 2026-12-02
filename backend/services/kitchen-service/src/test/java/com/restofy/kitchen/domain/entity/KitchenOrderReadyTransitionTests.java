@@ -20,8 +20,8 @@ class KitchenOrderReadyTransitionTests {
 	private static final Instant STARTED = RECEIVED.plusSeconds(60);
 
 	private static KitchenOrder waiting() {
-		return KitchenOrder.receive(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), "1", "A-1", RECEIVED, 1,
-				UUID.randomUUID(), RECEIVED);
+		return KitchenOrder.receive(new KitchenOrder.Receipt(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), "1", "A-1",
+				RECEIVED, 1, UUID.randomUUID()), RECEIVED);
 	}
 
 	private static KitchenOrder preparing() {

@@ -6,12 +6,20 @@ import com.restofy.kitchen.domain.enums.OptionAction;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Primary;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
 
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static com.restofy.kitchen.support.KitchenTestAuth.admin;
 import static com.restofy.kitchen.support.KitchenTestAuth.kitchen;
@@ -36,12 +44,40 @@ class KitchenOrderListApiTests {
 	@Autowired
 	private AcceptedOrderIngestService ingest;
 
-	private UUID accept(UUID restaurant, UUID session, String table, String number) throws InterruptedException {
+	/**
+	 * Every reading of this clock is one millisecond after the previous one, so the orders accepted one after the other
+	 * get distinct receivedAt values and the oldest-first assertions are deterministic without waiting.
+	 */
+	@TestConfiguration(proxyBeanMethods = false)
+	static class SteppingClock {
+		@Bean
+		@Primary
+		Clock steppingClock() {
+			AtomicReference<Instant> last = new AtomicReference<>(Instant.now());
+			return new Clock() {
+				@Override
+				public ZoneId getZone() {
+					return ZoneOffset.UTC;
+				}
+
+				@Override
+				public Clock withZone(ZoneId zone) {
+					throw new UnsupportedOperationException("the kitchen reads UTC instants only");
+				}
+
+				@Override
+				public Instant instant() {
+					return last.updateAndGet(previous -> previous.plusMillis(1));
+				}
+			};
+		}
+	}
+
+	private UUID accept(UUID restaurant, UUID session, String table, String number) {
 		UUID orderId = UUID.randomUUID();
 		assertEquals(IngestOutcome.CREATED, ingest.ingest(message(restaurant, orderId, session, table, number, 1,
 				UUID.randomUUID(), item("Burger", 2, null, option(OptionAction.ADD, "Peynir", 1, null)),
 				item("Ayran", 1, "buzsuz"))));
-		Thread.sleep(5); // distinct receivedAt for a deterministic oldest-first assertion
 		return orderId;
 	}
 
