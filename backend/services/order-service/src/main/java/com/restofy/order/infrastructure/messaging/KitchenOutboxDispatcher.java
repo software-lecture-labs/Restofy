@@ -72,13 +72,13 @@ public class KitchenOutboxDispatcher {
             return;
         }
         if (status == 429) {
-            store.completeDeferred(attempt, "KITCHEN_HTTP_429",
+            completeDeferred(attempt, "KITCHEN_HTTP_429",
                     response.retryAfter() == null ? RATE_LIMIT_FALLBACK : response.retryAfter());
             return;
         }
         if (status == 503 && response.rateLimitUnavailable()) {
             Duration retryAfter = response.retryAfter();
-            store.completeDeferred(attempt, "KITCHEN_RATE_LIMIT_UNAVAILABLE",
+            completeDeferred(attempt, "KITCHEN_RATE_LIMIT_UNAVAILABLE",
                     retryAfter == null || retryAfter.compareTo(RATE_LIMIT_FALLBACK) < 0 ? RATE_LIMIT_FALLBACK : retryAfter);
             return;
         }
@@ -91,6 +91,15 @@ public class KitchenOutboxDispatcher {
             return kitchen.send(attempt.restaurantId(), body);
         } catch (RestClientException _) {
             return new DeliveryResponse(TRANSPORT_UNAVAILABLE, null, false);
+        }
+    }
+
+    /** A rate-limit deferral uses no attempt and has no end, so every recorded one is logged (never the order's content). */
+    private void completeDeferred(Attempt attempt, String code, Duration retryAfter) {
+        if (store.completeDeferred(attempt, code, retryAfter)) {
+            log.warn("Kitchen event delivery deferred: restaurantId={} orderId={} eventId={} eventType={} code={} retryAfterSeconds={}",
+                    attempt.restaurantId(), attempt.orderId(), attempt.eventId(), attempt.eventType(), code,
+                    retryAfter.toSeconds());
         }
     }
 

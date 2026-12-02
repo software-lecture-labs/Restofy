@@ -9,8 +9,11 @@ import com.restofy.order.infrastructure.config.KitchenRestaurantScope;
 import com.restofy.order.infrastructure.config.RestClientProperties;
 import com.restofy.order.infrastructure.persistence.KitchenOutboxDeliveryStore;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -26,6 +29,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
@@ -33,10 +37,14 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 @SpringBootTest
+@ExtendWith(OutputCaptureExtension.class)
 class KitchenOutboxDispatcherTests {
 
     @Autowired private PlatformTransactionManager manager;
@@ -382,6 +390,56 @@ class KitchenOutboxDispatcherTests {
         double second = jdbc.queryForObject(wait, Double.class, longer);
         assertTrue(Math.min(first, second) > 20 && Math.min(first, second) <= 30, "the missing value waits 30 s");
         assertTrue(Math.max(first, second) > 100 && Math.max(first, second) <= 120, "a longer value is kept");
+    }
+
+    @Test
+    void everyRecordedRateLimitDeferralIsLoggedWithItsIdentifiersButNotTheOrdersContent(CapturedOutput output) {
+        UUID tenant = UUID.randomUUID();
+        UUID order = UUID.randomUUID();
+        UUID event = recordPlaced(tenant, order, UUID.randomUUID(), UUID.randomUUID());
+        var peer = mock(KitchenEventsHttpClient.class);
+        when(peer.send(any(), any())).thenReturn(new DeliveryResponse(429, Duration.ofSeconds(45), false),
+                new DeliveryResponse(503, Duration.ofSeconds(2), true));
+        var dispatcher = dispatcher(tenant, peer);
+
+        dispatcher.dispatch();
+        makeDue(event);
+        dispatcher.dispatch();
+
+        assertEquals("PENDING", state(event));
+        assertEquals(0, attempts(event));
+        List<String> deferred = output.getAll().lines().filter(line -> line.contains("Kitchen event delivery deferred")
+                && line.contains("eventId=" + event)).toList();
+        assertEquals(2, deferred.size(), "each recorded deferral is logged once");
+        String common = "restaurantId=" + tenant + " orderId=" + order + " eventId=" + event + " eventType=OrderPlaced";
+        assertTrue(deferred.get(0).contains("WARN") && deferred.get(0).contains(common)
+                && deferred.get(0).contains("code=KITCHEN_HTTP_429 retryAfterSeconds=45"), deferred.get(0));
+        assertTrue(deferred.get(1).contains(common)
+                && deferred.get(1).contains("code=KITCHEN_RATE_LIMIT_UNAVAILABLE retryAfterSeconds=30"), deferred.get(1));
+        for (String line : deferred) {
+            for (String content : List.of("Salad", "NO SALT", "Onion", "Cheese", "A-1")) {
+                assertFalse(line.contains(content), "the order's content is not logged: " + content);
+            }
+        }
+    }
+
+    @Test
+    void aDeferralThatLostItsLeaseIsNotLogged(CapturedOutput output) {
+        UUID tenant = UUID.randomUUID();
+        UUID event = recordPlaced(tenant, UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID());
+        var peer = mock(KitchenEventsHttpClient.class);
+        when(peer.send(any(), any())).thenReturn(new DeliveryResponse(429, Duration.ofSeconds(45), false));
+        var claimed = store.claim(tenant, 5, Duration.ofSeconds(10)).orElseThrow();
+        var fenced = mock(KitchenOutboxDeliveryStore.class);
+        when(fenced.claim(any(), anyInt(), any())).thenReturn(Optional.of(claimed)).thenReturn(Optional.empty());
+        when(fenced.completeDeferred(any(), any(), any())).thenReturn(false);
+
+        new KitchenOutboxDispatcher(fenced, peer, projection, new KitchenRestaurantScope(tenant.toString()),
+                new RestClientProperties(1000, 1000)).dispatch();
+
+        verify(fenced).completeDeferred(any(), eq("KITCHEN_HTTP_429"), eq(Duration.ofSeconds(45)));
+        assertFalse(output.getAll().lines().anyMatch(line -> line.contains("Kitchen event delivery deferred")
+                && line.contains("eventId=" + event)), "only a recorded deferral is logged");
     }
 
     private KitchenOutboxDispatcher dispatcher(UUID tenant, KitchenEventsHttpClient peer) {
