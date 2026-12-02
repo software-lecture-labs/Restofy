@@ -1,6 +1,6 @@
 # Kitchen entegrasyon rehberi
 
-Kitchen'ı çağıracak veya Kitchen'dan veri bekleyecek ekipler için. **Güncelleme:** 2 Aralık 2026 (KITCHEN-INT-01 personel doğrulaması; KITCHEN-INT-02 Order olay alımı, [§11](#11-order--kitchen-olay-alımı-ve-order-talepleri); KITCHEN-INT-03 Order'a olay teslimatı, [§12](#12-kitchen--order-olay-teslimatı-kitchen-int-03); KITCHEN-INT-04 Menu, [§13](#13-menu-entegrasyonu-kitchen-int-04); KITCHEN-INT-05 personel hız sınırı §14, internal sınır beklemede). Etiketler: **UYGULANDI**, **UYGULANMADI**, **DOĞRULANMADI**.
+Kitchen'ı çağıracak veya Kitchen'dan veri bekleyecek ekipler için. **Güncelleme:** 2 Aralık 2026 (KITCHEN-INT-01 personel doğrulaması; KITCHEN-INT-02 Order olay alımı, [§11](#11-order--kitchen-olay-alımı-ve-order-talepleri); KITCHEN-INT-03 Order'a olay teslimatı, [§12](#12-kitchen--order-olay-teslimatı-kitchen-int-03); KITCHEN-INT-04 Menu, [§13](#13-menu-entegrasyonu-kitchen-int-04); KITCHEN-INT-05 personel ve internal hız sınırı §14). Etiketler: **UYGULANDI**, **UYGULANMADI**, **DOĞRULANMADI**.
 
 Kimlik doğrulama konusunda [kitchen-01](../../backend/services/kitchen-service/docs/kitchen-01-contract.md) ve [kitchen-02](../../backend/services/kitchen-service/docs/kitchen-02-contract.md) sözleşme notlarındaki eski "kimlik doğrulayan bileşen yok" ifadelerinin yerine bu belge geçer. İş kuralları o notlardadır.
 
@@ -373,7 +373,7 @@ Bu **uçtan uca bir garanti değildir.** Karşılaştırılan `tableSessionId` v
 
 ### 11.4 Yanıtlar
 
-**`204` yalnız** olay kalıcı olarak uygulandığında veya aynı `eventId` aynı içerikle tekrar geldiğinde döner. Diğer yanıtların hiçbirinde saklanan veri değişmez. PR #47'de `400`, `409`, `422` ilk denemede kalıcı hatadır; `401`, `403`, `404`, `408`, `429`, `5xx` sınırlı sayıda yeniden denenir.
+**`204` yalnız** olay kalıcı olarak uygulandığında veya aynı `eventId` aynı içerikle tekrar geldiğinde döner. Diğer yanıtların hiçbirinde saklanan veri değişmez. `400`, `409`, `422` ilk denemede kalıcı hatadır; `401`, `403`, `404`, `408` ve olağan `5xx` beş denemelik mevcut bütçeyi kullanır. KITCHEN-INT-05'te `429` ile yalnız rate limit altyapısını işaretleyen `503`, bu bütçenin dışında tutularak kalıcı bekleme zamanıyla yeniden denenir (§14).
 
 | Durum | `code` | Ne zaman |
 |---|---|---|
@@ -390,9 +390,11 @@ Bu **uçtan uca bir garanti değildir.** Karşılaştırılan `tableSessionId` v
 | `413` | `BODY_TOO_LARGE` | Gövde sınırı aşıldı |
 | `415` | – | İçerik türü JSON değil |
 | `422` | `UNSUPPORTED_EVENT_TYPE` | Yalnız `OrderItemsCancelled` |
+| `429` | `RATE_LIMITED` | Doğrulanmış Order çağrısı internal kotayı aştı; `Retry-After` ile yeniden gönderilir |
 | `503` | `TEMPORARILY_UNAVAILABLE`, `AUTHENTICATION_UNAVAILABLE` | Beklenmeyen hata |
+| `503` | `RATE_LIMIT_UNAVAILABLE` | Sayaç deposu erişilemez; `Retry-After` ve `X-Restofy-Rate-Limit: unavailable` döner |
 
-PR #47'de bir olay en çok 5 kez denenir ve teslim edilmeyen olay aynı siparişin sonraki olaylarını bekletir. Başarısız tek bir teslim, `dev`'deki `backend/services/order-service/ops/requeue-kitchen-delivery.sql` operatör betiğiyle yeniden sıraya alınır; **otomatik** yeniden sıraya alma yoktur.
+Order'da olağan teslimat hataları en çok 5 kez denenir; `429` ve yalnız rate limit altyapısını işaretleyen `503` bu bütçeyi tüketmez. Teslim edilmeyen olay aynı siparişin sonraki olaylarını bekletir. `FAILED` durumundaki tek bir teslim, `backend/services/order-service/ops/requeue-kitchen-delivery.sql` operatör betiğiyle yeniden sıraya alınır; bu durum için **otomatik** yeniden sıraya alma yoktur.
 
 **Yeniden gönderim:** `204` dışında yanıt alan olaydan Kitchen'da kayıt kalmaz; aynı gövde her seferinde yeniden değerlendirilir. Geçici hatadan (`503`) sonra aynı gövde siparişi bir kez oluşturur.
 
@@ -826,7 +828,7 @@ Liste öğesi: `productId, productName, status, reasonCode, reasonText, changedA
 - **DOĞRULANMADI:** ortak ortam (anahtar dağıtımı, restoran izni, Compose ağında HTTP ya da gerçek TLS), gerçek Auth ile bu akış, mutfak ekranı.
 - **Test karşılığı olan yerler** yukarıdaki listededir; K-2 ve MENU-06 senaryolarının hepsi gerçek Menu ve Kitchen uygulamalarıyla çalıştı.
 
-## 14. KITCHEN-INT-05 — personel hız sınırları (doğrulama bekliyor)
+## 14. KITCHEN-INT-05 — personel ve internal hız sınırları
 
 Kitchen personel istekleri mevcut cookie/JWT, rol ve gerektiğinde Auth oturum teyidinden **sonra** sayılır. Anahtar, doğrulanmış `restaurant_id` ve `sub` birleşiminin SHA-256 özetidir; istemcinin bildirdiği kimlik header'ı, query parametresi veya IP kullanılmaz. Sayaçlar yalnız Kitchen veritabanındaki `kitchen_rate_limits` tablosunda tutulur ve ayrı en çok üç bağlantılı havuzda, iş transaction'ından bağımsız olarak atomik güncellenir. Böylece iki Kitchen instance'ı aynı bütçeyi görür; bir kullanıcının veya restoranın bütçesi diğerinin bütçesini tüketmez. Her restoran ve işlem için en çok 1000 canlı kova tutulur; süresi dolan kovalar silinir. Aynı user/tenant/işlem için eski pencere bitince yeni istek kabul edilir.
 
@@ -842,8 +844,12 @@ Varsayılan pencere 60 saniyedir. Değerler `restofy.kitchen.rate-limit.window-s
 | `product-change` | `PATCH /products/{productId}/availability` (kapatma ve açma) | 30 ortak |
 | `product-read` | `GET/HEAD /products/closed`, `/products/{productId}/availability` | 120 ortak |
 
+Internal Order olayları için ayrı `order-event` kotası, doğrulanmış `order-service` kimliği ve imzalı restoran kapsamı başına 60 saniyede 1000 istektir. `restofy.kitchen.rate-limit.limits.order-event` ile ayarlanır. Personel kotalarını tüketmez. Başlangıç değeri, Order göndericisinin instance başına yoğun kuyrukta yaklaşık 240 istek/dakika gönderebilmesine ve birkaç instance'ın aynı restorana hizmet verebilmesine alan bırakır; gerçek trafikle ayarlanmalıdır. Sayaç, V135'teki aynı PostgreSQL tablosunda atomik tutulur; birden fazla Kitchen instance'ı aynı bütçeyi görür. İmza, HTTPS, ham yol ve gövde özeti doğrulandıktan sonra sayılır. İstek reddedilirse olay alıcısı çalışmaz; kayıtlı `eventId` veya gövde değiştirilmez.
+
 Aşım, işlem çalışmadan `429 RATE_LIMITED` ve pencere sonuna kadar saniye cinsinden hesaplanan `Retry-After` döner. Sayaç deposu kullanılamıyorsa sınırsız geçişe izin verilmez: `503 RATE_LIMIT_UNAVAILABLE`, `Retry-After: 2`; işlem çalışmaz. Yanıt `application/problem+json` ve Kitchen'ın `code`/`retryable` alanlarını taşır. Aynı `Idempotency-Key` ile tekrar gönderilen komut geçici olarak 429 alabilir; pencere sonunda aynı anahtarla yeniden gönderilmesi mevcut kalıcı tekilleştirme kurallarını değiştirmez.
 
-**Internal Order olayları: UYGULANMADI.** `POST /api/v1/internal/kitchen/order-events` personel bütçesine girmez. Order'ın mevcut `KitchenOutboxDispatcher` kodu 429'u yalnız beş denemeden biri sayar, `Retry-After` değerini okumaz ve beşinci denemeden sonra teslimatı `FAILED` yapar. Böyle bir alıcı kotası gerçek olayları ve aynı siparişin sonraki olaylarını kalıcı olarak durdurabilir. Order koduna müdahale bu görevin sınırı dışındadır; güvenli bir internal kota ve teslimat uyarlaması Order ekibiyle birlikte kararlaştırılmalıdır. Kitchen'ın mevcut 204/kalıcı kayıt ve idempotent tekrar sözleşmesi değiştirilmedi.
+**Internal Order olayları: UYGULANDI.** `POST /api/v1/internal/kitchen/order-events` kotayı aşarsa `429 RATE_LIMITED` ve saniye cinsinden `Retry-After` döner. Sayaç altyapısı erişilemezse işlem yapılmadan `503 RATE_LIMIT_UNAVAILABLE`, `Retry-After: 2` ve `X-Restofy-Rate-Limit: unavailable` döner. Order yalnız bu işaretli 503'ü ve 429'u terminal deneme bütçesi dışında tutar; diğer 503'ler önceki gibi işlenir. Order, `Retry-After` süresini mevcut `outbox_deliveries.next_attempt_at` alanında saklar; eksik/geçersiz değer için 30 saniye bekler. Beşinci denemedeki 429 da teslimatı `FAILED` yapmaz. Aynı siparişin sonraki olayı, önceki olay 204 ile onaylanıncaya kadar bekler. Aynı `eventId` ve gövde yeniden gönderilir; Kitchen'ın kalıcı kayıt ve idempotent 204 sözleşmesi değişmedi. Önceden `FAILED` olmuş teslimler için mevcut operatör requeue adımı gerekir.
 
-**DOĞRULANMADI:** Bu görevde kullanıcının isteğiyle test/build/pre-push/Sonar çalıştırılmadı. V135 kullanıcı kararıyla Kitchen'a ayrıldı ve migration dosyası hazırlandı; gerçek PostgreSQL/Flyway yükseltmesi ve canlı `flyway_schema_history` doğrulanmadı. Yeni kod ancak V135 başarıyla uygulandıktan sonra personel isteklerini işleyebilir; şema yoksa sayaç deposu hatasıyla 503 döner.
+**Doğrulama (2 Aralık 2026):** Kitchen 1256 ve Order 1177 testi geçti; V135, gerçek PostgreSQL'de hem boş veritabanına hem V90'daki bir veritabanının yükseltilmesine uygulandı. Gerçek Order ve iki Kitchen instance'ı HTTPS üzerinden birlikte çalıştırıldı: kota altında tek teslim; kota aşımında `429` ve `Retry-After` ile ertelenip kayıpsız, tek kez teslim; beşinci denemedeki `429`'un teslimi `FAILED` yapmaması; ertelenen olayın aynı siparişin sonraki olayını bekletmesi; sayaç deposu kapalıyken `503 RATE_LIMIT_UNAVAILABLE` ve ertelenen teslim; iki instance'ın ortak bütçesi ve eşzamanlı isteklerde tam bütçe kadar kabul; Kitchen ve Order yeniden başlatıldığında sayaçların ve ertelemenin korunması. Bu denemede bazı durumlar (dolu bütçe, dört önceki deneme, pencere sonu) SQL ile hazırlandı.
+
+**DOĞRULANMADI:** ortak/canlı ortamdaki `flyway_schema_history` ve V135'in orada uygulanması; gerçek trafikte kota değerleri. Yeni kod ancak V135 uygulandıktan sonra personel ve internal Order isteklerini işleyebilir; şema yoksa sayaç deposu hatasıyla 503 döner.

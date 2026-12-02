@@ -4,6 +4,7 @@ import com.restofy.order.domain.event.EventDestination;
 import com.restofy.order.domain.event.OrderCancellationRequestedEvent;
 import com.restofy.order.domain.event.OrderPlacedEvent;
 import com.restofy.order.infrastructure.client.KitchenEventsHttpClient;
+import com.restofy.order.infrastructure.client.KitchenEventsHttpClient.DeliveryResponse;
 import com.restofy.order.infrastructure.config.KitchenRestaurantScope;
 import com.restofy.order.infrastructure.config.RestClientProperties;
 import com.restofy.order.infrastructure.persistence.KitchenOutboxDeliveryStore;
@@ -61,7 +62,7 @@ class KitchenOutboxDispatcherTests {
             assertEquals(tenant, invocation.getArgument(0));
             assertFalse(TransactionSynchronizationManager.isActualTransactionActive());
             sent.add(invocation.getArgument(1));
-            return sent.size() == 1 ? 503 : 204;
+            return response(sent.size() == 1 ? 503 : 204);
         });
         var dispatcher = dispatcher(tenant, peer);
         dispatcher.dispatch();
@@ -91,7 +92,7 @@ class KitchenOutboxDispatcherTests {
         List<byte[]> sent = new ArrayList<>();
         when(peer.send(any(), any())).thenAnswer(invocation -> {
             sent.add(invocation.getArgument(1));
-            return 204;
+            return response(204);
         });
         var dispatcher = dispatcher(tenant, peer);
         dispatcher.dispatch();
@@ -173,7 +174,7 @@ class KitchenOutboxDispatcherTests {
         when(peer.send(any(), any())).thenAnswer(call -> {
             assertEquals(tenant, call.getArgument(0));
             sent.add(call.getArgument(1));
-            return sent.size() == 1 ? 503 : 204;
+            return response(sent.size() == 1 ? 503 : 204);
         });
         var dispatcher = dispatcher(tenant, peer);
         dispatcher.dispatch();
@@ -217,7 +218,7 @@ class KitchenOutboxDispatcherTests {
         var peer = mock(KitchenEventsHttpClient.class);
         when(peer.send(any(), any())).thenAnswer(call -> {
             var body = json.readTree((byte[]) call.getArgument(1));
-            return "OrderItemsCancelled".equals(body.path("eventType").asString()) ? 422 : 204;
+            return response("OrderItemsCancelled".equals(body.path("eventType").asString()) ? 422 : 204);
         });
 
         dispatcher(tenant, peer).dispatch();
@@ -266,9 +267,130 @@ class KitchenOutboxDispatcherTests {
         assertEquals(followUp, store.claim(tenant, 5, lease).orElseThrow().eventId());
     }
 
+    @Test
+    void repeatedRateLimitsPersistTheCooldownWithoutUsingTheFailureBudgetOrSkippingTheNextEvent() {
+        UUID tenant = UUID.randomUUID();
+        UUID order = UUID.randomUUID();
+        UUID line = UUID.randomUUID();
+        UUID accepted = recordPlaced(tenant, order, UUID.randomUUID(), line);
+        UUID followUp = recordCancellation(tenant, order, line);
+        var peer = mock(KitchenEventsHttpClient.class);
+        List<byte[]> sent = new ArrayList<>();
+        when(peer.send(any(), any())).thenAnswer(call -> {
+            sent.add(call.getArgument(1));
+            return sent.size() <= 2 ? new DeliveryResponse(429, Duration.ofSeconds(60), false) : response(204);
+        });
+
+        dispatcher(tenant, peer).dispatch();
+        assertEquals("PENDING", state(accepted));
+        assertEquals(0, attempts(accepted));
+        assertTrue(jdbc.queryForObject("SELECT next_attempt_at > statement_timestamp() FROM outbox_deliveries "
+                + "WHERE event_id = ?", Boolean.class, accepted));
+        dispatcher(tenant, peer).dispatch(); // A fresh dispatcher sees the persisted cooldown.
+        assertEquals(1, sent.size());
+        assertEquals("PENDING", state(followUp));
+        assertEquals(0, attempts(followUp));
+
+        makeDue(accepted);
+        dispatcher(tenant, peer).dispatch();
+        assertEquals(0, attempts(accepted));
+        makeDue(accepted);
+        dispatcher(tenant, peer).dispatch();
+        assertEquals("DELIVERED", state(accepted));
+        assertEquals("DELIVERED", state(followUp));
+        assertArrayEquals(sent.get(0), sent.get(1));
+        assertArrayEquals(sent.get(0), sent.get(2));
+    }
+
+    @Test
+    void theFifthAttemptCanBeRateLimitedButAnOrdinary503StillUsesTheExistingTerminalBudget() {
+        UUID tenant = UUID.randomUUID();
+        UUID event = recordPlaced(tenant, UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID());
+        var peer = mock(KitchenEventsHttpClient.class);
+        int[] sent = {0};
+        when(peer.send(any(), any())).thenAnswer(call -> {
+            sent[0]++;
+            return sent[0] == 5 ? new DeliveryResponse(429, Duration.ofSeconds(30), false) : response(503);
+        });
+        var dispatcher = dispatcher(tenant, peer);
+        for (int i = 0; i < 4; i++) {
+            dispatcher.dispatch();
+            assertEquals("PENDING", state(event));
+            makeDue(event);
+        }
+        dispatcher.dispatch();
+        assertEquals(5, sent[0]);
+        assertEquals("PENDING", state(event));
+        assertEquals(4, attempts(event));
+        makeDue(event);
+        dispatcher.dispatch();
+        assertEquals("FAILED", state(event));
+        assertEquals(5, attempts(event));
+    }
+
+    @Test
+    void a429WithoutAUsableRetryAfterFallsBackToAThirtySecondPersistentDelay() {
+        UUID tenant = UUID.randomUUID();
+        UUID event = recordPlaced(tenant, UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID());
+        var peer = mock(KitchenEventsHttpClient.class);
+        when(peer.send(any(), any())).thenReturn(new DeliveryResponse(429, null, false));
+        dispatcher(tenant, peer).dispatch();
+
+        assertEquals("PENDING", state(event));
+        assertEquals(0, attempts(event));
+        assertTrue(jdbc.queryForObject("SELECT next_attempt_at > statement_timestamp() + interval '20 seconds' "
+                + "FROM outbox_deliveries WHERE event_id = ?", Boolean.class, event));
+    }
+
+    @Test
+    void aRateLimitStoreOutageDefersOnlyTheMarked503AndKeepsTheLeaseFence() {
+        UUID tenant = UUID.randomUUID();
+        UUID event = recordPlaced(tenant, UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID());
+        var peer = mock(KitchenEventsHttpClient.class);
+        when(peer.send(any(), any())).thenReturn(new DeliveryResponse(503, Duration.ofSeconds(2), true));
+        dispatcher(tenant, peer).dispatch();
+        assertEquals("PENDING", state(event));
+        assertEquals(0, attempts(event));
+        assertTrue(jdbc.queryForObject("SELECT next_attempt_at > statement_timestamp() + interval '20 seconds' "
+                + "FROM outbox_deliveries WHERE event_id = ?", Boolean.class, event));
+
+        makeDue(event);
+        var stale = store.claim(tenant, 5, Duration.ofSeconds(10)).orElseThrow();
+        makeDue(event);
+        var replacement = store.claim(tenant, 5, Duration.ofSeconds(10)).orElseThrow();
+        assertFalse(store.completeDeferred(stale, "KITCHEN_HTTP_429", Duration.ofSeconds(30)));
+        assertTrue(store.completeDeferred(replacement, "KITCHEN_HTTP_429", Duration.ofSeconds(30)));
+        assertEquals(1, attempts(event));
+    }
+
+    @Test
+    void aMarked503WaitsThirtySecondsWithoutRetryAfterAndKeepsALongerRetryAfter() {
+        UUID tenant = UUID.randomUUID();
+        UUID missing = recordPlaced(tenant, UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID());
+        UUID longer = recordPlaced(tenant, UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID());
+        var peer = mock(KitchenEventsHttpClient.class);
+        when(peer.send(any(), any())).thenReturn(new DeliveryResponse(503, null, true),
+                new DeliveryResponse(503, Duration.ofSeconds(120), true));
+        dispatcher(tenant, peer).dispatch();
+
+        for (UUID event : List.of(missing, longer)) {
+            assertEquals("PENDING", state(event));
+            assertEquals(0, attempts(event));
+        }
+        String wait = "SELECT extract(epoch FROM next_attempt_at - statement_timestamp()) FROM outbox_deliveries WHERE event_id = ?";
+        double first = jdbc.queryForObject(wait, Double.class, missing);
+        double second = jdbc.queryForObject(wait, Double.class, longer);
+        assertTrue(Math.min(first, second) > 20 && Math.min(first, second) <= 30, "the missing value waits 30 s");
+        assertTrue(Math.max(first, second) > 100 && Math.max(first, second) <= 120, "a longer value is kept");
+    }
+
     private KitchenOutboxDispatcher dispatcher(UUID tenant, KitchenEventsHttpClient peer) {
         return new KitchenOutboxDispatcher(store, peer, projection, new KitchenRestaurantScope(tenant.toString()),
                 new RestClientProperties(1000, 1000));
+    }
+
+    private static DeliveryResponse response(int status) {
+        return new DeliveryResponse(status, null, false);
     }
 
     private UUID recordPlaced(UUID tenant, UUID order, UUID table, UUID line) {
@@ -296,6 +418,11 @@ class KitchenOutboxDispatcherTests {
 
     private void makeDue(UUID event) {
         jdbc.update("UPDATE outbox_deliveries SET next_attempt_at = statement_timestamp() WHERE event_id = ?", event);
+    }
+
+    private int attempts(UUID event) {
+        return jdbc.queryForObject("SELECT attempt_count FROM outbox_deliveries WHERE event_id = ?",
+                Integer.class, event);
     }
 
     private String state(UUID event) {

@@ -75,8 +75,10 @@ class ProductAvailabilityCommandUpgradeTests {
 
 		MigrateResult upgrade = flyway("latest").migrate();
 
-		assertEquals(1, upgrade.migrationsExecuted);
-		assertEquals("134", upgrade.targetSchemaVersion);
+		assertEquals(2, upgrade.migrationsExecuted);
+		assertEquals("135", upgrade.targetSchemaVersion);
+		assertEquals(1, jdbc.queryForObject("SELECT count(*) FROM information_schema.tables WHERE table_schema = ? "
+				+ "AND table_name = 'kitchen_rate_limits'", Integer.class, schema));
 		assertEquals(before, oldColumns(), "every old command is exactly as it was");
 		for (Object version : jdbc.queryForList("SELECT expected_version FROM " + schema + ".product_availability_commands", Object.class)) {
 			assertNull(version, "an old command was sent without a version; none is invented");

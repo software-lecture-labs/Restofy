@@ -1,6 +1,8 @@
 package com.restofy.kitchen.infrastructure.security;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.jdbc.autoconfigure.DataSourceProperties;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -26,8 +28,9 @@ class KitchenRateLimitStoreTests {
 	@Autowired
 	private JdbcTemplate jdbc;
 
-	@Test
-	void twoInstancesShareAnAtomicBudgetDuringConcurrentFirstHits() throws Exception {
+	@ParameterizedTest
+	@ValueSource(strings = {"ORDER_LIST", "ORDER_EVENT"})
+	void twoInstancesShareAnAtomicBudgetDuringConcurrentFirstHits(String operation) throws Exception {
 		UUID restaurant = UUID.randomUUID();
 		String key = key();
 		try (var first = new KitchenRateLimitStore(database);
@@ -39,7 +42,7 @@ class KitchenRateLimitStoreTests {
 				KitchenRateLimitStore store = i % 2 == 0 ? first : second;
 				calls.add(() -> {
 					assertTrue(start.await(10, TimeUnit.SECONDS));
-					return store.hit(restaurant, "ORDER_LIST", key, 5, 60, 100);
+					return store.hit(restaurant, operation, key, 5, 60, 100);
 				});
 			}
 			var results = calls.stream().map(workers::submit).toList();
@@ -116,6 +119,7 @@ class KitchenRateLimitStoreTests {
 	@Test
 	void migrationRejectsMalformedBucketsAndNonpositiveCounters() {
 		UUID tenant = UUID.randomUUID();
+		String validKey = key();
 		try {
 			assertThrows(DataIntegrityViolationException.class, () -> jdbc.update("""
 					INSERT INTO kitchen_rate_limits (restaurant_id, operation, bucket_key, attempts, expires_at)
@@ -124,7 +128,7 @@ class KitchenRateLimitStoreTests {
 			assertThrows(DataIntegrityViolationException.class, () -> jdbc.update("""
 					INSERT INTO kitchen_rate_limits (restaurant_id, operation, bucket_key, attempts, expires_at)
 					VALUES (?, 'ORDER_LIST', ?, 0, now() + interval '1 minute')
-					""", tenant, key()));
+					""", tenant, validKey));
 		} finally {
 			jdbc.update("DELETE FROM kitchen_rate_limits WHERE restaurant_id = ?", tenant);
 		}

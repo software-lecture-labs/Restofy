@@ -64,12 +64,12 @@ final class KitchenRateLimitFilter extends OncePerRequestFilter {
 			return;
 		}
 		Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
-		if (!(authentication instanceof KitchenAuthentication staffAuthentication)
-				|| staffAuthentication.getPrincipal() == null) {
+		KitchenPrincipal staff = authentication instanceof KitchenAuthentication staffAuthentication
+				? staffAuthentication.getPrincipal() : null;
+		if (staff == null) {
 			response.setStatus(HttpServletResponse.SC_FORBIDDEN);
 			return;
 		}
-		KitchenPrincipal staff = staffAuthentication.getPrincipal();
 		String bucketKey = digest(staff.userId() + ":" + staff.restaurantId());
 		long retryAfter;
 		try {
@@ -87,7 +87,7 @@ final class KitchenRateLimitFilter extends OncePerRequestFilter {
 		chain.doFilter(request, response);
 	}
 
-	private static String digest(String identity) {
+	static String digest(String identity) {
 		try {
 			return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
 					.digest(identity.getBytes(StandardCharsets.UTF_8)));
@@ -104,7 +104,7 @@ final class KitchenRateLimitFilter extends OncePerRequestFilter {
 		return PATHS.matcher(method, path);
 	}
 
-	private static void problem(HttpServletResponse response, HttpStatus status, String code, String detail,
+	static void problem(HttpServletResponse response, HttpStatus status, String code, String detail,
 			long retryAfter) throws IOException {
 		response.setStatus(status.value());
 		response.setHeader(HttpHeaders.RETRY_AFTER, Long.toString(retryAfter));

@@ -10,7 +10,7 @@ record KitchenRateLimitProperties(int windowSeconds, int maxBucketsPerRestaurant
 
 	enum Operation {
 		ORDER_LIST, ORDER_DETAIL, HISTORY_READ, PREPARATION, CANCELLATION,
-		PRODUCT_CHANGE, PRODUCT_READ
+		PRODUCT_CHANGE, PRODUCT_READ, ORDER_EVENT
 	}
 
 	KitchenRateLimitProperties {
