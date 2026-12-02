@@ -68,7 +68,7 @@ describe("CancelOrderPanel — cancelling", () => {
       { cancelAll: true },
       expect.stringMatching(/^[0-9a-f-]{36}$/),
     );
-    expect(onDone).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(onDone).toHaveBeenCalledTimes(1));
   });
 
   it("says a request is only a request while the kitchen has to confirm it", async () => {
@@ -169,6 +169,6 @@ describe("CancelOrderPanel — cancelling", () => {
     const [first, second] = api.cancelOrder.mock.calls;
     expect(second[1]).toEqual(first[1]);
     expect(second[2]).toBe(first[2]);
-    expect(onDone).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(onDone).toHaveBeenCalledTimes(1));
   });
 });
