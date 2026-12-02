@@ -154,6 +154,10 @@ Her senaryoda servis sürümlerini, sonucu, varsa HTTP durumunu, beklenen ve gö
 
 ## 5. Doğrulama sonuçları
 
+**#86 yeniden açıldıktan sonraki değişiklik:** Aşağıdaki `False Positive` kaydı ilk SonarQube incelemesine aittir. Güncel çözüm, `SecurityConfiguration.apiSecurity` metodundaki gerekçeli `@SuppressWarnings("java:S4502")` açıklamasıdır. Çerez tabanlı akışların CSRF denetimleri [entegrasyon sözleşmesinin 2.2. bölümünde](INTEGRATION_CONTRACTS.md#22-csrf-koruması-ve-kimlik-doğrulama-yöntemi) kayıtlıdır.
+
+`ba0c322b` tabanına bu değişiklik uygulanarak Maven `verify` ve `sonar:sonar` yeniden çalıştırıldı. **1.171 test geçti**, Quality Gate başarılı oldu ve yerel `restofy-order-service` projesindeki hedef S4502 kaydı `CLOSED / FIXED` durumuna geçti.
+
 - **Order Maven ve Testcontainers geçti.** `.\pre-push\pre-push.cmd order-service dev` komutu Maven Verify ve JaCoCo kontrollerini geçti. **1.171 test başarılı**, 0 hata, 0 atlanan, satır kapsamı **%96,27** (`origin/dev` `d806580b` ile birleşmiş tabanda, SonarQube ve CORS düzeltmelerinden sonra yeniden çalıştırıldı). Sonuç incelenen kod tabanına aittir.
 - **ADR-QR-001 için Order tarafı geçti.** `QrServiceIdentityHttpTests` gerçek Order HTTP sunucusunda imzalı QR test istemcisiyle IDLE hazırlık, durum, teyit, hazırlık öncesi abort ve kayıp yanıtın ikinci Order instance’ı tarafından kurtarılmasını doğruladı. `TableSessionClosureConcurrencyTests` checkout ile kapanış hazırlığının aynı oturumda nasıl sıralandığını PostgreSQL üzerinde doğruladı. Gerçek QR uygulaması bu testlerde süreç olarak yer almadı.
 - **Docker Compose yapılandırması geçti.** `docker compose --env-file .env.dev config --quiet` ve `node --test backend/services/order-service/compose-secret-isolation.test.mjs ops/qr/qr-compose.test.mjs` çalıştırıldı. Beş Docker yapılandırma ve anahtar izolasyonu testi geçti. Bu koşuda servisler arası iş isteği gönderilmedi.

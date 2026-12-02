@@ -62,6 +62,9 @@ public class SecurityConfiguration {
     private static final RequestMatcher STAFF_ROUTES = new OrRequestMatcher(STAFF_ONLY, STAFF_OR_GUEST,
             WaiterAuthenticationFilter::isReadRoute);
 
+    // Staff cookie writes use Spring CSRF; guest cookie writes check Origin and CSRF in the guest filter.
+    // Service calls require an explicit Authorization header. See INTEGRATION_CONTRACTS.md §2.2 (issue #86).
+    @SuppressWarnings("java:S4502")
     @Bean
     SecurityFilterChain apiSecurity(HttpSecurity http, QrSessionPort qrSessions, AuthContextPort authContext,
                                     ServiceIdentityPort serviceIdentity, ApiErrorWriter errors,
