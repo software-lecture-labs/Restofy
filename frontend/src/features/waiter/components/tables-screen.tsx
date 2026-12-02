@@ -68,11 +68,14 @@ export function WaiterTablesScreen() {
         {t("title")}
       </h2>
 
-      <div role="group" aria-label={t("filterLabel")} className="flex flex-col gap-3">
+      <fieldset aria-label={t("filterLabel")} className="m-0 flex min-w-0 flex-col gap-3 border-0 p-0">
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
           {tiles.map(({ filter: value, icon, accent }) => {
             const count = counts[value];
             const wait = waits[value];
+            let hint = " ";
+            if (count === 0) hint = t("tiles.none");
+            else if (wait != null) hint = t("tiles.oldest", { minutes: wait });
             return (
               <button
                 key={value}
@@ -91,9 +94,7 @@ export function WaiterTablesScreen() {
                 </span>
                 <span className="flex min-w-0 flex-col">
                   <span className="text-[0.9375rem] font-bold">{t(`tiles.${value}`)}</span>
-                  <span className="text-xs text-fg-muted">
-                    {count === 0 ? t("tiles.none") : wait != null ? t("tiles.oldest", { minutes: wait }) : " "}
-                  </span>
+                  <span className="text-xs text-fg-muted">{hint}</span>
                 </span>
               </button>
             );
@@ -113,14 +114,11 @@ export function WaiterTablesScreen() {
             </button>
           ))}
         </div>
-      </div>
+      </fieldset>
 
-      <p role="status" className="sr-only">
-        {t("found", { count: shown.length })}
-      </p>
-      {tables.length === 0 ? (
-        <EmptyState text={t("none")} />
-      ) : shown.length === 0 ? (
+      <output className="sr-only">{t("found", { count: shown.length })}</output>
+      {tables.length === 0 && <EmptyState text={t("none")} />}
+      {tables.length > 0 && shown.length === 0 && (
         <EmptyState text={t("noneInFilter")}>
           <button
             type="button"
@@ -130,7 +128,8 @@ export function WaiterTablesScreen() {
             {t("showAll")}
           </button>
         </EmptyState>
-      ) : (
+      )}
+      {shown.length > 0 && (
         <ul className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,11.5rem),1fr))] gap-3">
           {shown.map((table) => (
             <li key={table.id} className="grid">
@@ -147,9 +146,7 @@ export function WaiterTablesScreen() {
 function Loading({ label }: Readonly<{ label: string }>) {
   return (
     <div className="flex flex-col gap-3">
-      <p role="status" className="sr-only">
-        {label}
-      </p>
+      <output className="sr-only">{label}</output>
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         {Array.from({ length: 4 }, (_, index) => (
           <Skeleton key={index} className="h-[4.75rem] rounded-2xl" />

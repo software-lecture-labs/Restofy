@@ -80,11 +80,8 @@ function WaitingCalls() {
 function WaitingCall({ call, table, now }: Readonly<{ call: ServiceCall; table: TableSummary | undefined; now: number }>) {
   const t = useTranslations("waiter.calls");
   const titleOf = useTableTitle();
-  const { actions } = useWaiter();
   const waited = minutesSince(call.createdAt, now) ?? 0;
   const claimedFor = minutesSince(call.claimedAt, now);
-  const claiming = actions.isBusy(intents.claim(call));
-  const resolving = actions.isBusy(intents.resolve(call));
   const open = call.status === "OPEN";
   const late = open && waited >= LATE_AFTER_MINUTES;
   const minutes = open ? waited : (claimedFor ?? 0);
@@ -107,7 +104,7 @@ function WaitingCall({ call, table, now }: Readonly<{ call: ServiceCall; table: 
             {minutes}
             <span className="ms-0.5 text-sm font-bold">{t("minuteUnit")}</span>
           </span>
-          <StatusTag tone={open ? (late ? "danger" : "call") : "info"}>{open ? t("waitingState") : t("claimedState")}</StatusTag>
+          <StatusTag tone={waitingTone(open, late)}>{open ? t("waitingState") : t("claimedState")}</StatusTag>
         </div>
       </div>
       {call.message && (
@@ -116,26 +113,45 @@ function WaitingCall({ call, table, now }: Readonly<{ call: ServiceCall; table: 
         </p>
       )}
       {call.notification?.status === "DEAD" && <p className="text-sm text-fg-muted">{t("notificationDead")}</p>}
-      <div className="flex gap-2 *:min-h-12 *:flex-1">
-        {open && (
-          <ActionButton
-            look="primary"
-            aria-disabled={claiming || undefined}
-            onClick={claiming ? undefined : () => void actions.claim(call, table)}
-            className="aria-disabled:opacity-60"
-          >
-            {claiming ? t("claiming") : t("claim")}
-          </ActionButton>
-        )}
+      <WaitingCallActions call={call} table={table} open={open} />
+    </article>
+  );
+}
+
+function waitingTone(open: boolean, late: boolean): "danger" | "call" | "info" {
+  if (!open) return "info";
+  return late ? "danger" : "call";
+}
+
+function WaitingCallActions({
+  call,
+  table,
+  open,
+}: Readonly<{ call: ServiceCall; table: TableSummary | undefined; open: boolean }>) {
+  const t = useTranslations("waiter.calls");
+  const { actions } = useWaiter();
+  const claiming = actions.isBusy(intents.claim(call));
+  const resolving = actions.isBusy(intents.resolve(call));
+  return (
+    <div className="flex gap-2 *:min-h-12 *:flex-1">
+      {open && (
         <ActionButton
-          aria-disabled={resolving || undefined}
-          onClick={resolving ? undefined : () => void actions.resolve(call, table)}
+          look="primary"
+          aria-disabled={claiming || undefined}
+          onClick={claiming ? undefined : () => void actions.claim(call, table)}
           className="aria-disabled:opacity-60"
         >
-          {resolving ? t("resolving") : t("resolve")}
+          {claiming ? t("claiming") : t("claim")}
         </ActionButton>
-      </div>
-    </article>
+      )}
+      <ActionButton
+        aria-disabled={resolving || undefined}
+        onClick={resolving ? undefined : () => void actions.resolve(call, table)}
+        className="aria-disabled:opacity-60"
+      >
+        {resolving ? t("resolving") : t("resolve")}
+      </ActionButton>
+    </div>
   );
 }
 
@@ -207,7 +223,7 @@ function CallHistory() {
         />
         <TableSelect value={tableId} onChange={choose(setTableId)} />
       </div>
-      <div role="group" aria-label={t("history.types")} className="flex flex-wrap gap-2">
+      <fieldset aria-label={t("history.types")} className="m-0 flex min-w-0 flex-wrap gap-2 border-0 p-0">
         {callTypes.map((type) => (
           <button
             key={type}
@@ -219,18 +235,16 @@ function CallHistory() {
             {t(`type.${type}`)}
           </button>
         ))}
-      </div>
+      </fieldset>
       {problem && (
         <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-danger px-4 py-3">
           <p>{textOf(problem)}</p>
           <ActionButton onClick={() => void refresh()}>{t("retry")}</ActionButton>
         </div>
       )}
-      {page === null ? (
-        !problem && <Skeleton className="h-40 rounded-2xl" />
-      ) : page.items.length === 0 ? (
-        <EmptyState text={t("history.none")} />
-      ) : (
+      {page === null && !problem && <Skeleton className="h-40 rounded-2xl" />}
+      {page?.items.length === 0 && <EmptyState text={t("history.none")} />}
+      {page !== null && page.items.length > 0 && (
         <>
           <ul className="flex flex-col gap-2">
             {page.items.map((call) => (

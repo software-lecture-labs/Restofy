@@ -26,38 +26,42 @@ export function arrivalsIn(
   ready: readonly Order[] | undefined,
   now: number,
 ): Readonly<{ arrivals: Arrival[]; seen: Seen }> {
-  const arrivals: Arrival[] = [];
-  let seenCalls = seen.calls;
-  if (calls) {
-    const next = new Set(seenCalls ?? []);
-    for (const call of calls) {
-      if (next.has(call.id)) continue;
-      next.add(call.id);
-      if (seenCalls && call.status === "OPEN") {
-        arrivals.push({ key: `call:${call.id}`, kind: "call", tableId: call.tableId, callType: call.type, at: now });
-      }
-    }
-    seenCalls = next;
+  const newCalls = unseen(seen.calls, calls);
+  const newReady = unseen(seen.ready, ready);
+  const arrivals: Arrival[] = [
+    ...newCalls.fresh
+      .filter((call) => call.status === "OPEN")
+      .map((call): Arrival => ({ key: `call:${call.id}`, kind: "call", tableId: call.tableId, callType: call.type, at: now })),
+    ...newReady.fresh.map(
+      (order): Arrival => ({
+        key: `ready:${order.id}`,
+        kind: "ready",
+        tableId: order.table.id,
+        orderNumber: order.orderNumber,
+        at: now,
+      }),
+    ),
+  ];
+  return { arrivals, seen: { calls: newCalls.seen, ready: newReady.seen } };
+}
+
+/**
+ * Splits a reading into what was seen before and what is new. `fresh` stays empty for the first answer of a kind,
+ * because everything in it was there before the panel opened.
+ */
+function unseen<T extends Readonly<{ id: string }>>(
+  before: ReadonlySet<string> | null,
+  items: readonly T[] | undefined,
+): Readonly<{ seen: ReadonlySet<string> | null; fresh: T[] }> {
+  if (!items) return { seen: before, fresh: [] };
+  const seen = new Set(before ?? []);
+  const fresh: T[] = [];
+  for (const item of items) {
+    if (seen.has(item.id)) continue;
+    seen.add(item.id);
+    fresh.push(item);
   }
-  let seenReady = seen.ready;
-  if (ready) {
-    const next = new Set(seenReady ?? []);
-    for (const order of ready) {
-      if (next.has(order.id)) continue;
-      next.add(order.id);
-      if (seenReady) {
-        arrivals.push({
-          key: `ready:${order.id}`,
-          kind: "ready",
-          tableId: order.table.id,
-          orderNumber: order.orderNumber,
-          at: now,
-        });
-      }
-    }
-    seenReady = next;
-  }
-  return { arrivals, seen: { calls: seenCalls, ready: seenReady } };
+  return { seen, fresh: before ? fresh : [] };
 }
 
 /** Adds new arrivals after the ones on screen, keeping the newest few. */

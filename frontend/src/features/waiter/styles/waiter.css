@@ -5,6 +5,8 @@
  */
 
 :root {
+  --w-scroll-thumb: color-mix(in oklab, var(--fg-muted) 45%, transparent);
+  --w-scroll-thumb-hover: color-mix(in oklab, var(--fg-muted) 75%, transparent);
   --w-free-fg: #5d5043;
   --w-busy-bg: #e8d4b4;
   --w-busy-fg: #6b3a10;
@@ -170,11 +172,6 @@
  * without arrow buttons. The page's own scrollbar follows while the panel is open. Chromium and Safari are styled
  * through the WebKit pseudo-elements (they ignore those once scrollbar-color is set, so that is left to Firefox).
  */
-:root {
-  --w-scroll-thumb: color-mix(in oklab, var(--fg-muted) 45%, transparent);
-  --w-scroll-thumb-hover: color-mix(in oklab, var(--fg-muted) 75%, transparent);
-}
-
 @supports (-moz-appearance: none) {
   :root:has(.w-panel),
   .w-panel,

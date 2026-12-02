@@ -18,7 +18,7 @@ export function unlockChime(): void {
 
 export function playChime(): void {
   const ctx = audio();
-  if (!ctx || ctx.state !== "running") return;
+  if (ctx?.state !== "running") return;
   const start = ctx.currentTime;
   [880, 1318.5].forEach((frequency, index) => {
     const at = start + index * 0.16;

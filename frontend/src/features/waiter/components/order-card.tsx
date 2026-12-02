@@ -93,7 +93,7 @@ export function ServeControl({ order, afterAction }: Readonly<{ order: Order; af
   if (command) {
     const busy = actions.isBusy(intents.checkServe(order.id));
     return (
-      <div role="status" className="flex flex-col items-start gap-2.5 rounded-xl border border-dashed border-line p-3 text-sm">
+      <output className="flex flex-col items-start gap-2.5 rounded-xl border border-dashed border-line p-3 text-sm">
         <span>{t(command.status === "PENDING" ? "servePending" : "serveUnknown")}</span>
         <ActionButton
           aria-disabled={busy || undefined}
@@ -101,7 +101,7 @@ export function ServeControl({ order, afterAction }: Readonly<{ order: Order; af
         >
           {busy ? t("checking") : t("checkServe")}
         </ActionButton>
-      </div>
+      </output>
     );
   }
   if (!looksServable(order)) return null;

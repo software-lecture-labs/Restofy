@@ -63,12 +63,12 @@ export function TableCard({ table, extras, now, onOpen }: TableCardProps) {
   const label = help ? t("state.help") : t(`state.${state}`);
   const late = (state === "call" || state === "bill") && callWait !== null && callWait >= LATE_AFTER_MINUTES;
 
-  const bandText =
-    state === "ready" && extras.ready && readyWait !== null
-      ? t("readyFor", { count: extras.ready.count, minutes: readyWait })
-      : (state === "call" || state === "bill") && callWait !== null
-        ? t("callFor", { label, minutes: callWait })
-        : label;
+  let bandText = label;
+  if (state === "ready" && extras.ready && readyWait !== null) {
+    bandText = t("readyFor", { count: extras.ready.count, minutes: readyWait });
+  } else if ((state === "call" || state === "bill") && callWait !== null) {
+    bandText = t("callFor", { label, minutes: callWait });
+  }
   const bandIcon = help ? icons.help : bandIcons[state];
 
   return (

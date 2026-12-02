@@ -77,11 +77,9 @@ export function WaiterOrdersScreen() {
           <ActionButton onClick={() => void refresh()}>{t("retry")}</ActionButton>
         </div>
       )}
-      {page === null ? (
-        !problem && <Skeleton className="h-48 rounded-2xl" />
-      ) : page.items.length === 0 ? (
-        <EmptyState text={t("none")} />
-      ) : (
+      {page === null && !problem && <Skeleton className="h-48 rounded-2xl" />}
+      {page?.items.length === 0 && <EmptyState text={t("none")} />}
+      {page !== null && page.items.length > 0 && (
         <>
           <OrdersTable orders={page.items} onDetail={setDetailId} afterAction={refresh} />
           <ul className="flex flex-col gap-3 md:hidden">

@@ -1,7 +1,7 @@
 "use client";
 
 import { useFormatter, useTranslations } from "next-intl";
-import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ComponentProps, type ReactNode } from "react";
 import { ActionButton } from "@/shared/components/ui/action-button";
 import { EmptyState } from "@/shared/components/ui/empty-state";
 import { IconButton } from "@/shared/components/ui/icon-button";
@@ -98,44 +98,15 @@ export function TableSheet({ tableId, onClose }: Readonly<{ tableId: string; onC
           <>
             <Facts table={table} now={now} />
             <PendingCommandNotice table={table} afterCheck={refresh} />
-            <Section title={t("calls", { count: detail?.openServiceRequests.length ?? 0 })}>
-              {detail === null ? (
-                <Skeleton className="h-16 rounded-2xl" />
-              ) : detail.openServiceRequests.length === 0 ? (
-                <p className="text-fg-muted">{t("noCalls")}</p>
-              ) : (
-                <ul className="grid gap-2 md:grid-cols-2">
-                  {detail.openServiceRequests.map((call) => (
-                    <li key={call.id}>
-                      <OpenCall call={call} table={table} now={now} afterAction={refresh} />
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </Section>
-            <Section title={t("orders", { count: totalOrders })}>
-              {orders === null ? (
-                <Skeleton className="h-28 rounded-2xl" />
-              ) : orders.length === 0 ? (
-                <EmptyState text={table.session ? t("noOrders") : t("noSession")} />
-              ) : (
-                <ul className="grid gap-2.5 md:grid-cols-2">
-                  {orders.map((order) => (
-                    <li key={order.id}>
-                      <OrderCard
-                        order={order}
-                        now={now}
-                        onDetail={() => setAsked({ work: "order", order })}
-                        afterAction={refresh}
-                      />
-                    </li>
-                  ))}
-                </ul>
-              )}
-              {orders !== null && totalOrders > orders.length && (
-                <p className="text-sm text-fg-muted">{t("moreOrders", { count: totalOrders - orders.length })}</p>
-              )}
-            </Section>
+            <CallsSection detail={detail} table={table} now={now} afterAction={refresh} />
+            <OrdersSection
+              orders={orders}
+              total={totalOrders}
+              table={table}
+              now={now}
+              onDetail={(order) => setAsked({ work: "order", order })}
+              afterAction={refresh}
+            />
           </>
         )}
       </div>
@@ -163,6 +134,74 @@ export function TableSheet({ tableId, onClose }: Readonly<{ tableId: string; onC
         />
       )}
     </dialog>
+  );
+}
+
+type Detail = ReturnType<typeof useTableDetail>;
+
+function CallsSection({
+  detail,
+  table,
+  now,
+  afterAction,
+}: Readonly<{
+  detail: Detail["detail"];
+  table: ComponentProps<typeof OpenCall>["table"];
+  now: number;
+  afterAction: () => void | Promise<void>;
+}>) {
+  const t = useTranslations("waiter.sheet");
+  const calls = detail?.openServiceRequests;
+  return (
+    <Section title={t("calls", { count: calls?.length ?? 0 })}>
+      {calls === undefined && <Skeleton className="h-16 rounded-2xl" />}
+      {calls?.length === 0 && <p className="text-fg-muted">{t("noCalls")}</p>}
+      {calls !== undefined && calls.length > 0 && (
+        <ul className="grid gap-2 md:grid-cols-2">
+          {calls.map((call) => (
+            <li key={call.id}>
+              <OpenCall call={call} table={table} now={now} afterAction={afterAction} />
+            </li>
+          ))}
+        </ul>
+      )}
+    </Section>
+  );
+}
+
+function OrdersSection({
+  orders,
+  total,
+  table,
+  now,
+  onDetail,
+  afterAction,
+}: Readonly<{
+  orders: Detail["orders"];
+  total: number;
+  table: ComponentProps<typeof OpenCall>["table"];
+  now: number;
+  onDetail: (order: Order) => void;
+  afterAction: () => void | Promise<void>;
+}>) {
+  const t = useTranslations("waiter.sheet");
+  return (
+    <Section title={t("orders", { count: total })}>
+      {orders === null && <Skeleton className="h-28 rounded-2xl" />}
+      {orders?.length === 0 && <EmptyState text={table.session ? t("noOrders") : t("noSession")} />}
+      {orders !== null && orders.length > 0 && (
+        <ul className="grid gap-2.5 md:grid-cols-2">
+          {orders.map((order) => (
+            <li key={order.id}>
+              <OrderCard order={order} now={now} onDetail={() => onDetail(order)} afterAction={afterAction} />
+            </li>
+          ))}
+        </ul>
+      )}
+      {orders !== null && total > orders.length && (
+        <p className="text-sm text-fg-muted">{t("moreOrders", { count: total - orders.length })}</p>
+      )}
+    </Section>
   );
 }
 
@@ -217,12 +256,12 @@ function PendingCommandNotice({ table, afterCheck }: Readonly<{ table: TableSumm
     void afterCheck();
   };
   return (
-    <div role="status" className="flex flex-col gap-2.5 rounded-2xl border border-dashed border-line p-3.5">
+    <output className="flex flex-col gap-2.5 rounded-2xl border border-dashed border-line p-3.5">
       <p>{t(`${command.type}.${command.status === "IN_PROGRESS" ? "inProgress" : "unknown"}`)}</p>
       <ActionButton aria-disabled={busy || undefined} onClick={busy ? undefined : () => void check()} className="self-start">
         {busy ? t("checking") : t("check")}
       </ActionButton>
-    </div>
+    </output>
   );
 }
 
@@ -284,10 +323,11 @@ function TableActions({
   const canClean = table.operationalStatus === "CLEANING" && !table.session && !pending;
   const cleaning = actions.isBusy(intents.clean(table));
   if (!canClose && !canClean) {
+    let note = t("nothing");
+    if (pending) note = t("waitForCommand");
+    else if (table.session?.status === "CLOSING") note = t("closingNow");
     return (
-      <footer className="border-t border-line px-4 py-3 text-sm text-fg-muted sm:px-5">
-        {pending ? t("waitForCommand") : table.session?.status === "CLOSING" ? t("closingNow") : t("nothing")}
-      </footer>
+      <footer className="border-t border-line px-4 py-3 text-sm text-fg-muted sm:px-5">{note}</footer>
     );
   }
   return (
@@ -321,9 +361,7 @@ function TableActions({
 function SheetSkeleton({ label }: Readonly<{ label: string }>) {
   return (
     <div className="flex flex-col gap-3">
-      <p role="status" className="sr-only">
-        {label}
-      </p>
+      <output className="sr-only">{label}</output>
       <Skeleton className="h-20 rounded-2xl" />
       <Skeleton className="h-28 rounded-2xl" />
       <Skeleton className="h-28 rounded-2xl" />

@@ -36,12 +36,13 @@ export function OrderDetailDialog({ orderId, onClose }: Readonly<{ orderId: stri
   const order = loaded?.order;
   return (
     <Dialog title={order ? t("title", { number: order.orderNumber }) : t("loading")} onClose={onClose}>
-      {loaded === null ? (
-        <div className="flex flex-col gap-2" role="status" aria-label={t("loading")}>
+      {loaded === null && (
+        <output className="flex flex-col gap-2" aria-label={t("loading")}>
           <Skeleton className="h-6 w-1/2 rounded" />
           <Skeleton className="h-24 rounded-2xl" />
-        </div>
-      ) : loaded.problem ? (
+        </output>
+      )}
+      {loaded?.problem && (
         <div role="alert" className="flex flex-col gap-3">
           <p>{textOf(loaded.problem)}</p>
           <ActionButton
@@ -54,7 +55,8 @@ export function OrderDetailDialog({ orderId, onClose }: Readonly<{ orderId: stri
             {t("retry")}
           </ActionButton>
         </div>
-      ) : (
+      )}
+      {loaded && !loaded.problem && (
         <OrderDetail order={loaded.order} afterAction={() => setAttempt((value) => value + 1)} />
       )}
       <ActionButton onClick={onClose} className="mt-4 w-full">

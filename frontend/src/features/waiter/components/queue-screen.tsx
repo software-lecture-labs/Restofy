@@ -25,11 +25,9 @@ export function WaiterQueueScreen() {
       <h2 id="waiter-queue-title" className="w-display text-2xl font-extrabold">
         {t("title")}
       </h2>
-      {orders === null ? (
-        !board.problem && <Skeleton className="h-40 rounded-2xl" />
-      ) : orders.length === 0 ? (
-        <EmptyState text={t("none")} />
-      ) : (
+      {orders === null && !board.problem && <Skeleton className="h-40 rounded-2xl" />}
+      {orders?.length === 0 && <EmptyState text={t("none")} />}
+      {orders !== null && orders.length > 0 && (
         <ul className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,20rem),1fr))] gap-3">
           {orders.map((order) => (
             <li key={order.id} className="grid">
