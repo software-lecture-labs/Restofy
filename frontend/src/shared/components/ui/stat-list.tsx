@@ -16,7 +16,7 @@ type StatListProps = Readonly<{ label: string; stats: readonly Stat[]; animate?:
 /** A row of counts above a list. */
 export function StatList({ label, stats, animate = false }: StatListProps) {
   return (
-    <div role="group" aria-label={label}>
+    <fieldset aria-label={label} className="min-w-0">
       <dl className="flex flex-wrap gap-2">
         {stats.map((stat) => (
           <div
@@ -33,7 +33,7 @@ export function StatList({ label, stats, animate = false }: StatListProps) {
           </div>
         ))}
       </dl>
-    </div>
+    </fieldset>
   );
 }
 
