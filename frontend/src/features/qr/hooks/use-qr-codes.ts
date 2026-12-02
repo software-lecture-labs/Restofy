@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { readQrCode } from "../api/tables-api";
 import type { QrCode } from "../model/qr-code";
 
@@ -12,26 +12,30 @@ export type KnownQrCode = QrCode | null | "loading" | "unknown";
 export function useQrCodes(
   tableIds: readonly string[],
   { enabled, revision }: Readonly<{ enabled: boolean; revision: number }>,
-): (tableId: string) => KnownQrCode {
+): { codeOf: (tableId: string) => KnownQrCode; refresh: (tableId: string) => Promise<void> } {
   const [codes, setCodes] = useState<ReadonlyMap<string, QrCode | null | "unknown">>(new Map());
   const asked = useRef(new Map<string, number>());
+  const turns = useRef(new Map<string, number>());
   const key = enabled ? tableIds.join(",") : "";
+
+  const ask = useCallback(async (id: string) => {
+    const turn = (turns.current.get(id) ?? 0) + 1;
+    turns.current.set(id, turn);
+    const code = await readQrCode(id).catch(() => "unknown" as const);
+    if (turns.current.get(id) === turn) setCodes((known) => new Map(known).set(id, code));
+  }, []);
 
   useEffect(() => {
     for (const id of key.split(",")) {
       if (id === "" || asked.current.get(id) === revision) continue;
       asked.current.set(id, revision);
-      void readQrCode(id)
-        .catch(() => "unknown" as const)
-        .then((code) => {
-          if (asked.current.get(id) !== revision) return;
-          setCodes((known) => new Map(known).set(id, code));
-        });
+      void ask(id);
     }
-  }, [key, revision]);
+  }, [key, revision, ask]);
 
-  return (tableId) => {
+  const codeOf = (tableId: string) => {
     const code = codes.get(tableId);
     return code === undefined ? "loading" : code;
   };
+  return { codeOf, refresh: async (tableId) => (enabled ? ask(tableId) : undefined) };
 }

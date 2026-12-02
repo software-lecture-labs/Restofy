@@ -5,7 +5,7 @@ const withStaffSession = vi.hoisted(() => vi.fn((action: () => unknown) => actio
 vi.mock("@/shared/lib/api", () => ({ apiRequest }));
 vi.mock("@/features/auth", () => ({ withStaffSession }));
 
-import { listTables, readQrCode } from "./tables-api";
+import { createTable, listTables, readQrCode, readTable, setTableActive, updateTable } from "./tables-api";
 
 const table = (id: string) => ({
   id,
@@ -48,6 +48,51 @@ describe("listTables", () => {
     apiRequest.mockResolvedValueOnce({ content: [], totalPages: 0 });
     expect(await listTables()).toEqual([]);
     expect(apiRequest).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("a single table", () => {
+  const known = { id: "t/1", number: "t/1", name: "", capacity: 2, status: "free", version: 4 } as const;
+
+  beforeEach(() => {
+    apiRequest.mockResolvedValue({ ...table("t/1"), version: 5 });
+  });
+
+  it("is read by its id", async () => {
+    expect(await readTable("t/1")).toEqual({ ...known, version: 5 });
+    expect(apiRequest).toHaveBeenCalledWith("/api/v1/qr/tables/t%2F1");
+  });
+
+  it("is created without the name and capacity the person left out", async () => {
+    expect(await createTable({ number: "7", name: "", capacity: null })).toMatchObject({ version: 5 });
+    expect(apiRequest).toHaveBeenCalledWith("/api/v1/qr/tables", {
+      method: "POST",
+      body: { tableNumber: "7", displayName: null, capacity: null },
+    });
+  });
+
+  it("is changed only from the state the person saw", async () => {
+    expect(await updateTable(known, { number: "8", name: "Pencere", capacity: 6 })).toMatchObject({ version: 5 });
+    expect(apiRequest).toHaveBeenCalledWith("/api/v1/qr/tables/t%2F1", {
+      method: "PUT",
+      body: { tableNumber: "8", displayName: "Pencere", capacity: 6, version: 4 },
+    });
+  });
+
+  it("is taken into or out of use only from the state the person saw", async () => {
+    expect(await setTableActive(known, false)).toMatchObject({ version: 5 });
+    expect(apiRequest).toHaveBeenCalledWith("/api/v1/qr/tables/t%2F1/active", {
+      method: "PATCH",
+      body: { isActive: false, version: 4 },
+    });
+  });
+
+  it("always uses the session of the person", async () => {
+    await readTable("1");
+    await createTable({ number: "7", name: "", capacity: null });
+    await updateTable(known, known);
+    await setTableActive(known, true);
+    expect(withStaffSession).toHaveBeenCalledTimes(4);
   });
 });
 

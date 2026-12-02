@@ -1,28 +1,48 @@
 import type { CSSProperties } from "react";
 import "../styles/tables.css";
-import type { DrawnSeat, TableDrawing as Drawing } from "../model/table-drawing";
+import { planScale, type DrawnSeat, type TableDrawing as Drawing } from "../model/table-drawing";
 import type { TableStatus } from "../model/table";
 
+interface Box {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
 type TableDrawingProps = Readonly<{
-  drawing: Drawing & { box: { x: number; y: number; width: number; height: number } };
+  drawing: Drawing & { box: Box };
   status: TableStatus;
   /** Place of the table on the screen; its chairs arrive in that order. */
   order: number;
 }>;
 
+export const viewBoxOf = ({ x, y, width, height }: Box) =>
+  [x, y, width, height].map((value) => value.toFixed(1)).join(" ");
+
 /** The picture of a table. Everything it shows is also written on the card. */
 export function TableDrawing({ drawing, status, order }: TableDrawingProps) {
-  const { x, y, width, height } = drawing.box;
+  const { width, height } = drawing.box;
   return (
     <svg
       aria-hidden="true"
       className="table-drawing max-h-[150px] max-w-full"
       data-status={status}
-      viewBox={[x, y, width, height].map((value) => value.toFixed(1)).join(" ")}
+      data-scale={planScale}
+      viewBox={viewBoxOf(drawing.box)}
       width={Math.round(width)}
       height={Math.round(height)}
       style={{ "--table-order": order } as CSSProperties}
     >
+      <DrawnTable drawing={drawing} />
+    </svg>
+  );
+}
+
+/** What is in the picture, for an `svg` with the class `table-drawing`. */
+export function DrawnTable({ drawing }: Readonly<{ drawing: Drawing }>) {
+  return (
+    <>
       <path className="shade" d={drawing.shadow} />
       <Seats seats={drawing.behind} />
       {drawing.faces.map((face, index) => (
@@ -47,15 +67,16 @@ export function TableDrawing({ drawing, status, order }: TableDrawingProps) {
         </g>
       )}
       <Seats seats={drawing.inFront} />
-    </svg>
+    </>
   );
 }
 
 function Seats({ seats }: Readonly<{ seats: readonly DrawnSeat[] }>) {
-  return seats.map(({ index, faces, from }) => (
+  return seats.map(({ index, faces, opacity, from }) => (
     <g
       key={index}
       className="seat"
+      opacity={opacity}
       style={
         {
           "--seat-order": index,

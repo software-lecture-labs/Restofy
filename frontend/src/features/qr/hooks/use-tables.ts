@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { problemOf, type Problem } from "@/shared/lib/api";
-import { listTables } from "../api/tables-api";
+import { listTables, readTable } from "../api/tables-api";
 import type { Table } from "../model/table";
 
 interface State {
@@ -12,20 +12,44 @@ interface State {
   revision: number;
 }
 
+/** A table as the service has it now, or why that is not known. */
+export type Answer = Readonly<{ table: Table; problem?: undefined } | { table?: undefined; problem: Problem }>;
+
+export interface TableStore extends State {
+  /** Reads all tables again and says whether that succeeded. */
+  reload: () => Promise<boolean>;
+  /** Takes over a table the service answered with. */
+  put: (table: Table) => void;
+  /** Reads one table again. */
+  refresh: (id: string) => Promise<Answer>;
+}
+
+function withTable(tables: readonly Table[], table: Table): readonly Table[] {
+  const known = tables.find(({ id }) => id === table.id);
+  if (!known) return [...tables, table];
+  return known.version > table.version ? tables : tables.map((other) => (other === known ? table : other));
+}
+
 /** The tables of the restaurant, read when the screen opens and again on demand. */
-export function useTables(): State & { reload: () => void } {
+export function useTables(): TableStore {
   const [state, setState] = useState<State>({ tables: null, problem: null, busy: true, revision: 0 });
   const latest = useRef(0);
+  const reading = useRef(false);
 
   const load = useCallback(async () => {
     const request = ++latest.current;
+    reading.current = true;
     try {
       const tables = await listTables();
-      if (request !== latest.current) return;
+      if (request !== latest.current) return false;
+      reading.current = false;
       setState(({ revision }) => ({ tables, problem: null, busy: false, revision: revision + 1 }));
+      return true;
     } catch (error) {
-      if (request !== latest.current) return;
+      if (request !== latest.current) return false;
+      reading.current = false;
       setState((before) => ({ ...before, problem: problemOf(error), busy: false }));
+      return false;
     }
   }, []);
 
@@ -38,8 +62,34 @@ export function useTables(): State & { reload: () => void } {
 
   const reload = useCallback(() => {
     setState((before) => ({ ...before, busy: true }));
-    void load();
+    return load();
   }, [load]);
 
-  return { ...state, reload };
+  const put = useCallback(
+    (table: Table) => {
+      setState((before) => ({ ...before, tables: withTable(before.tables ?? [], table) }));
+      // The answer on its way may be from before the change.
+      if (reading.current) void load();
+    },
+    [load],
+  );
+
+  const refresh = useCallback(
+    async (id: string): Promise<Answer> => {
+      try {
+        const table = await readTable(id);
+        put(table);
+        return { table };
+      } catch (error) {
+        const problem = problemOf(error);
+        if (problem.kind === "notFound") {
+          setState((before) => ({ ...before, tables: before.tables?.filter((table) => table.id !== id) ?? null }));
+        }
+        return { problem };
+      }
+    },
+    [put],
+  );
+
+  return { ...state, reload, put, refresh };
 }

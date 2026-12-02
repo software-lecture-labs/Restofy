@@ -4,7 +4,8 @@ import { ApiError } from "@/shared/lib/api";
 import type { Table } from "../model/table";
 
 const listTables = vi.hoisted(() => vi.fn());
-vi.mock("../api/tables-api", () => ({ listTables }));
+const readTable = vi.hoisted(() => vi.fn());
+vi.mock("../api/tables-api", () => ({ listTables, readTable }));
 
 import { useTables } from "./use-tables";
 
@@ -13,6 +14,7 @@ const ids = (tables: readonly Table[] | null) => tables?.map(({ id }) => id);
 
 beforeEach(() => {
   listTables.mockReset();
+  readTable.mockReset();
 });
 
 describe("useTables", () => {
@@ -42,12 +44,12 @@ describe("useTables", () => {
     const { result } = renderHook(useTables);
     await waitFor(() => expect(result.current.busy).toBe(false));
 
-    act(() => result.current.reload());
+    act(() => void result.current.reload());
     expect(result.current.busy).toBe(true);
     await waitFor(() => expect(result.current.problem).toEqual({ kind: "offline" }));
     expect(ids(result.current.tables)).toEqual(["1"]);
 
-    act(() => result.current.reload());
+    act(() => void result.current.reload());
     await waitFor(() => expect(ids(result.current.tables)).toEqual(["2"]));
     expect(result.current).toMatchObject({ problem: null, busy: false, revision: 2 });
   });
@@ -59,9 +61,82 @@ describe("useTables", () => {
       .mockResolvedValueOnce([table("new")]);
     const { result } = renderHook(useTables);
 
-    act(() => result.current.reload());
+    act(() => void result.current.reload());
     await waitFor(() => expect(ids(result.current.tables)).toEqual(["new"]));
     await act(async () => answerFirst([table("old")]));
     expect(ids(result.current.tables)).toEqual(["new"]);
+  });
+
+  describe("one table", () => {
+    const opened = async (tables: Table[]) => {
+      listTables.mockResolvedValueOnce(tables);
+      const { result } = renderHook(useTables);
+      await waitFor(() => expect(result.current.busy).toBe(false));
+      return result;
+    };
+
+    it("takes the place of the one it had", async () => {
+      const result = await opened([table("1"), table("2")]);
+      act(() => result.current.put({ ...table("2"), capacity: 9, version: 1 }));
+      expect(result.current.tables).toEqual([table("1"), { ...table("2"), capacity: 9, version: 1 }]);
+      expect(result.current.revision).toBe(1);
+    });
+
+    it("is added when it is new", async () => {
+      const result = await opened([table("1")]);
+      act(() => result.current.put(table("2")));
+      expect(ids(result.current.tables)).toEqual(["1", "2"]);
+    });
+
+    it("never goes back to an older state", async () => {
+      const result = await opened([{ ...table("1"), version: 3 }]);
+      act(() => result.current.put({ ...table("1"), version: 2 }));
+      expect(result.current.tables?.[0].version).toBe(3);
+    });
+
+    it("is read again on demand", async () => {
+      const result = await opened([table("1")]);
+      readTable.mockResolvedValue({ ...table("1"), status: "occupied" });
+      let answer: unknown;
+      await act(async () => {
+        answer = await result.current.refresh("1");
+      });
+      expect(answer).toEqual({ table: { ...table("1"), status: "occupied" } });
+      expect(result.current.tables?.[0].status).toBe("occupied");
+    });
+
+    it("stays as it was when it could not be read", async () => {
+      const result = await opened([table("1")]);
+      readTable.mockRejectedValue(new ApiError(503));
+      let answer: unknown;
+      await act(async () => {
+        answer = await result.current.refresh("1");
+      });
+      expect(answer).toEqual({ problem: { kind: "unavailable" } });
+      expect(ids(result.current.tables)).toEqual(["1"]);
+    });
+
+    it("leaves the screen when it does not exist any more", async () => {
+      const result = await opened([table("1"), table("2")]);
+      readTable.mockRejectedValue(new ApiError(404));
+      await act(async () => {
+        await result.current.refresh("1");
+      });
+      expect(ids(result.current.tables)).toEqual(["2"]);
+    });
+
+    it("is not lost to a reading of all tables that began before it changed", async () => {
+      const result = await opened([table("1")]);
+      let answerOld: (tables: Table[]) => void = () => {};
+      listTables
+        .mockReturnValueOnce(new Promise<Table[]>((resolve) => (answerOld = resolve)))
+        .mockResolvedValueOnce([table("1"), table("2")]);
+      act(() => void result.current.reload());
+      await act(async () => result.current.put(table("2")));
+      await act(async () => answerOld([table("1")]));
+      expect(ids(result.current.tables)).toEqual(["1", "2"]);
+      expect(result.current.busy).toBe(false);
+      expect(listTables).toHaveBeenCalledTimes(3);
+    });
   });
 });

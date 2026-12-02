@@ -7,19 +7,28 @@ import { ActionButton } from "@/shared/components/ui/action-button";
 import { EmptyState } from "@/shared/components/ui/empty-state";
 import { LineIcon } from "@/shared/components/ui/line-icon";
 import { Pagination } from "@/shared/components/ui/pagination";
+import { Popover } from "@/shared/components/ui/popover";
 import { ProblemNotice } from "@/shared/components/ui/problem-notice";
 import { SearchBox } from "@/shared/components/ui/search-box";
 import { SegmentedControl } from "@/shared/components/ui/segmented-control";
 import { Skeleton } from "@/shared/components/ui/skeleton";
 import { StatList } from "@/shared/components/ui/stat-list";
 import { StatusDot } from "@/shared/components/ui/status-dot";
+import { Switch } from "@/shared/components/ui/switch";
+import { Toast } from "@/shared/components/ui/toast";
 import { useBrowserSetting } from "@/shared/hooks/use-browser-setting";
 import { useReducedMotion } from "@/shared/hooks/use-reduced-motion";
+import { useToast } from "@/shared/hooks/use-toast";
 import { useQrCodes } from "../hooks/use-qr-codes";
+import { useStageMotion } from "../hooks/use-stage-motion";
+import { useTableActions } from "../hooks/use-table-actions";
+import { useTableChanges } from "../hooks/use-table-changes";
 import { useTables } from "../hooks/use-tables";
 import { countTables, findTables, sortTables, type Table, type TableFilter } from "../model/table";
 import { TableCard } from "./table-card";
+import { TableDialog } from "./table-dialog";
 import { TableRow } from "./table-row";
+import { TableStage } from "./table-stage";
 import { statusDots } from "./table-state";
 
 const perPage = 12;
@@ -28,6 +37,15 @@ const openingTime = 1900;
 const planGrid = "grid grid-cols-[repeat(auto-fill,minmax(min(100%,232px),1fr))] gap-3";
 
 const icons = {
+  add: ["M12 5v14", "M5 12h14"],
+  settings: [
+    "M4 8h9",
+    "M17 8h3",
+    "M4 16h3",
+    "M11 16h9",
+    "M15 10.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z",
+    "M9 18.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z",
+  ],
   refresh: ["M20 11a8 8 0 1 0-2.3 6.3", "M20 5v6h-6"],
   plan: ["M4 4h7v7H4z", "M13 4h7v7h-7z", "M4 13h7v7H4z", "M13 13h7v7h-7z"],
   list: ["M4 6h16", "M4 12h16", "M4 18h16"],
@@ -38,9 +56,22 @@ export function TablesScreen() {
   const t = useTranslations("tables");
   const locale = useLocale();
   const isAdmin = useStaffRole() === "ADMIN";
-  const moves = !useReducedMotion();
-  const { tables, problem, busy, revision, reload } = useTables();
+  const store = useTables();
+  const { tables, problem, busy, revision, reload } = store;
+  const changes = useTableChanges(store);
+  const [message, show] = useToast();
   const [view, setView] = useBrowserSetting("tables.view", ["plan", "list"]);
+  const [animations, setAnimations] = useBrowserSetting("tables.animations", ["on", "off"]);
+  const animated = animations === "on";
+  const reduced = useReducedMotion();
+  const moves = animated && !reduced;
+  const [editing, setEditing] = useState<{ table: Table | null } | null>(null);
+  const staged = editing !== null && animated;
+  /** The table whose page is to be shown as soon as the list is settled. */
+  const [goTo, setGoTo] = useState<string | null>(null);
+  const host = useRef<HTMLDivElement>(null);
+  const layer = useRef<HTMLDivElement>(null);
+  const motion = useStageMotion(host, layer, { staged, moves });
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<TableFilter>("all");
   const [wantedPage, setWantedPage] = useState(0);
@@ -50,13 +81,41 @@ export function TablesScreen() {
 
   const titleOf = ({ name, number }: Table) => name || (/^\d/.test(number) ? t("title", { number }) : number);
   const found = findTables(sortTables(tables ?? [], locale), { query, filter, locale, titleOf });
+  if (goTo !== null) {
+    setGoTo(null);
+    const place = found.findIndex(({ id }) => id === goTo);
+    if (place >= 0) setWantedPage(Math.floor(place / perPage));
+  }
   const pages = Math.max(1, Math.ceil(found.length / perPage));
   const page = Math.min(wantedPage, pages - 1);
   const shown = found.slice(page * perPage, (page + 1) * perPage);
-  const codeOf = useQrCodes(
+  const codes = useQrCodes(
     shown.map(({ id }) => id),
     { enabled: isAdmin, revision },
   );
+
+  const open = (table: Table | null) => {
+    if (animated) motion.leave(table?.id ?? null);
+    setEditing({ table });
+  };
+  const close = (id: string | null) => {
+    if (staged) motion.comeBack(id);
+    setEditing(null);
+  };
+  const saved = (table: Table) => {
+    if (!editing?.table) {
+      search("");
+      choose("all");
+    }
+    setGoTo(table.id);
+    if (!staged) motion.follow(table.id);
+    close(table.id);
+    show(t(editing?.table ? "done.saved" : "done.created"));
+  };
+  const refreshAll = async () => {
+    if (!busy && (await reload())) show(t("done.refreshedAll"));
+  };
+  const { actionsOf, woken } = useTableActions({ tables: store, codes, changes, titleOf, edit: open, show });
 
   const search = (value: string) => {
     setQuery(value);
@@ -77,92 +136,136 @@ export function TablesScreen() {
   };
   const announcement = tables ? t("found", { count: found.length }) : busy ? t("loading") : "";
   const Item = view === "plan" ? TableCard : TableRow;
+  const formProps = {
+    table: editing?.table ?? null,
+    save: changes.save,
+    onSaved: saved,
+    onCancel: () => close(editing?.table?.id ?? null),
+  };
 
   return (
-    <div className="flex flex-col gap-4">
-      <p role="status" className="sr-only">
-        {announcement}
-      </p>
-      {problem && <ProblemNotice problem={problem} onRetry={reload} />}
-      {tables === null ? (
-        !problem && <Loading />
-      ) : (
-        <>
-          <Summary tables={tables} animate={moves} />
-          <div className="flex flex-wrap items-center gap-2">
-            <SearchBox
-              ref={searchField}
-              label={t("search.label")}
-              placeholder={t("search.placeholder")}
-              value={query}
-              onChange={search}
-              className="max-w-[300px] min-w-0 flex-[1_1_220px] max-[700px]:max-w-none max-[700px]:basis-full"
-            />
-            <SegmentedControl
-              label={t("filter.label")}
-              value={filter}
-              onChange={choose}
-              options={(["all", "active", "passive"] as const).map((value) => ({ value, label: t(`filter.${value}`) }))}
-              className="max-[700px]:flex-1"
-            />
-            <SegmentedControl
-              label={t("view.label")}
-              value={view}
-              onChange={setView}
-              options={(["plan", "list"] as const).map((value) => ({
-                value,
-                label: t(`view.${value}`),
-                icon: icons[value],
-              }))}
-            />
-            <ActionButton
-              aria-disabled={busy}
-              onClick={() => !busy && reload()}
-              className="ms-auto aria-disabled:opacity-60 max-[700px]:ms-0 max-[700px]:w-full"
-            >
-              <LineIcon paths={icons.refresh} className={`size-5 ${busy ? "motion-safe:animate-spin" : ""}`} />
-              {t("refreshAll")}
-            </ActionButton>
-          </div>
-          <div ref={list} className="flex scroll-mt-24 flex-col gap-4">
-            {tables.length === 0 ? (
-              <EmptyState text={t("empty")} />
-            ) : found.length === 0 ? (
-              <EmptyState text={t("noMatch")}>
-                <ActionButton onClick={clear}>{t("clear")}</ActionButton>
-              </EmptyState>
-            ) : (
-              <ul
-                role="list"
-                className={`${view === "plan" ? planGrid : "rounded-[20px] border border-line"} ${moves && !opened ? "enter" : ""}`}
-              >
-                {shown.map((table, order) => (
-                  <Item
-                    key={table.id}
-                    table={table}
-                    title={titleOf(table)}
-                    code={isAdmin ? codeOf(table.id) : undefined}
-                    order={order}
-                  />
-                ))}
-              </ul>
-            )}
-            {pages > 1 && (
-              <Pagination
-                page={page}
-                pages={pages}
-                summary={t("range", {
-                  from: page * perPage + 1,
-                  to: page * perPage + shown.length,
-                  total: found.length,
-                })}
-                onChange={turnTo}
+    <>
+      <div ref={host} className="relative flex flex-col gap-4">
+        <p role="status" className="sr-only">
+          {announcement}
+        </p>
+        {problem && <ProblemNotice problem={problem} onRetry={reload} />}
+        {tables === null ? (
+          !problem && <Loading />
+        ) : (
+          <div data-browse="" hidden={staged} className="flex flex-col gap-4">
+            <Summary tables={tables} animate={moves} />
+            <div className="flex flex-wrap items-center gap-2">
+              <SearchBox
+                ref={searchField}
+                label={t("search.label")}
+                placeholder={t("search.placeholder")}
+                value={query}
+                onChange={search}
+                className={`max-w-[300px] min-w-0 flex-[1_1_220px] max-[700px]:max-w-none ${isAdmin ? "max-[700px]:basis-[calc(100%-52px)]" : "max-[700px]:basis-full"}`}
               />
-            )}
+              {isAdmin && (
+                <Popover label={t("settings.label")} icon={icons.settings}>
+                  <div className="flex items-center justify-between gap-3">
+                    <span className="font-semibold">{t("settings.animations")}</span>
+                    <Switch
+                      aria-label={t("settings.animations")}
+                      checked={animated}
+                      onChange={(on) => setAnimations(on ? "on" : "off")}
+                    />
+                  </div>
+                  <p className="mt-0.5 text-sm text-fg-muted">{t("settings.animationsHint")}</p>
+                </Popover>
+              )}
+              <SegmentedControl
+                label={t("filter.label")}
+                value={filter}
+                onChange={choose}
+                options={(["all", "active", "passive"] as const).map((value) => ({ value, label: t(`filter.${value}`) }))}
+                className="max-[700px]:flex-1"
+              />
+              <SegmentedControl
+                label={t("view.label")}
+                value={view}
+                onChange={setView}
+                options={(["plan", "list"] as const).map((value) => ({
+                  value,
+                  label: t(`view.${value}`),
+                  icon: icons[value],
+                }))}
+              />
+              <div className="ms-auto flex gap-2 max-[700px]:ms-0 max-[700px]:w-full max-[700px]:flex-wrap max-[700px]:*:flex-1">
+                <ActionButton
+                  aria-disabled={busy}
+                  onClick={() => void refreshAll()}
+                  className="aria-disabled:opacity-60 max-[700px]:px-2!"
+                >
+                  <LineIcon paths={icons.refresh} className={`size-5 shrink-0 ${busy ? "motion-safe:animate-spin" : ""}`} />
+                  {t("refreshAll")}
+                </ActionButton>
+                {isAdmin && (
+                  <ActionButton
+                    look="primary"
+                    onClick={() => open(null)}
+                    className="max-[700px]:px-2!"
+                    data-new-table=""
+                  >
+                    <LineIcon paths={icons.add} className="size-5 shrink-0" />
+                    {t("new")}
+                  </ActionButton>
+                )}
+              </div>
+            </div>
+            <div ref={list} data-list="" className="flex scroll-mt-24 flex-col gap-4">
+              {tables.length === 0 ? (
+                <EmptyState text={t("empty")} />
+              ) : found.length === 0 ? (
+                <EmptyState text={t("noMatch")}>
+                  <ActionButton onClick={clear}>{t("clear")}</ActionButton>
+                </EmptyState>
+              ) : (
+                <ul
+                  role="list"
+                  className={`${view === "plan" ? planGrid : "rounded-[20px] border border-line"} ${moves && !opened ? "enter" : ""}`}
+                >
+                  {shown.map((table, order) => (
+                    <Item
+                      key={table.id}
+                      table={table}
+                      title={titleOf(table)}
+                      code={isAdmin ? codes.codeOf(table.id) : undefined}
+                      actions={isAdmin ? actionsOf(table) : undefined}
+                      woken={moves && woken === table.id}
+                      order={order}
+                    />
+                  ))}
+                </ul>
+              )}
+              {pages > 1 && (
+                <Pagination
+                  page={page}
+                  pages={pages}
+                  summary={t("range", {
+                    from: page * perPage + 1,
+                    to: page * perPage + shown.length,
+                    total: found.length,
+                  })}
+                  onChange={turnTo}
+                />
+              )}
+            </div>
           </div>
-        </>
-      )}
-    </div>
+        )}
+        {editing &&
+          (animated ? (
+            <TableStage {...formProps} title={editing.table ? titleOf(editing.table) : t("form.new")} moves={moves} />
+          ) : (
+            <TableDialog {...formProps} />
+          ))}
+        <div ref={layer} aria-hidden="true" className="pointer-events-none absolute inset-0 z-4 overflow-clip" />
+      </div>
+      <Toast message={message} />
+    </>
   );
 }
 

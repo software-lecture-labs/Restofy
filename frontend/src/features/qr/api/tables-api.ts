@@ -1,9 +1,17 @@
 import { withStaffSession } from "@/features/auth";
 import { apiRequest } from "@/shared/lib/api";
 import { shownQrCode, type QrCode, type QrCodeResponse } from "../model/qr-code";
-import { toTable, type Table, type TableResponse } from "../model/table";
+import { toTable, type Table, type TableResponse, type TableValues } from "../model/table";
 
 const tables = "/api/v1/qr/tables";
+
+const pathOf = (id: string) => `${tables}/${encodeURIComponent(id)}`;
+
+const toRequest = ({ number, name, capacity }: TableValues) => ({
+  tableNumber: number,
+  displayName: name || null,
+  capacity,
+});
 
 interface TablePage {
   content: TableResponse[];
@@ -29,9 +37,31 @@ export async function listTables(): Promise<Table[]> {
   return [...found.values()];
 }
 
+export async function readTable(id: string): Promise<Table> {
+  return toTable(await withStaffSession(() => apiRequest<TableResponse>(pathOf(id))));
+}
+
+export async function createTable(values: TableValues): Promise<Table> {
+  const body = toRequest(values);
+  return toTable(await withStaffSession(() => apiRequest<TableResponse>(tables, { method: "POST", body })));
+}
+
+/** Changes a table from the state the person saw; the service refuses when it has changed since. */
+export async function updateTable({ id, version }: Table, values: TableValues): Promise<Table> {
+  const body = { ...toRequest(values), version };
+  return toTable(await withStaffSession(() => apiRequest<TableResponse>(pathOf(id), { method: "PUT", body })));
+}
+
+/** Takes a table into or out of use. The service refuses while people sit at it or it is being cleaned. */
+export async function setTableActive({ id, version }: Table, isActive: boolean): Promise<Table> {
+  const path = `${pathOf(id)}/active`;
+  const body = { isActive, version };
+  return toTable(await withStaffSession(() => apiRequest<TableResponse>(path, { method: "PATCH", body })));
+}
+
 /** Reads the QR code a table shows. Only an administrator may ask. */
 export async function readQrCode(tableId: string): Promise<QrCode | null> {
-  const path = `${tables}/${encodeURIComponent(tableId)}/qr-codes?page=0&size=20`;
+  const path = `${pathOf(tableId)}/qr-codes?page=0&size=20`;
   const { items } = await withStaffSession(() => apiRequest<QrCodePage>(path));
   return shownQrCode(items);
 }

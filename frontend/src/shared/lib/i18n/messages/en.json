@@ -259,6 +259,54 @@
     "empty": "There are no tables yet.",
     "noMatch": "No table matches the search or filter.",
     "clear": "Clear filter",
-    "loading": "Loading tables"
+    "loading": "Loading tables",
+    "new": "New table",
+    "settings": {
+      "label": "Display settings",
+      "animations": "Animations",
+      "animationsHint": "When off, tables are added and edited in a plain window."
+    },
+    "actions": {
+      "of": "{table}: {action}",
+      "refresh": "Refresh table",
+      "edit": "Edit",
+      "more": "More actions",
+      "deactivate": "Take out of use",
+      "activate": "Activate",
+      "inUse": "{table}: in use",
+      "available": "In use",
+      "notNow": "An occupied table or one being cleaned cannot be taken out of use",
+      "occupied": "Has an open session",
+      "cleaning": "Being cleaned"
+    },
+    "form": {
+      "new": "New table",
+      "edit": "Edit table",
+      "number": "Table number",
+      "name": "Display name (optional)",
+      "capacity": "Capacity (optional)",
+      "cancel": "Cancel",
+      "save": "Save",
+      "create": "Create table",
+      "numberMissing": "Enter a table number.",
+      "numberTaken": "This table number is already used."
+    },
+    "stage": {
+      "addSeat": "Add chair",
+      "add": "Add",
+      "removeSeat": "Remove chair",
+      "remove": "Remove",
+      "seats": "Number of chairs",
+      "seatWord": "{count, plural, =0 {no chairs} one {chair} other {chairs}}",
+      "drawn": "The drawing shows {drawn} chairs, the capacity is saved as {count}."
+    },
+    "done": {
+      "saved": "Table saved",
+      "created": "Table created",
+      "deactivated": "Table taken out of use",
+      "activated": "Table active",
+      "refreshed": "{table} refreshed",
+      "refreshedAll": "Tables refreshed"
+    }
   }
 }

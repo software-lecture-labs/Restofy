@@ -21,6 +21,20 @@ export interface Table {
   version: number;
 }
 
+/** What an administrator decides about a table. */
+export type TableValues = Pick<Table, "number" | "name" | "capacity">;
+
+export function sameValues(one: TableValues, other: TableValues): boolean {
+  return one.number === other.number && one.name === other.name && one.capacity === other.capacity;
+}
+
+export const largestCapacity = 999;
+
+/** A capacity as it is typed: only digits count, and none of them or a zero means that there is none. */
+export function capacityOf(text: string): number | null {
+  return Number(text.replace(/\D/g, "").slice(0, String(largestCapacity).length)) || null;
+}
+
 export type TableFilter = "all" | "active" | "passive";
 
 const inUse = { AVAILABLE: "free", OCCUPIED: "occupied", CLEANING: "cleaning", DISABLED: "passive" } as const;

@@ -12,6 +12,9 @@ export interface Seat {
   side: Side;
   x: number;
   y: number;
+  /** How far the chair is off the floor. */
+  lift?: number;
+  opacity?: number;
 }
 
 /** One visible surface. The class decides its material and how much light it gets. */
@@ -23,6 +26,7 @@ export interface Face {
 export interface DrawnSeat {
   index: number;
   faces: Face[];
+  opacity?: number;
   /** Where the chair starts when it is pulled up to the table, in picture units. */
   from: { x: number; y: number };
 }
@@ -66,7 +70,7 @@ const seatOverlap = 0.15;
 export const maxDrawnSeats = 12;
 /** The order in which the sides of a table fill up. */
 const seatOrder = [..."FBFBLRFBFBFB"] as Side[];
-const outwards: Record<Side, Point> = { F: [0, 1], B: [0, -1], R: [1, 0], L: [-1, 0] };
+export const outwards: Record<Side, Point> = { F: [0, 1], B: [0, -1], R: [1, 0], L: [-1, 0] };
 const rotations: Record<Side, number> = { F: 0, B: Math.PI, R: -Math.PI / 2, L: Math.PI / 2 };
 
 const project = (x: number, y: number, z: number): Point => [
@@ -164,11 +168,11 @@ export function drawTable(
     faces.push({ className: `${material}0`, d: `M${points.map(([x, y]) => seen(project(x, y, top))).join("L")}z` });
     return faces;
   };
-  const chair = ({ side, x, y }: Seat): Face[] => {
+  const chair = ({ side, x, y, lift = 0 }: Seat): Face[] => {
     const [cos, sin] = [Math.cos(rotations[side]), Math.sin(rotations[side])];
     const place = ([px, py]: Point): Point => [x + px * cos - py * sin, y + px * sin + py * cos];
     const part = (px: number, py: number, w: number, d: number, bottom: number, top: number, material: string) =>
-      box(rectangle(px, py, w, d).map(place), bottom, top, material);
+      box(rectangle(px, py, w, d).map(place), bottom + lift, top + lift, material);
     const legs = farthestFirst([[-0.17, -0.17], [0.17, -0.17], [-0.17, 0.17], [0.17, 0.17]], place).flatMap(
       ([px, py]) => part(px, py, 0.05, 0.05, 0, 0.43, "f"),
     );
@@ -189,7 +193,7 @@ export function drawTable(
       .map(({ seat, index }) => {
         const [outX, outY] = outwards[seat.side];
         const [fromX, fromY] = project(outX * 0.7, outY * 0.7, 0);
-        return { index, faces: chair(seat), from: { x: fromX * scale, y: fromY * scale } };
+        return { index, faces: chair(seat), opacity: seat.opacity, from: { x: fromX * scale, y: fromY * scale } };
       });
   /** Lays something flat on the table top. */
   const flat = (x: number, y: number) => {
@@ -218,14 +222,14 @@ export function drawTable(
       ...box(roundedRectangle(length, tableDepth, 0.1), 0.69, tableTop, "w"),
     ],
     grain: [grain(-tableDepth / 6), grain(tableDepth / 6)],
-    plates: occupied ? seats.map(plate) : [],
+    plates: occupied ? seats.filter(({ opacity = 1 }) => opacity > 0.5).map(plate) : [],
     label: label && { ...label, transform: flat(0, 0) },
     inFront: drawSeats((side) => side === "F" || side === "R"),
     bounds,
   };
 }
 
-const planScale = 64;
+export const planScale = 64;
 const planMargin = 3;
 
 /** The picture of a table on its card. Chairs stand away from a table that is being cleaned. */

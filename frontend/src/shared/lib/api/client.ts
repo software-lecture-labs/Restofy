@@ -35,8 +35,10 @@ function retryAfterOf(response: Response): number | undefined {
   return /^\d+$/.test(value) ? Number(value) : undefined;
 }
 
+type ChangingMethod = "POST" | "PUT" | "PATCH" | "DELETE";
+
 type RequestOptions = {
-  method?: "GET" | "POST";
+  method?: "GET" | ChangingMethod;
   body?: unknown;
 };
 
@@ -75,10 +77,10 @@ function loadCsrfToken(): Promise<string> {
   return csrfToken;
 }
 
-async function post(path: string, body: unknown): Promise<Response> {
+async function change(method: ChangingMethod, path: string, body: unknown): Promise<Response> {
   const attempt = async () =>
     send(path, {
-      method: "POST",
+      method,
       headers: { "Content-Type": "application/json", "X-CSRF-TOKEN": await loadCsrfToken() },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
@@ -92,7 +94,7 @@ async function post(path: string, body: unknown): Promise<Response> {
 }
 
 export async function apiRequest<T = void>(path: string, { method = "GET", body }: RequestOptions = {}): Promise<T> {
-  const response = method === "GET" ? await send(path, { method }) : await post(path, body);
+  const response = method === "GET" ? await send(path, { method }) : await change(method, path, body);
   if (!response.ok) {
     // The body of an error is never read; closing it lets the connection finish, so the page can settle.
     await response.body?.cancel().catch(() => undefined);

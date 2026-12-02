@@ -184,6 +184,25 @@ describe("api client", () => {
     expect(cancel).toHaveBeenCalledOnce();
   });
 
+  it.each(["PUT", "PATCH", "DELETE"] as const)("protects a %s like a POST", async (method) => {
+    fetchMock
+      .mockResolvedValueOnce(csrf("old"))
+      .mockResolvedValueOnce(new Response(null, { status: 403 }))
+      .mockResolvedValueOnce(csrf("new"))
+      .mockResolvedValueOnce(new Response(null, { status: 204 }));
+    const { apiRequest } = await load();
+
+    await apiRequest("/api/v1/qr/tables/1", { method, body: { version: 1 } });
+
+    const sent = calls("/api/v1/qr/tables/1").map(([, init]) => init as RequestInit);
+    expect(sent.map(({ method: used }) => used)).toEqual([method, method]);
+    expect(sent.map(({ body }) => body)).toEqual(['{"version":1}', '{"version":1}']);
+    expect(sent.map(({ headers }) => headers)).toEqual([
+      { "Content-Type": "application/json", "X-CSRF-TOKEN": "old" },
+      { "Content-Type": "application/json", "X-CSRF-TOKEN": "new" },
+    ]);
+  });
+
   it("reports status 0 when the request never gets an answer", async () => {
     fetchMock.mockRejectedValueOnce(new TypeError("Failed to fetch"));
     const { apiRequest } = await load();

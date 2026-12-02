@@ -4,7 +4,14 @@ import { renderWithIntl } from "@test/render-with-intl";
 import { ApiError } from "@/shared/lib/api";
 import type { Table } from "../model/table";
 
-const api = vi.hoisted(() => ({ listTables: vi.fn(), readQrCode: vi.fn() }));
+const api = vi.hoisted(() => ({
+  listTables: vi.fn(),
+  readQrCode: vi.fn(),
+  readTable: vi.fn(),
+  createTable: vi.fn(),
+  updateTable: vi.fn(),
+  setTableActive: vi.fn(),
+}));
 const role = vi.hoisted(() => ({ current: "ADMIN" as string | null }));
 vi.mock("../api/tables-api", () => api);
 vi.mock("@/features/auth", () => ({ useStaffRole: () => role.current }));

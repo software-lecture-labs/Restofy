@@ -259,6 +259,54 @@
     "empty": "Henüz masa yok.",
     "noMatch": "Aramaya veya filtreye uyan masa yok.",
     "clear": "Filtreyi temizle",
-    "loading": "Masalar yükleniyor"
+    "loading": "Masalar yükleniyor",
+    "new": "Yeni masa",
+    "settings": {
+      "label": "Görünüm ayarları",
+      "animations": "Animasyonlar",
+      "animationsHint": "Kapalıyken masa ekleme ve düzenleme sade bir pencerede açılır."
+    },
+    "actions": {
+      "of": "{table}: {action}",
+      "refresh": "Masayı yenile",
+      "edit": "Düzenle",
+      "more": "Diğer işlemler",
+      "deactivate": "Kullanıma kapat",
+      "activate": "Aktif et",
+      "inUse": "{table}: kullanıma açık",
+      "available": "Kullanıma açık",
+      "notNow": "Dolu veya temizlikteki masa kapatılamaz",
+      "occupied": "Açık oturum var",
+      "cleaning": "Temizlik sürüyor"
+    },
+    "form": {
+      "new": "Yeni masa",
+      "edit": "Masayı düzenle",
+      "number": "Masa no",
+      "name": "Görünen ad (isteğe bağlı)",
+      "capacity": "Kapasite (isteğe bağlı)",
+      "cancel": "Vazgeç",
+      "save": "Kaydet",
+      "create": "Masa oluştur",
+      "numberMissing": "Masa no yaz.",
+      "numberTaken": "Bu masa numarası kullanılıyor."
+    },
+    "stage": {
+      "addSeat": "Sandalye ekle",
+      "add": "Ekle",
+      "removeSeat": "Sandalye çıkar",
+      "remove": "Çıkar",
+      "seats": "Sandalye sayısı",
+      "seatWord": "{count, plural, =0 {sandalye yok} other {sandalye}}",
+      "drawn": "Çizimde {drawn} sandalye görünür, kapasite {count} olarak kaydedilir."
+    },
+    "done": {
+      "saved": "Masa kaydedildi",
+      "created": "Masa oluşturuldu",
+      "deactivated": "Masa kullanıma kapatıldı",
+      "activated": "Masa aktif",
+      "refreshed": "{table} güncellendi",
+      "refreshedAll": "Masalar güncellendi"
+    }
   }
 }
