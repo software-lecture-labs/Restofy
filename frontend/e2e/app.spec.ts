@@ -32,13 +32,16 @@ test("English locale is preserved after reload", async ({ context, page, baseURL
   await expect(page.locator("html")).toHaveAttribute("lang", "en");
 });
 
-test("a QR guest can go from the restaurant menu to order tracking", async ({ page }) => {
+test("a QR guest can go from the restaurant menu to order tracking", async ({ page, context, baseURL }) => {
   const restaurant = "22222222-2222-4222-8222-222222222222";
   const token = "a".repeat(43);
   const proof = "b".repeat(43);
   const product = card({ imageUrl: null });
   const order = placedOrder();
   let basket = emptyCart();
+  let proofLookups = 0;
+
+  await context.addCookies([{ name: "theme", value: "dark", url: baseURL! }]);
 
   await page.route("**/api/v1/qr/table-sessions/open", async (route) => {
     expect(route.request().postDataJSON()).toEqual({ qrToken: token });
@@ -48,7 +51,10 @@ test("a QR guest can go from the restaurant menu to order tracking", async ({ pa
       json: { tableSession: { restaurantId: restaurant }, csrfToken: proof },
     });
   });
-  await page.route("**/api/v1/qr/guest-sessions/csrf", (route) => route.fulfill({ json: { csrfToken: proof } }));
+  await page.route("**/api/v1/qr/guest-sessions/csrf", (route) => {
+    proofLookups++;
+    return route.fulfill({ json: { csrfToken: proof } });
+  });
   await page.route("**/api/v1/qr/guest-sessions/activity", (route) => route.fulfill({ status: 204 }));
 
   const catalog = `**/api/v1/menu/public/restaurants/${restaurant}`;
@@ -84,14 +90,29 @@ test("a QR guest can go from the restaurant menu to order tracking", async ({ pa
 
   await page.goto(`/menu#token=${token}`);
   await expect(page).toHaveURL(new RegExp(`/menu/${restaurant}$`));
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
   await page.getByRole("link", { name: /Izgara Köfte/ }).click();
+  const header = page.getByRole("banner");
+  await expect(header.getByRole("link", { name: "Siparişlerim" })).toBeVisible();
   await page.getByRole("spinbutton", { name: "Ürün adedi" }).fill("2");
   await page.getByRole("button", { name: /sepete ekle/i }).click();
-  await page.getByRole("link", { name: "Sepet, 2 ürün" }).click();
+  await header.getByRole("link", { name: "Sepet, 2 ürün" }).click();
   await expect(page).toHaveURL(new RegExp(`/table/cart\\?menu=${restaurant}$`));
+  expect(proofLookups).toBe(0);
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+  await header.getByRole("button", { name: "Dil: English" }).click();
+  await expect(page.getByRole("heading", { name: "Your cart", exact: true })).toBeVisible();
+  await expect(page).toHaveURL(new RegExp(`/table/cart\\?menu=${restaurant}$`));
+  await header.getByRole("button", { name: "Language: Türkçe" }).click();
   await page.getByRole("button", { name: "Siparişi ver" }).click();
   await page.getByRole("link", { name: "Siparişi takip et" }).click();
   await expect(page.getByRole("heading", { name: `Sipariş ${order.orderNo}` })).toBeVisible();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+  await page.reload();
+  await expect(page.getByRole("heading", { name: `Sipariş ${order.orderNo}` })).toBeVisible();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
   await page.getByRole("link", { name: "Menü" }).click();
   await expect(page).toHaveURL(new RegExp(`/menu/${restaurant}$`));
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+  expect((await context.cookies()).find(({ name }) => name === "theme")?.value).toBe("dark");
 });

@@ -132,7 +132,7 @@ describe("CancelOrderPanel — cancelling", () => {
   });
 
   it("explains a refusal and uses a new key when the customer asks again", async () => {
-    api.cancelOrder.mockRejectedValueOnce(new ApiError(409, "CANCELLATION_NOT_ALLOWED")).mockResolvedValueOnce(cancellation());
+    api.cancelOrder.mockRejectedValueOnce(new ApiError(409, { code: "CANCELLATION_NOT_ALLOWED" })).mockResolvedValueOnce(cancellation());
     open();
 
     confirm();

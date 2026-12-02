@@ -5,11 +5,11 @@ import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
 import { useTranslations } from "next-intl";
 import { RestofyLogo } from "@/shared/components/brand/restofy-logo";
-import { ThemeToggle } from "@/shared/components/theme/theme-toggle";
+import { LanguageSwitch } from "@/shared/components/i18n/language-switch";
 import { useCustomerRoutes } from "./customer-route-scope";
 import { CartLink, NAV_LINK } from "./cart-link";
 
-/** The frame of the customer screens: skip link, logo, navigation (menu, cart, orders) and the theme switch. */
+/** The frame of the customer screens: skip link, logo, language switch and navigation. */
 export function CustomerShell({ children }: Readonly<{ children: ReactNode }>) {
   const routes = useCustomerRoutes();
   const t = useTranslations("order.nav");
@@ -29,7 +29,8 @@ export function CustomerShell({ children }: Readonly<{ children: ReactNode }>) {
           <Link href={routes.menu} className="shrink-0 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand">
             <RestofyLogo className="h-auto w-28" />
           </Link>
-          <nav aria-label={t("label")} className="order-last flex w-full flex-wrap items-center gap-1 sm:order-none sm:w-auto">
+          <LanguageSwitch className="sm:ms-auto" />
+          <nav aria-label={t("label")} className="flex w-full flex-wrap items-center gap-1 sm:w-auto">
             <Link href={routes.menu} className={NAV_LINK} aria-current={current(routes.menu)}>
               {t("menu")}
             </Link>
@@ -38,7 +39,6 @@ export function CustomerShell({ children }: Readonly<{ children: ReactNode }>) {
               {t("orders")}
             </Link>
           </nav>
-          <ThemeToggle />
         </div>
       </header>
       <main id="content" className="mx-auto flex max-w-3xl flex-col gap-6 px-4 py-6">

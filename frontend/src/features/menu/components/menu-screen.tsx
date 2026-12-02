@@ -2,7 +2,6 @@
 
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
-import { CustomerOrderLinks } from "@/features/order";
 import { noteGuestActivity } from "../api/guest-session";
 import { fetchCategories, fetchProducts } from "../api/menu-api";
 import { useDebouncedValue } from "../hooks/use-debounced-value";
@@ -128,10 +127,6 @@ export function MenuScreen({ restaurantRef }: Readonly<{ restaurantRef: string }
           </p>
         )}
       </section>
-
-      {((products.error === undefined && (!products.loading || categories.data !== undefined)) || categoryUnavailable) && (
-        <CustomerOrderLinks restaurantRef={restaurantRef} />
-      )}
 
       <MenuToolbar
         search={search}

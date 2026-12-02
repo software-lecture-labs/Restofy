@@ -23,6 +23,11 @@
   "theme": {
     "toggle": "Açık ve koyu tema arasında geçiş yap"
   },
+  "languageSwitch": {
+    "label": "Dil: {language}",
+    "tr": "Türkçe",
+    "en": "English"
+  },
   "auth": {
     "roles": {
       "label": "Giriş rolü",

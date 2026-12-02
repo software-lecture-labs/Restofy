@@ -6,11 +6,10 @@ import { detail } from "../testing/fixtures";
 import { renderMenu } from "../testing/render-menu";
 
 vi.mock("../api/menu-api", () => ({ fetchProduct: vi.fn() }));
-vi.mock("@/features/order/api/order-api", () => ({ addCartItem: vi.fn(), getCart: vi.fn() }));
-vi.mock("@/shared/lib/theme/actions", () => ({ setTheme: vi.fn() }));
+vi.mock("@/features/order/api/order-api", () => ({ addCartItem: vi.fn() }));
 
 import { fetchProduct } from "../api/menu-api";
-import { addCartItem, getCart } from "@/features/order/api/order-api";
+import { addCartItem } from "@/features/order/api/order-api";
 import { ProductDetailScreen } from "./product-detail-screen";
 
 const mocked = vi.mocked(fetchProduct);
@@ -22,7 +21,6 @@ function show() {
 beforeEach(() => {
   mocked.mockReset();
   vi.mocked(addCartItem).mockReset().mockResolvedValue(emptyCart());
-  vi.mocked(getCart).mockReset().mockResolvedValue(emptyCart());
 });
 
 describe("ProductDetailScreen", () => {
@@ -44,7 +42,8 @@ describe("ProductDetailScreen", () => {
     expect(screen.getByText("Ekstra pilav")).toBeInTheDocument();
     expect(screen.getByText(/\+.*30,00/)).toBeInTheDocument();
     expect(screen.getByText("Ek ücret yok")).toBeInTheDocument();
-    expect(screen.getByText("Soğan")).toBeInTheDocument();
+    expect(screen.getByText("Soğan çıkar")).toBeInTheDocument();
+    expect(screen.queryByText("Soğan")).not.toBeInTheDocument();
     expect(screen.getByText(/Ortalama 4,5/)).toBeInTheDocument();
     expect(screen.getByText(/KDV dahil/)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /Menüye dön/ })).toHaveAttribute("href", "/menu/r");
@@ -79,14 +78,13 @@ describe("ProductDetailScreen", () => {
     expect(screen.queryByRole("button", { name: /sepete ekle/i })).not.toBeInTheDocument();
   });
 
-  it("sends the selected options and quantity to Order and links back to this menu", async () => {
-    const restaurant = "11111111-1111-4111-8111-111111111111";
+  it("sends the selected options and quantity to Order", async () => {
     mocked.mockResolvedValue(detail());
-    renderMenu(<ProductDetailScreen restaurantRef={restaurant} productId="p1" />);
+    show();
     const add = await screen.findByRole("button", { name: /sepete ekle/i });
 
-    expect(screen.getByRole("link", { name: "Sepet" })).toHaveAttribute("href", `/table/cart?menu=${restaurant}`);
-    fireEvent.click(screen.getByRole("checkbox", { name: "Soğan çıkar" }));
+    fireEvent.click(screen.getByText("Soğan çıkar"));
+    expect(screen.getByRole("checkbox", { name: "Soğan çıkar" })).toBeChecked();
     fireEvent.change(screen.getByRole("spinbutton", { name: "Ekstra pilav adedi" }), { target: { value: "3" } });
     expect(add).toBeDisabled();
     fireEvent.change(screen.getByRole("spinbutton", { name: "Ekstra pilav adedi" }), { target: { value: "2" } });

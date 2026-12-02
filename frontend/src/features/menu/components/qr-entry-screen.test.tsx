@@ -142,15 +142,26 @@ it("ignores a hash change that carries no fragment", async () => {
   expect(request).toHaveBeenCalledTimes(1);
 });
 
-it("keeps the guest CSRF proof of the newest scan in memory for the activity signal", async () => {
+it("shares the newest QR proof with menu activity and Order without another lookup", async () => {
   const { resetGuestSession, noteGuestActivity } = await import("../api/guest-session");
+  const { guestRequest } = await import("@/shared/lib/api");
   resetGuestSession();
-  request.mockResolvedValueOnce(openedResponse(restaurantId, "k".repeat(43))).mockResolvedValue(new Response("{}", { status: 200 }));
+  const proof = "k".repeat(43);
+  request.mockResolvedValueOnce(openedResponse(restaurantId))
+    .mockResolvedValueOnce(openedResponse(secondRestaurant, proof))
+    .mockResolvedValueOnce(new Response(null, { status: 204 }))
+    .mockResolvedValueOnce(new Response("{}", { status: 200 }));
   renderMenu(<QrEntryScreen />);
-  await waitFor(() => expect(replace).toHaveBeenCalled());
+  await waitFor(() => expect(replace).toHaveBeenCalledWith(`/menu/${restaurantId}`));
+  window.location.hash = "#token=" + "g".repeat(43);
+  await waitFor(() => expect(replace).toHaveBeenCalledWith(`/menu/${secondRestaurant}`));
+
   noteGuestActivity(0);
-  await waitFor(() => expect(request).toHaveBeenCalledTimes(2));
-  expect(request.mock.calls[1][0]).toBe("/api/v1/qr/guest-sessions/activity");
-  expect(request.mock.calls[1][1].headers).toEqual({ "X-Guest-CSRF": "k".repeat(43) });
-  expect(JSON.stringify({ ...window.localStorage, ...window.sessionStorage })).not.toContain("k".repeat(43));
+  await guestRequest("/api/v1/carts/current/items", { method: "POST" });
+
+  expect(request).toHaveBeenCalledTimes(4);
+  expect(request.mock.calls[2][0]).toBe("/api/v1/qr/guest-sessions/activity");
+  expect(request.mock.calls[3][0]).toBe("/api/v1/carts/current/items");
+  for (const [, init] of request.mock.calls.slice(2)) expect(init.headers).toEqual({ "X-Guest-CSRF": proof });
+  expect(JSON.stringify({ ...window.localStorage, ...window.sessionStorage })).not.toContain(proof);
 });

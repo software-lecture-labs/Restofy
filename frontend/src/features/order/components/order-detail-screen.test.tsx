@@ -29,6 +29,10 @@ const history = {
   ],
 };
 
+function renderOrderDetail() {
+  return renderWithIntl(<OrderDetailScreen orderId={ID} />, { timeZone: "Europe/Istanbul" });
+}
+
 beforeEach(() => {
   vi.clearAllMocks();
   api.getOrder.mockResolvedValue(orderDetail());
@@ -57,7 +61,7 @@ describe("OrderDetailScreen", () => {
         ],
       }),
     );
-    renderWithIntl(<OrderDetailScreen orderId={ID} />);
+    renderOrderDetail();
 
     expect(await screen.findByRole("heading", { name: "Sipariş ORD-000007" })).toBeInTheDocument();
     const status = screen.getByRole("region", { name: "Sipariş durumu" });
@@ -79,7 +83,7 @@ describe("OrderDetailScreen", () => {
 
   it("shows what cancellations took off the amount", async () => {
     api.getOrder.mockResolvedValue(orderDetail({ cancelledGrossMinor: 1300, activeGrossMinor: 1300, currentDueMinor: 1300 }));
-    renderWithIntl(<OrderDetailScreen orderId={ID} />);
+    renderOrderDetail();
 
     const amounts = await screen.findByRole("region", { name: "Tutarlar" });
     expect(plain(within(amounts).getByText("İptal edilen").nextSibling?.textContent ?? "")).toBe("₺13,00");
@@ -90,7 +94,7 @@ describe("OrderDetailScreen", () => {
     api.getOrder.mockResolvedValue(
       orderDetail({ paymentStatus: undefined, currency: undefined, amounts: undefined, currentDueMinor: undefined, items: [orderItem({ lineGrossMinor: undefined })] }),
     );
-    renderWithIntl(<OrderDetailScreen orderId={ID} />);
+    renderOrderDetail();
 
     await screen.findByRole("heading", { name: "Sipariş ORD-000007" });
     expect(screen.queryByRole("region", { name: "Tutarlar" })).not.toBeInTheDocument();
@@ -99,14 +103,14 @@ describe("OrderDetailScreen", () => {
 
   it("shows when the order was served", async () => {
     api.getOrder.mockResolvedValue(orderDetail({ fulfillmentStatus: "SERVED", servedAt: "2026-12-01T10:20:00Z" }));
-    renderWithIntl(<OrderDetailScreen orderId={ID} />);
+    renderOrderDetail();
 
     expect(await screen.findByText(/Servis zamanı:/)).toBeInTheDocument();
     expect(screen.getByText("Siparişin masana servis edildi.")).toBeInTheDocument();
   });
 
   it("lists the status history, oldest first, with the reason when there is one", async () => {
-    renderWithIntl(<OrderDetailScreen orderId={ID} />);
+    renderOrderDetail();
 
     const heading = await screen.findByRole("heading", { name: "Durum geçmişi" });
     const entries = within(heading.parentElement as HTMLElement).getAllByRole("listitem");
@@ -126,7 +130,7 @@ describe("OrderDetailScreen", () => {
         cancellation({ cancellationId: "c2", status: "REJECTED" }),
       ],
     });
-    renderWithIntl(<OrderDetailScreen orderId={ID} />);
+    renderOrderDetail();
 
     const heading = await screen.findByRole("heading", { name: "İptal talepleri" });
     const section = heading.parentElement as HTMLElement;
@@ -137,15 +141,15 @@ describe("OrderDetailScreen", () => {
 
   it("keeps the order on screen when only the history cannot be read", async () => {
     api.getOrderHistory.mockRejectedValue(new ApiError(503));
-    renderWithIntl(<OrderDetailScreen orderId={ID} />);
+    renderOrderDetail();
 
     expect(await screen.findByRole("heading", { name: "Sipariş ORD-000007" })).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Durum geçmişi" })).not.toBeInTheDocument();
   });
 
   it("explains an order that cannot be found, and reads again on request", async () => {
-    api.getOrder.mockRejectedValueOnce(new ApiError(404, "ORDER_NOT_FOUND")).mockResolvedValue(orderDetail());
-    renderWithIntl(<OrderDetailScreen orderId={ID} />);
+    api.getOrder.mockRejectedValueOnce(new ApiError(404, { code: "ORDER_NOT_FOUND" })).mockResolvedValue(orderDetail());
+    renderOrderDetail();
 
     expect(await screen.findByText("Aradığın kayıt bulunamadı.")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Tekrar dene" }));
@@ -155,20 +159,20 @@ describe("OrderDetailScreen", () => {
 
   it("shows the session-ended screen when the guest session is gone", async () => {
     api.getOrder.mockRejectedValue(new ApiError(401));
-    renderWithIntl(<OrderDetailScreen orderId={ID} />);
+    renderOrderDetail();
 
     expect(await screen.findByText("Masa oturumun sona erdi")).toBeInTheDocument();
   });
 
   it("links back to the order list", async () => {
-    renderWithIntl(<OrderDetailScreen orderId={ID} />);
+    renderOrderDetail();
 
     expect(await screen.findByRole("link", { name: /Siparişlerime dön/ })).toHaveAttribute("href", "/table/orders");
   });
 
   it("reads the order again after a cancellation went through", async () => {
     api.cancelOrder.mockResolvedValue(cancellation());
-    renderWithIntl(<OrderDetailScreen orderId={ID} />);
+    renderOrderDetail();
     await screen.findByRole("heading", { name: "Sipariş ORD-000007" });
     api.getOrder.mockResolvedValue(orderDetail({ fulfillmentStatus: "CANCELLED" }));
 
@@ -183,7 +187,7 @@ describe("OrderDetailScreen", () => {
 describe("OrderDetailScreen — following the order", () => {
   it("reads the order again every eight seconds and shows the new status", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
-    renderWithIntl(<OrderDetailScreen orderId={ID} />);
+    renderOrderDetail();
     await screen.findByText("Siparişin alındı, mutfağa iletiliyor.");
     api.getOrder.mockResolvedValue(orderDetail({ fulfillmentStatus: "READY" }));
 
@@ -195,7 +199,7 @@ describe("OrderDetailScreen — following the order", () => {
   it("stops reading a finished order", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     api.getOrder.mockResolvedValue(orderDetail({ fulfillmentStatus: "COMPLETED" }));
-    renderWithIntl(<OrderDetailScreen orderId={ID} />);
+    renderOrderDetail();
     await screen.findByText("Sipariş tamamlandı.");
 
     await act(() => vi.advanceTimersByTimeAsync(30_000));
@@ -205,7 +209,7 @@ describe("OrderDetailScreen — following the order", () => {
 
   it("keeps showing the order when a refresh fails", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
-    renderWithIntl(<OrderDetailScreen orderId={ID} />);
+    renderOrderDetail();
     await screen.findByText("Siparişin alındı, mutfağa iletiliyor.");
     api.getOrder.mockRejectedValue(new ApiError(0));
     api.getOrderHistory.mockRejectedValue(new ApiError(0));

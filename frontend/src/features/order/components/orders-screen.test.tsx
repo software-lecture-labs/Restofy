@@ -14,6 +14,10 @@ import { OrdersScreen } from "./orders-screen";
 
 const page = (items: unknown[] = [orderSummary()]) => ({ items, page: 0, limit: 20, totalItems: items.length, totalPages: 1, view: "active" });
 
+function renderOrders() {
+  return renderWithIntl(<OrdersScreen />, { timeZone: "Europe/Istanbul" });
+}
+
 beforeEach(() => {
   vi.clearAllMocks();
   api.listOrders.mockResolvedValue(page());
@@ -25,7 +29,7 @@ afterEach(() => {
 
 describe("OrdersScreen", () => {
   it("lists the active orders with status, size, amount and a link to each", async () => {
-    renderWithIntl(<OrdersScreen />);
+    renderOrders();
 
     const link = await screen.findByRole("link", { name: "ORD-000007 siparişinin ayrıntıları" });
     expect(link).toHaveAttribute("href", "/table/orders/11111111-1111-4111-8111-111111111111");
@@ -37,14 +41,14 @@ describe("OrdersScreen", () => {
 
   it("shows no amount when the service leaves it out of the view", async () => {
     api.listOrders.mockResolvedValue(page([orderSummary({ grossMinor: undefined, currency: undefined })]));
-    renderWithIntl(<OrdersScreen />);
+    renderOrders();
 
     const link = await screen.findByRole("link", { name: /ORD-000007/ });
     expect(within(link).queryByText(/₺/)).not.toBeInTheDocument();
   });
 
   it("asks for the other groups when the customer switches", async () => {
-    renderWithIntl(<OrdersScreen />);
+    renderOrders();
     await screen.findByRole("link", { name: /ORD-000007/ });
 
     fireEvent.click(screen.getByRole("button", { name: "Tamamlanan" }));
@@ -56,7 +60,7 @@ describe("OrdersScreen", () => {
   });
 
   it("does not show the previous group's orders while the next one loads", async () => {
-    renderWithIntl(<OrdersScreen />);
+    renderOrders();
     await screen.findByRole("link", { name: /ORD-000007/ });
     api.listOrders.mockReturnValue(new Promise(() => undefined));
 
@@ -68,7 +72,7 @@ describe("OrdersScreen", () => {
 
   it("says what is missing per group, and offers the menu only for active orders", async () => {
     api.listOrders.mockResolvedValue(page([]));
-    renderWithIntl(<OrdersScreen />);
+    renderOrders();
 
     expect(await screen.findByText("Şu an aktif siparişin yok.")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Menüye git" })).toHaveAttribute("href", "/menu");
@@ -82,8 +86,8 @@ describe("OrdersScreen", () => {
   });
 
   it("explains a failure and tries again on request", async () => {
-    api.listOrders.mockRejectedValueOnce(new ApiError(503, "DEPENDENCY_UNAVAILABLE")).mockResolvedValue(page());
-    renderWithIntl(<OrdersScreen />);
+    api.listOrders.mockRejectedValueOnce(new ApiError(503, { code: "DEPENDENCY_UNAVAILABLE" })).mockResolvedValue(page());
+    renderOrders();
 
     expect(await screen.findByText(/Sipariş sistemi şu an yanıt vermiyor/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Tekrar dene" }));
@@ -93,7 +97,7 @@ describe("OrdersScreen", () => {
 
   it("shows the session-ended screen instead of an order list when the guest session is gone", async () => {
     api.listOrders.mockRejectedValue(new ApiError(401));
-    renderWithIntl(<OrdersScreen />);
+    renderOrders();
 
     expect(await screen.findByText("Masa oturumun sona erdi")).toBeInTheDocument();
   });
@@ -102,7 +106,7 @@ describe("OrdersScreen", () => {
 describe("OrdersScreen — keeping active orders fresh", () => {
   it("reads the active list again every ten seconds and shows a changed status", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
-    renderWithIntl(<OrdersScreen />);
+    renderOrders();
     expect(await screen.findByText("Hazırlanıyor")).toBeInTheDocument();
     api.listOrders.mockResolvedValue(page([orderSummary({ fulfillmentStatus: "READY" })]));
 
@@ -114,7 +118,7 @@ describe("OrdersScreen — keeping active orders fresh", () => {
 
   it("keeps the list on screen when one refresh fails", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
-    renderWithIntl(<OrdersScreen />);
+    renderOrders();
     await screen.findByText("Hazırlanıyor");
     api.listOrders.mockRejectedValue(new ApiError(0));
 
@@ -127,7 +131,7 @@ describe("OrdersScreen — keeping active orders fresh", () => {
 
   it("does not poll finished orders", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
-    renderWithIntl(<OrdersScreen />);
+    renderOrders();
     await screen.findByText("Hazırlanıyor");
     fireEvent.click(screen.getByRole("button", { name: "Tamamlanan" }));
     await waitFor(() => expect(api.listOrders).toHaveBeenLastCalledWith("completed"));

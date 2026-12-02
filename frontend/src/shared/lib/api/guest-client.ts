@@ -12,6 +12,7 @@ import { ApiError, apiBaseUrl } from "./client";
 
 const CSRF_PATH = "/api/v1/qr/guest-sessions/csrf";
 const CSRF_HEADER = "X-Guest-CSRF";
+const CSRF_PROOF = /^[A-Za-z0-9_-]{43}$/;
 
 /** A request that is still unanswered after this long is treated as having no answer (status 0). */
 export const GUEST_REQUEST_TIMEOUT_MS = 15_000;
@@ -28,14 +29,21 @@ type GuestRequestOptions = {
 };
 
 let csrfToken: Promise<string> | null = null;
+let csrfGeneration = 0;
+
+function isCsrfProof(value: unknown): value is string {
+  return typeof value === "string" && CSRF_PROOF.test(value);
+}
 
 /** The session-open answer already carries the value, which saves one round trip. */
-export function rememberGuestCsrfToken(token: string): void {
-  csrfToken = Promise.resolve(token);
+export function rememberGuestCsrfToken(token: unknown): void {
+  csrfGeneration++;
+  csrfToken = isCsrfProof(token) ? Promise.resolve(token) : null;
 }
 
 /** Dropped whenever the guest session changes (a new scan, an ended session). */
 export function forgetGuestCsrfToken(): void {
+  csrfGeneration++;
   csrfToken = null;
 }
 
@@ -51,6 +59,8 @@ async function send(path: string, init: RequestInit): Promise<Response> {
       ...init,
       credentials: "include",
       cache: "no-store",
+      redirect: "error",
+      referrerPolicy: "no-referrer",
       signal: timeoutSignal(),
     });
   } catch {
@@ -59,17 +69,22 @@ async function send(path: string, init: RequestInit): Promise<Response> {
 }
 
 function loadCsrfToken(): Promise<string> {
-  csrfToken ??= send(CSRF_PATH, { method: "GET" })
+  if (csrfToken !== null) return csrfToken;
+
+  const pending = send(CSRF_PATH, { method: "GET" })
     .then(async (response) => {
       if (!response.ok) throw await toApiError(response);
-      const { csrfToken: token } = (await response.json()) as { csrfToken: string };
+      const body: unknown = await response.json().catch(() => undefined);
+      const token = isRecord(body) ? body.csrfToken : undefined;
+      if (!isCsrfProof(token)) throw new ApiError(502);
       return token;
     })
     .catch((error: unknown) => {
-      csrfToken = null;
+      if (csrfToken === pending) csrfToken = null;
       throw error;
     });
-  return csrfToken;
+  csrfToken = pending;
+  return pending;
 }
 
 function retryAfter(response: Response): number | undefined {
@@ -94,29 +109,56 @@ async function toApiError(response: Response): Promise<ApiError> {
   } catch {
     // An answer without a JSON body (a proxy error page, for example) simply has no code.
   }
-  return new ApiError(response.status, code, details, retryAfter(response));
+  return new ApiError(response.status, { code, details, retryAfterSeconds: retryAfter(response) });
 }
 
-async function attempt(
+async function change(
   path: string,
-  { method = "GET", body, idempotencyKey, withoutCsrf }: GuestRequestOptions,
+  init: RequestInit,
+  headers: Record<string, string>,
+  clearEndedActivity = false,
 ): Promise<Response> {
+  const generation = csrfGeneration;
+  const attempt = async (proof: Promise<string>) => {
+    const token = await proof;
+    // A scan in this tab may have switched the guest cookie while the old request was waiting.
+    if (generation !== csrfGeneration) throw new ApiError(401);
+    return send(path, { ...init, headers: { ...headers, [CSRF_HEADER]: token } });
+  };
+
+  let proof = loadCsrfToken();
+  let response = await attempt(proof);
+  if (response.status === 403 && generation === csrfGeneration) {
+    // A rejected CSRF/Origin check runs before the action. Refresh the proof once for this session.
+    await response.body?.cancel().catch(() => undefined);
+    if (generation !== csrfGeneration) throw new ApiError(401);
+    if (csrfToken === proof) csrfToken = null;
+    proof = loadCsrfToken();
+    response = await attempt(proof);
+  }
+  if (clearEndedActivity && (response.status === 401 || response.status === 404) && csrfToken === proof) {
+    csrfToken = null;
+  }
+  return response;
+}
+
+/** QR reports an unusable guest as 401/404 on this route. The menu only needs to send the signal. */
+export async function recordGuestActivity(): Promise<void> {
+  const response = await change("/api/v1/qr/guest-sessions/activity", { method: "POST" }, {}, true);
+  await response.body?.cancel().catch(() => undefined);
+}
+
+export async function guestRequest<T = void>(
+  path: string,
+  { method = "GET", body, idempotencyKey, withoutCsrf }: GuestRequestOptions = {},
+): Promise<T> {
   const headers: Record<string, string> = {};
   if (body !== undefined) headers["Content-Type"] = "application/json";
   if (idempotencyKey) headers["Idempotency-Key"] = idempotencyKey;
-  if (method !== "GET" && !withoutCsrf) headers[CSRF_HEADER] = await loadCsrfToken();
-  return send(path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
-}
-
-export async function guestRequest<T = void>(path: string, options: GuestRequestOptions = {}): Promise<T> {
-  let response = await attempt(path, options);
-  if (response.status === 403 && options.method && options.method !== "GET" && !options.withoutCsrf) {
-    // A 403 on a changing request comes from the CSRF/Origin check, before anything ran, so asking again with a fresh
-    // proof cannot repeat the action. The cached proof may simply be stale.
-    await response.body?.cancel().catch(() => undefined);
-    forgetGuestCsrfToken();
-    response = await attempt(path, options);
-  }
+  const init = { method, body: body === undefined ? undefined : JSON.stringify(body) };
+  const response = method === "GET" || withoutCsrf
+    ? await send(path, { ...init, headers })
+    : await change(path, init, headers);
   if (!response.ok) throw await toApiError(response);
   if (response.status === 204) return undefined as T;
   return (await response.json()) as T;

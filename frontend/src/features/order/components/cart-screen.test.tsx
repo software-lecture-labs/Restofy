@@ -28,16 +28,19 @@ beforeEach(() => {
 });
 
 function priceChanged(overrides: Record<string, unknown> = {}) {
-  return new ApiError(409, "PRICE_CHANGED", {
-    currentTotalMinor: 2800,
-    currentCartVersion: 4,
-    currentPriceFingerprint: "b".repeat(64),
-    acknowledgementRequired: true,
-    priceChanges: [
-      { cartItemId: "line-1", productId: "product-1", component: "PRODUCT_PRICE", name: "Izgara Köfte", previous: 1300, current: 1400 },
-    ],
-    cart: cart({ version: 4, items: [cartItem({ unitGrossMinor: 1400, lineGrossMinor: 2800, priceChanged: true })] }),
-    ...overrides,
+  return new ApiError(409, {
+    code: "PRICE_CHANGED",
+    details: {
+      currentTotalMinor: 2800,
+      currentCartVersion: 4,
+      currentPriceFingerprint: "b".repeat(64),
+      acknowledgementRequired: true,
+      priceChanges: [
+        { cartItemId: "line-1", productId: "product-1", component: "PRODUCT_PRICE", name: "Izgara Köfte", previous: 1300, current: 1400 },
+      ],
+      cart: cart({ version: 4, items: [cartItem({ unitGrossMinor: 1400, lineGrossMinor: 2800, priceChanged: true })] }),
+      ...overrides,
+    },
   });
 }
 
@@ -97,7 +100,7 @@ describe("CartScreen — reading the cart", () => {
   });
 
   it("offers a retry when the cart cannot be loaded, and loads it then", async () => {
-    api.getCart.mockRejectedValueOnce(new ApiError(503, "DEPENDENCY_UNAVAILABLE")).mockResolvedValue(cart());
+    api.getCart.mockRejectedValueOnce(new ApiError(503, { code: "DEPENDENCY_UNAVAILABLE" })).mockResolvedValue(cart());
     renderWithIntl(<CartScreen />);
 
     expect(await screen.findByText(/Sipariş sistemi şu an yanıt vermiyor/)).toBeInTheDocument();
@@ -154,7 +157,7 @@ describe("CartScreen — changing the cart", () => {
   });
 
   it("reloads the cart and says it changed when another device changed it first", async () => {
-    api.setCartItemQuantity.mockRejectedValue(new ApiError(409, "CART_VERSION_CONFLICT"));
+    api.setCartItemQuantity.mockRejectedValue(new ApiError(409, { code: "CART_VERSION_CONFLICT" }));
     api.getCart
       .mockResolvedValueOnce(cart())
       .mockResolvedValueOnce(cart({ version: 5, items: [cartItem({ quantity: 7, lineGrossMinor: 9100 })] }));
@@ -274,7 +277,7 @@ describe("CartScreen — placing the order", () => {
   });
 
   it("shows a definite refusal and uses a new key for the next attempt", async () => {
-    api.checkout.mockRejectedValueOnce(new ApiError(409, "PRODUCT_UNAVAILABLE")).mockResolvedValueOnce(placedOrder());
+    api.checkout.mockRejectedValueOnce(new ApiError(409, { code: "PRODUCT_UNAVAILABLE" })).mockResolvedValueOnce(placedOrder());
     renderWithIntl(<CartScreen />);
 
     await orderNow();
@@ -287,7 +290,7 @@ describe("CartScreen — placing the order", () => {
   });
 
   it("tells a rate-limited customer how long to wait", async () => {
-    api.checkout.mockRejectedValue(new ApiError(429, "RATE_LIMIT_EXCEEDED", undefined, 12));
+    api.checkout.mockRejectedValue(new ApiError(429, { code: "RATE_LIMIT_EXCEEDED", retryAfterSeconds: 12 }));
     renderWithIntl(<CartScreen />);
 
     await orderNow();
@@ -322,7 +325,7 @@ describe("CartScreen — an order whose result is unknown", () => {
   });
 
   it("treats a server error as unknown too", async () => {
-    api.checkout.mockRejectedValue(new ApiError(500, "INTERNAL_ERROR"));
+    api.checkout.mockRejectedValue(new ApiError(500, { code: "INTERNAL_ERROR" }));
     renderWithIntl(<CartScreen />);
 
     await orderNow();
@@ -397,7 +400,7 @@ describe("CartScreen — a changed price", () => {
   });
 
   it("falls back to a plain message when the details of the refusal are unusable", async () => {
-    api.checkout.mockRejectedValue(new ApiError(409, "PRICE_CHANGED", { currentTotalMinor: "x" }));
+    api.checkout.mockRejectedValue(new ApiError(409, { code: "PRICE_CHANGED", details: { currentTotalMinor: "x" } }));
     renderWithIntl(<CartScreen />);
 
     await orderNow();

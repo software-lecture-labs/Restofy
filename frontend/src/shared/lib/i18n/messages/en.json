@@ -23,6 +23,11 @@
   "theme": {
     "toggle": "Switch between light and dark theme"
   },
+  "languageSwitch": {
+    "label": "Language: {language}",
+    "tr": "Türkçe",
+    "en": "English"
+  },
   "auth": {
     "roles": {
       "label": "Sign-in role",

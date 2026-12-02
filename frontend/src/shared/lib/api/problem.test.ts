@@ -20,7 +20,7 @@ describe("problemOf", () => {
   });
 
   it("keeps the waiting time of a rate limit", () => {
-    expect(problemOf(new ApiError(429, 30))).toEqual({ kind: "rateLimited", retryAfter: 30 });
+    expect(problemOf(new ApiError(429, { retryAfterSeconds: 30 }))).toEqual({ kind: "rateLimited", retryAfter: 30 });
   });
 
   it("does not guess what an unknown failure was", () => {

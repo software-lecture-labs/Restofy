@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { noteGuestActivity, qrUrl, rememberGuestProof, resetGuestSession } from "./guest-session";
+import { rememberGuestCsrfToken } from "@/shared/lib/api";
+import { noteGuestActivity, resetGuestSession } from "./guest-session";
 
 const PROOF = "p".repeat(43);
 const OTHER = "q".repeat(43);
@@ -17,7 +18,7 @@ afterEach(() => vi.unstubAllGlobals());
 
 describe("noteGuestActivity", () => {
   it("posts with the guest CSRF header and the browser's own cookies, and no body", async () => {
-    rememberGuestProof(PROOF);
+    rememberGuestCsrfToken(PROOF);
     fetchMock.mockResolvedValue(json({}));
     noteGuestActivity(0);
     await settle();
@@ -39,7 +40,7 @@ describe("noteGuestActivity", () => {
   });
 
   it("limits the signal to one per interval", async () => {
-    rememberGuestProof(PROOF);
+    rememberGuestCsrfToken(PROOF);
     fetchMock.mockImplementation(() => Promise.resolve(json({})));
     noteGuestActivity(0);
     await settle();
@@ -55,7 +56,7 @@ describe("noteGuestActivity", () => {
   it("sends nothing on its own, however long the page stays open", () => {
     vi.useFakeTimers();
     try {
-      rememberGuestProof(PROOF);
+      rememberGuestCsrfToken(PROOF);
       vi.advanceTimersByTime(60 * 60 * 1000);
       expect(fetchMock).not.toHaveBeenCalled();
     } finally {
@@ -64,7 +65,7 @@ describe("noteGuestActivity", () => {
   });
 
   it("refreshes a stale proof once after a 403, then retries once", async () => {
-    rememberGuestProof(PROOF);
+    rememberGuestCsrfToken(PROOF);
     fetchMock
       .mockResolvedValueOnce(new Response(null, { status: 403 }))
       .mockResolvedValueOnce(json({ csrfToken: OTHER }))
@@ -76,7 +77,7 @@ describe("noteGuestActivity", () => {
   });
 
   it("never throws or blocks when the QR service fails", async () => {
-    rememberGuestProof(PROOF);
+    rememberGuestCsrfToken(PROOF);
     fetchMock.mockRejectedValue(new TypeError("offline"));
     expect(() => noteGuestActivity(0)).not.toThrow();
     await settle();
@@ -86,7 +87,7 @@ describe("noteGuestActivity", () => {
   });
 
   it.each([401, 404])("forgets the proof when the guest session is gone (%s)", async (status) => {
-    rememberGuestProof(PROOF);
+    rememberGuestCsrfToken(PROOF);
     fetchMock.mockResolvedValueOnce(new Response(null, { status }));
     noteGuestActivity(0);
     await settle();
@@ -99,7 +100,7 @@ describe("noteGuestActivity", () => {
   it("keeps the proof in memory only and out of the console", async () => {
     const log = vi.spyOn(console, "log").mockImplementation(() => undefined);
     const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
-    rememberGuestProof(PROOF);
+    rememberGuestCsrfToken(PROOF);
     fetchMock.mockResolvedValue(json({}));
     noteGuestActivity(0);
     await settle();
@@ -113,16 +114,10 @@ describe("noteGuestActivity", () => {
   });
 
   it("ignores a malformed proof", async () => {
-    rememberGuestProof("not a proof");
+    rememberGuestCsrfToken("not a proof");
     fetchMock.mockResolvedValueOnce(json({ csrfToken: "short" }));
     noteGuestActivity(0);
     await settle();
     expect(fetchMock).toHaveBeenCalledTimes(1);
-  });
-});
-
-describe("qrUrl", () => {
-  it("starts from the shared API base, which is empty by default", () => {
-    expect(qrUrl("/x")).toBe("/api/v1/qr/x");
   });
 });

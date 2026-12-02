@@ -3,13 +3,11 @@
 import { useLayoutEffect } from "react";
 
 type ThemeMemory = Window & { __restofyOriginalTheme?: string };
+let activeLayouts = 0;
 
 /**
- * The customer menu is light only. The theme is chosen by the platform's `data-theme` attribute, so this sets it to
- * "light" for as long as a menu page is shown and puts the visitor's own choice back when the menu is left. Nothing is
- * stored: the platform's theme cookie and the shared theme files are not touched. The route layout also sets the
- * attribute before the first paint (when it is not already light), so a phone in dark mode does not flash dark; it
- * leaves the visitor's own value in `window.__restofyOriginalTheme`.
+ * Keep customer layouts light and restore the visitor's theme when the last layout is left.
+ * The pre-paint script may already have saved the original value on window.
  */
 export function LightOnly() {
   useLayoutEffect(() => {
@@ -17,7 +15,9 @@ export function LightOnly() {
     const memory: ThemeMemory = window;
     memory.__restofyOriginalTheme ??= root.dataset.theme ?? "";
     root.dataset.theme = "light";
+    activeLayouts++;
     return () => {
+      if (--activeLayouts > 0) return;
       const original = memory.__restofyOriginalTheme;
       delete memory.__restofyOriginalTheme;
       if (original === undefined) return;

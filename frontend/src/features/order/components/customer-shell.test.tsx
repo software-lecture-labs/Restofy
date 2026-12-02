@@ -3,14 +3,15 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderWithIntl } from "@test/render-with-intl";
 import { cart, cartItem, emptyCart } from "@test/order-fixtures";
 import { ApiError } from "@/shared/lib/api";
+import tr from "@/shared/lib/i18n/messages/tr.json";
 import { announceCartCount } from "../model/cart-events";
 
 const api = vi.hoisted(() => ({ getCart: vi.fn() }));
 const navigation = vi.hoisted(() => ({ pathname: "/menu", menu: "" }));
 
 vi.mock("../api/order-api", () => api);
-vi.mock("next/navigation", () => ({ usePathname: () => navigation.pathname, useSearchParams: () => new URLSearchParams({ menu: navigation.menu }) }));
-vi.mock("@/shared/lib/theme/actions", () => ({ setTheme: vi.fn() }));
+vi.mock("next/navigation", () => ({ usePathname: () => navigation.pathname, useRouter: () => ({ refresh: vi.fn() }), useSearchParams: () => new URLSearchParams({ menu: navigation.menu }) }));
+vi.mock("@/shared/lib/i18n/actions", () => ({ setLocale: vi.fn() }));
 
 import { CartLink } from "./cart-link";
 import { CustomerRouteScope } from "./customer-route-scope";
@@ -36,6 +37,8 @@ describe("CustomerShell", () => {
     expect(nav.querySelector('a[href="/menu"]')).not.toBeNull();
     expect(nav.querySelector('a[href="/table/cart"]')).not.toBeNull();
     expect(nav.querySelector('a[href="/table/orders"]')).not.toBeNull();
+    expect(screen.getByRole("button", { name: "Dil: English" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: tr.theme.toggle })).not.toBeInTheDocument();
     expect(screen.getByRole("main")).toHaveTextContent("içerik");
     await screen.findByRole("link", { name: "Sepet" });
   });

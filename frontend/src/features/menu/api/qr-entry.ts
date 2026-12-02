@@ -1,5 +1,4 @@
-import { ApiError } from "@/shared/lib/api";
-import { qrUrl } from "./guest-session";
+import { ApiError, apiBaseUrl } from "@/shared/lib/api";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -20,7 +19,7 @@ export function takeQrToken(): string | null {
 export async function openQrSession(qrToken: string, signal?: AbortSignal): Promise<OpenedQrSession> {
   let response: Response;
   try {
-    response = await fetch(qrUrl("/table-sessions/open"), {
+    response = await fetch(`${apiBaseUrl}/api/v1/qr/table-sessions/open`, {
       method: "POST",
       credentials: "include",
       cache: "no-store",

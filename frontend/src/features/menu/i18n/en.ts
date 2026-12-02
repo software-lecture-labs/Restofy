@@ -15,9 +15,6 @@ export const en: MessageShape<typeof tr> = {
   skipLink: "Skip to content",
   header: {
     menu: "Menu",
-    languageLabel: "Language",
-    languageTr: "Türkçe",
-    languageEn: "English",
   },
   search: {
     label: "Search the menu",

@@ -2,8 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ApiError } from "@/shared/lib/api";
-import { forgetGuestProof, rememberGuestProof } from "../api/guest-session";
+import { ApiError, forgetGuestCsrfToken, rememberGuestCsrfToken } from "@/shared/lib/api";
 import { openQrSession, takeQrToken } from "../api/qr-entry";
 import { useMenuText } from "../i18n/use-menu-text";
 import { StatePanel } from "./state-panel";
@@ -33,7 +32,7 @@ export function QrEntryScreen() {
     (token: string | null) => {
       const id = ++latest.current;
       pending.current?.abort();
-      forgetGuestProof();
+      forgetGuestCsrfToken();
       const controller = new AbortController();
       pending.current = controller;
       const answer: Promise<Answer> = token
@@ -45,7 +44,7 @@ export function QrEntryScreen() {
       void answer.then((result) => {
         if (!mounted.current || id !== latest.current) return;
         if ("restaurantId" in result) {
-          rememberGuestProof(result.csrfToken);
+          rememberGuestCsrfToken(result.csrfToken);
           router.replace(`/menu/${result.restaurantId}`);
         } else {
           setFailure(result.error);

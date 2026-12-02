@@ -99,7 +99,7 @@ describe("AddToCartButton", () => {
   });
 
   it("explains a refusal and uses a new key afterwards", async () => {
-    api.addCartItem.mockRejectedValueOnce(new ApiError(409, "PRODUCT_UNAVAILABLE"));
+    api.addCartItem.mockRejectedValueOnce(new ApiError(409, { code: "PRODUCT_UNAVAILABLE" }));
     renderButton();
 
     fireEvent.click(button());

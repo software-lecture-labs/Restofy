@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useLocale, useTranslations } from "next-intl";
 import { useCallback, useState, type ReactNode } from "react";
-import { AddToCartButton, CustomerOrderLinks, MAX_ITEM_QUANTITY, MAX_TEXT_LENGTH } from "@/features/order";
+import { AddToCartButton, MAX_ITEM_QUANTITY, MAX_TEXT_LENGTH } from "@/features/order";
 import { fetchProduct } from "../api/menu-api";
 import { useRemote } from "../hooks/use-remote";
 import { useMenuText } from "../i18n/use-menu-text";
@@ -104,10 +104,9 @@ function DetailBody({ product }: Readonly<{ product: ProductDetail }>) {
           <Section title={t("detail.includedIngredients")}>
             <ul className="flex flex-wrap gap-2">
               {product.includedIngredients.map((i) => (
-                <li key={i.id} className="rounded-full border border-line px-3 py-1 text-sm text-fg">
-                  {i.name}
+                <li key={i.id}>
                   {orderable && i.removable ? (
-                    <label className="ml-2 inline-flex min-h-11 items-center gap-2 text-sm text-fg-muted">
+                    <label className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-full border border-line px-3 py-1 text-sm text-fg has-checked:border-brand focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-brand">
                       <input
                         type="checkbox"
                         className="size-4 accent-brand"
@@ -120,8 +119,9 @@ function DetailBody({ product }: Readonly<{ product: ProductDetail }>) {
                       {orderText("removeIngredient", { name: i.name })}
                     </label>
                   ) : (
-                    <span className="ml-1.5 text-xs text-fg-muted">
-                      {i.removable ? t("detail.removable") : t("detail.fixed")}
+                    <span className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-line px-3 py-1 text-sm text-fg">
+                      {i.name}
+                      <span className="text-xs text-fg-muted">{i.removable ? t("detail.removable") : t("detail.fixed")}</span>
                     </span>
                   )}
                 </li>
@@ -231,12 +231,7 @@ export function ProductDetailScreen({ restaurantRef, productId }: Props) {
         {t("detail.back")}
       </Link>
       {product.loading && <ProductDetailSkeleton />}
-      {product.data && (
-        <>
-          <CustomerOrderLinks restaurantRef={restaurantRef} />
-          <DetailBody key={`${restaurantRef}:${productId}`} product={product.data} />
-        </>
-      )}
+      {product.data && <DetailBody key={`${restaurantRef}:${productId}`} product={product.data} />}
       {kind === "session" && (
         <StatePanel
           role="alert"
