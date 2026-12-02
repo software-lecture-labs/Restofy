@@ -26,9 +26,9 @@ export function StaffGate({ children }: Readonly<{ children: ReactNode }>) {
 
   if (state.kind === "loading") {
     return (
-      <p role="status" className="text-fg-muted">
+      <output className="block text-fg-muted">
         {t("loading")}
-      </p>
+      </output>
     );
   }
   if (state.kind === "unavailable") {

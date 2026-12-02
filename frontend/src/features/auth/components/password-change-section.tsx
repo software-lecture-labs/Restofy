@@ -2,7 +2,10 @@ import { useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { ApiError } from "@/shared/lib/api";
 import * as authApi from "../api/auth-api";
+import { AccountSecurityAction } from "./account-security-action";
 import { PasswordChangeForm } from "./password-change-form";
+
+const LOCK_ICON = ["M7 11V7a5 5 0 0 1 10 0v4", "M5 11h14v10H5z", "M12 15v2"];
 
 /** Keys under auth.passwordChange.problems in the message files. */
 type ChangeProblem = "rejected" | "tooManyAttempts" | "unavailable";
@@ -14,10 +17,11 @@ function isSignedOut(error: unknown): boolean {
 type PasswordChangeSectionProps = Readonly<{
   /** Called when the session turns out to be gone, so the page can send the person to the login. */
   onSignedOut: () => void;
+  onPendingChange?: (pending: boolean) => void;
 }>;
 
 /** Any signed-in person replaces their own password here. This session stays open; the others end. */
-export function PasswordChangeSection({ onSignedOut }: PasswordChangeSectionProps) {
+export function PasswordChangeSection({ onSignedOut, onPendingChange }: PasswordChangeSectionProps) {
   const t = useTranslations("auth.passwordChange");
   const locale = useLocale();
   const [open, setOpen] = useState(false);
@@ -32,6 +36,7 @@ export function PasswordChangeSection({ onSignedOut }: PasswordChangeSectionProp
 
   async function submit(currentPassword: string, newPassword: string) {
     setPending(true);
+    onPendingChange?.(true);
     setProblem(null);
     try {
       // The access cookie lives only a few minutes: renew it first, so a 401 below really means signed out.
@@ -49,21 +54,32 @@ export function PasswordChangeSection({ onSignedOut }: PasswordChangeSectionProp
       else setProblem("unavailable");
     } finally {
       setPending(false);
+      onPendingChange?.(false);
     }
   }
 
   return (
-    <section className="flex flex-col gap-3 border-t border-line pt-5" aria-labelledby="password-change-heading">
-      <h2 id="password-change-heading" className="text-lg font-semibold text-fg">
-        {t("homeHeading")}
-      </h2>
+    <div>
+      <AccountSecurityAction
+        label={t("open")}
+        icon={LOCK_ICON}
+        expanded={open}
+        disabled={pending}
+        onClick={() => {
+          if (open) close();
+          else {
+            setDone(false);
+            setOpen(true);
+          }
+        }}
+      />
       {done ? (
-        <p role="status" className="text-sm leading-relaxed text-fg-muted">
+        <output className="block px-3 pb-2 text-sm leading-relaxed text-fg-muted">
           {t("done")}
-        </p>
+        </output>
       ) : null}
       {open ? (
-        <>
+        <div className="flex flex-col gap-3 border-t border-line px-3 py-4">
           <p className="text-sm leading-relaxed text-fg-muted">{t("homeHint")}</p>
           <PasswordChangeForm
             onSubmit={submit}
@@ -72,19 +88,8 @@ export function PasswordChangeSection({ onSignedOut }: PasswordChangeSectionProp
             pending={pending}
             problem={problem ? t(`problems.${problem}`) : undefined}
           />
-        </>
-      ) : (
-        <button
-          type="button"
-          onClick={() => {
-            setDone(false);
-            setOpen(true);
-          }}
-          className="self-start text-sm font-medium text-brand-text hover:underline focus-visible:outline-2 focus-visible:outline-brand"
-        >
-          {t("open")}
-        </button>
-      )}
-    </section>
+        </div>
+      ) : null}
+    </div>
   );
 }

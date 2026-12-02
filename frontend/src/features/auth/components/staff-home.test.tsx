@@ -4,13 +4,15 @@ import { renderWithIntl } from "@test/render-with-intl";
 import { ApiError } from "@/shared/lib/api";
 
 const replace = vi.hoisted(() => vi.fn());
-const api = vi.hoisted(() => ({ getSession: vi.fn(), refresh: vi.fn(), logout: vi.fn(), regenerateRecoveryCodes: vi.fn() }));
+const api = vi.hoisted(() => ({ getSession: vi.fn(), refresh: vi.fn(), regenerateRecoveryCodes: vi.fn() }));
+const router = { replace };
 
-vi.mock("next/navigation", () => ({ useRouter: () => ({ replace }) }));
+vi.mock("next/navigation", () => ({ useRouter: () => router }));
 vi.mock("@/shared/lib/theme/actions", () => ({ setTheme: vi.fn() }));
 vi.mock("../api/auth-api", () => api);
 
 import { StaffHome } from "./staff-home";
+import { StaffAccountDialog } from "./staff-account-dialog";
 
 const session = (overrides = {}) => ({
   status: "AUTHENTICATED",
@@ -21,40 +23,26 @@ const session = (overrides = {}) => ({
 });
 
 beforeEach(() => {
-  vi.clearAllMocks();
-  api.logout.mockResolvedValue(undefined);
+  vi.resetAllMocks();
 });
 
 describe("StaffHome", () => {
-  it("shows the role and the session end once the session is loaded", async () => {
-    api.getSession.mockResolvedValue(session());
-    renderWithIntl(<StaffHome />);
+  it.each([["ADMIN", "/admin/tables"], ["WAITER", "/admin/waiter"], ["KITCHEN", "/admin/kitchen"]])(
+    "opens the panel for %s",
+    async (role, path) => {
+      api.getSession.mockResolvedValue(session({ role }));
+      renderWithIntl(<StaffHome />);
 
-    expect(await screen.findByText("Garson")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Panele git" })).toHaveAttribute("href", "/admin/waiter");
-    expect(replace).not.toHaveBeenCalled();
-  });
+      await waitFor(() => expect(replace).toHaveBeenCalledWith(path));
+    },
+  );
 
-  it("offers the recovery code renewal only to an admin", async () => {
-    api.getSession.mockResolvedValue(session());
-    const { unmount } = renderWithIntl(<StaffHome />);
-    await screen.findByText("Garson");
-    expect(screen.queryByText("Kurtarma kodlarını yenile")).not.toBeInTheDocument();
-    unmount();
-
-    api.getSession.mockResolvedValue(session({ role: "ADMIN" }));
-    renderWithIntl(<StaffHome />);
-    expect(await screen.findByRole("button", { name: "Kurtarma kodlarını yenile" })).toBeInTheDocument();
-  });
-
-  it("renews an expired access cookie with the refresh cookie instead of signing the person out", async () => {
+  it("renews an expired access cookie before opening the panel", async () => {
     api.getSession.mockRejectedValue(new ApiError(401));
     api.refresh.mockResolvedValue(session({ role: "KITCHEN" }));
     renderWithIntl(<StaffHome />);
 
-    expect(await screen.findByText("Mutfak")).toBeInTheDocument();
-    expect(api.refresh).toHaveBeenCalled();
-    expect(replace).not.toHaveBeenCalled();
+    await waitFor(() => expect(replace).toHaveBeenCalledWith("/admin/kitchen"));
   });
 
   it("does not try to refresh when the Auth service is merely unreachable", async () => {
@@ -65,9 +53,9 @@ describe("StaffHome", () => {
     expect(api.refresh).not.toHaveBeenCalled();
   });
 
-  it("sends a person whose refresh is refused too to the login", async () => {
+  it.each([401, 403])("sends a person whose refresh returns %s to the login", async (status) => {
     api.getSession.mockRejectedValue(new ApiError(401));
-    api.refresh.mockRejectedValue(new ApiError(401));
+    api.refresh.mockRejectedValue(new ApiError(status));
     renderWithIntl(<StaffHome />);
 
     await waitFor(() => expect(replace).toHaveBeenCalledWith("/login"));
@@ -80,39 +68,59 @@ describe("StaffHome", () => {
     await waitFor(() => expect(replace).toHaveBeenCalledWith("/login"));
   });
 
-  it("treats a 403 from the CSRF check like a missing session", async () => {
-    api.getSession.mockRejectedValue(new ApiError(401));
-    api.refresh.mockRejectedValue(new ApiError(403));
-    renderWithIntl(<StaffHome />);
+});
 
-    await waitFor(() => expect(replace).toHaveBeenCalledWith("/login"));
+describe("StaffAccountDialog", () => {
+  const open = (onClose = vi.fn()) => renderWithIntl(<StaffAccountDialog title="Hesap bilgilerim" onClose={onClose} />);
+  const closeButton = () => screen.getByRole("button", { name: "Hesap bilgilerini kapat" });
+
+  it("shows the fresh role, dates and password action without admin recovery controls for a waiter", async () => {
+    api.getSession.mockResolvedValue(session());
+    const { container } = open();
+
+    expect(await screen.findByText("Garson")).toBeInTheDocument();
+    expect(screen.getByRole("dialog", { name: "Hesap bilgilerim" })).toBeInTheDocument();
+    expect(container.querySelector('time[datetime="2030-01-01T10:00:00Z"]')).toBeInTheDocument();
+    expect(container.querySelector('time[datetime="2030-01-01T18:00:00Z"]')).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Parolanı değiştir" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Kurtarma kodlarını yenile" })).not.toBeInTheDocument();
   });
 
   it("tells the person when the Auth service cannot be reached, without leaving the page", async () => {
     api.getSession.mockRejectedValue(new ApiError(0));
-    renderWithIntl(<StaffHome />);
+    open();
 
     expect(await screen.findByRole("alert")).toHaveTextContent("Oturum bilgisi şu an alınamıyor");
     expect(replace).not.toHaveBeenCalled();
   });
 
-  it("signs out and goes to the login", async () => {
-    api.getSession.mockResolvedValue(session());
-    renderWithIntl(<StaffHome />);
+  it("supports an explicit close button", () => {
+    const onClose = vi.fn();
+    api.getSession.mockReturnValue(new Promise(() => {}));
+    open(onClose);
 
-    fireEvent.click(await screen.findByRole("button", { name: "Çıkış yap" }));
-
-    expect(api.logout).toHaveBeenCalledOnce();
-    await waitFor(() => expect(replace).toHaveBeenCalledWith("/login"));
+    fireEvent.click(closeButton());
+    expect(onClose).toHaveBeenCalledOnce();
   });
 
-  it("still goes to the login when the sign-out call fails", async () => {
-    api.getSession.mockResolvedValue(session());
-    api.logout.mockRejectedValue(new ApiError(0));
-    renderWithIntl(<StaffHome />);
+  it("keeps the dialog open until newly issued recovery codes are acknowledged", async () => {
+    const onClose = vi.fn();
+    const code = "aaaa-bbbb-cccc-dddd-eeee";
+    api.getSession.mockResolvedValue(session({ role: "ADMIN" }));
+    api.regenerateRecoveryCodes.mockResolvedValue([code]);
+    open(onClose);
 
-    fireEvent.click(await screen.findByRole("button", { name: "Çıkış yap" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Kurtarma kodlarını yenile" }));
+    fireEvent.change(screen.getByLabelText("Parolan"), { target: { value: "test-password" } });
+    fireEvent.change(screen.getByLabelText("Doğrulama kodu"), { target: { value: "123456" } });
+    fireEvent.click(screen.getByRole("button", { name: "Yeni kodları al" }));
+    expect(closeButton()).toBeDisabled();
+    expect(await screen.findByText(code)).toBeInTheDocument();
+    fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+    expect(onClose).not.toHaveBeenCalled();
 
-    await waitFor(() => expect(replace).toHaveBeenCalledWith("/login"));
+    fireEvent.click(screen.getByRole("button", { name: "Kaydettim, devam et" }));
+    fireEvent.click(closeButton());
+    expect(onClose).toHaveBeenCalledOnce();
   });
 });

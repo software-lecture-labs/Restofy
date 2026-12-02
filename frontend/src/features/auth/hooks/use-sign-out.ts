@@ -10,13 +10,21 @@ const LOGIN_PATH = "/login";
 export function useSignOut() {
   const router = useRouter();
   const [signingOut, setSigningOut] = useState(false);
+  const [failed, setFailed] = useState(false);
 
   async function signOut() {
+    if (signingOut) return;
     setSigningOut(true);
-    // The login screen is the right place to land even when the Auth service cannot be reached just now.
-    await authApi.logout().catch(() => undefined);
+    setFailed(false);
+    try {
+      await authApi.logout();
+    } catch {
+      setFailed(true);
+      setSigningOut(false);
+      return;
+    }
     router.replace(LOGIN_PATH);
   }
 
-  return { signOut, signingOut };
+  return { signOut, signingOut, failed };
 }

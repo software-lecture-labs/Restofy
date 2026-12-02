@@ -24,6 +24,21 @@ const STEP_COPY = {
 
 type Selection = { role: StaffRole; direction?: "next" | "prev" };
 
+function ForgotPasswordLink({ role }: Readonly<{ role: StaffRole }>) {
+  const t = useTranslations("auth.login");
+  // Only administrators can reset their password by e-mail.
+  if (role !== "ADMIN") return null;
+
+  return (
+    <Link
+      href="/forgot-password"
+      className="-mt-2 self-center text-sm font-medium text-brand-text hover:underline focus-visible:outline-2 focus-visible:outline-brand"
+    >
+      {t("forgot")}
+    </Link>
+  );
+}
+
 /**
  * The only client boundary of the login. A Server Component page cannot pass it functions, so the calls to the
  * Auth service are made here, through a hook of this feature, not handed in from outside.
@@ -78,15 +93,7 @@ export function LoginScreen() {
                 </div>
 
                 <LoginForm onSubmit={login.submitCredentials} pending={login.pending} problem={problem} />
-                {/* Only admins can reset their password by e-mail; the Auth service refuses every other role. */}
-                {role === "ADMIN" ? (
-                  <Link
-                    href="/forgot-password"
-                    className="-mt-2 self-center text-sm font-medium text-brand-text hover:underline focus-visible:outline-2 focus-visible:outline-brand"
-                  >
-                    {t("forgot")}
-                  </Link>
-                ) : null}
+                <ForgotPasswordLink role={role} />
               </div>
             </>
           ) : (

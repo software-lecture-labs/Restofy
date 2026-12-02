@@ -5,7 +5,10 @@ import { TextField } from "@/shared/components/ui/text-field";
 import { ApiError } from "@/shared/lib/api";
 import * as authApi from "../api/auth-api";
 import { validateMfaCode, type MfaCodeKind } from "../model/mfa-code";
+import { AccountSecurityAction } from "./account-security-action";
 import { RecoveryCodes } from "./recovery-codes";
+
+const KEY_ICON = ["M14 10a5 5 0 1 0-4 4l-6 6v-3l4-4", "M16.5 7.5h.01"];
 
 /** Keys under auth.home.recovery.problems in the message files. */
 type RenewalProblem = "invalidCredentials" | "invalidInput" | "tooManyAttempts" | "unavailable";
@@ -31,13 +34,14 @@ function isSignedOut(error: unknown): boolean {
 type RecoveryRenewalProps = Readonly<{
   /** Called when the session turns out to be gone, so the page can send the person to the login. */
   onSignedOut: () => void;
+  onDismissBlockedChange?: (blocked: boolean) => void;
 }>;
 
 /**
  * Lets an admin trade the current recovery codes for new ones. The Auth service asks for the password and exactly
  * one second factor, ends the admin's other sessions and shows the new codes only in this answer.
  */
-export function RecoveryRenewal({ onSignedOut }: RecoveryRenewalProps) {
+export function RecoveryRenewal({ onSignedOut, onDismissBlockedChange }: RecoveryRenewalProps) {
   const t = useTranslations("auth.home.recovery");
   const tMfa = useTranslations("auth.mfa");
   const [open, setOpen] = useState(false);
@@ -57,6 +61,7 @@ export function RecoveryRenewal({ onSignedOut }: RecoveryRenewalProps) {
     setErrors({});
     setProblem(null);
     setCodes(null);
+    onDismissBlockedChange?.(false);
   }
 
   function switchKind() {
@@ -97,54 +102,50 @@ export function RecoveryRenewal({ onSignedOut }: RecoveryRenewalProps) {
     if (found.password || found.code) return;
 
     setPending(true);
+    onDismissBlockedChange?.(true);
+    let issuedCodes = false;
     try {
       if (!(await ensureSignedIn())) return;
       const trimmed = code.trim();
       const factor = kind === "totp" ? { totpCode: trimmed } : { recoveryCode: trimmed };
       setCodes(await authApi.regenerateRecoveryCodes(password, factor));
+      issuedCodes = true;
       setPassword("");
       setCode("");
     } catch (error) {
       setProblem(problemFor(error));
     } finally {
       setPending(false);
+      if (!issuedCodes) onDismissBlockedChange?.(false);
     }
   }
 
   return (
-    <section className="flex flex-col gap-3 border-t border-line pt-5" aria-labelledby="recovery-renewal-heading">
-      <h2 id="recovery-renewal-heading" className="text-lg font-semibold text-fg">
-        {t("heading")}
-      </h2>
+    <div>
+      <AccountSecurityAction
+        label={t("open")}
+        icon={KEY_ICON}
+        expanded={open}
+        disabled={pending || codes !== null}
+        onClick={() => (open ? reset() : setOpen(true))}
+      />
 
       {codes ? (
-        <>
+        <div className="flex flex-col gap-3 border-t border-line px-3 py-4">
           <p className="text-sm leading-relaxed text-fg-muted">{t("doneHint")}</p>
           <RecoveryCodes codes={codes} onDone={reset} />
-        </>
-      ) : null}
-
-      {!codes && !open ? (
-        <>
-          <p className="text-sm leading-relaxed text-fg-muted">{t("hint")}</p>
-          <button
-            type="button"
-            onClick={() => setOpen(true)}
-            className="self-start text-sm font-medium text-brand-text hover:underline focus-visible:outline-2 focus-visible:outline-brand"
-          >
-            {t("open")}
-          </button>
-        </>
+        </div>
       ) : null}
 
       {!codes && open ? (
-        <form noValidate onSubmit={submit} className="flex flex-col gap-4">
+        <form noValidate onSubmit={submit} className="flex flex-col gap-4 border-t border-line px-3 py-4">
           <p className="text-sm leading-relaxed text-fg-muted">{t("hint")}</p>
           <TextField
             label={t("password")}
             name="password"
             type="password"
             autoComplete="current-password"
+            autoFocus
             maxLength={72}
             value={password}
             onChange={(event) => {
@@ -194,6 +195,6 @@ export function RecoveryRenewal({ onSignedOut }: RecoveryRenewalProps) {
           </div>
         </form>
       ) : null}
-    </section>
+    </div>
   );
 }

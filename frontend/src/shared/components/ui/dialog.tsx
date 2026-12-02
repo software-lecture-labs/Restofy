@@ -1,9 +1,13 @@
 "use client";
 
 import { useId, useLayoutEffect, useRef, type ReactNode } from "react";
+import { IconButton } from "./icon-button";
+
+const CLOSE_ICON = ["M6 6l12 12", "M18 6 6 18"];
 
 type DialogProps = Readonly<{
   title: string;
+  closeLabel?: string;
   /** Cannot be closed while it works. */
   busy?: boolean;
   onClose: () => void;
@@ -11,7 +15,7 @@ type DialogProps = Readonly<{
 }>;
 
 /** A window over the page. It is open as long as it is rendered and gives the focus back afterwards. */
-export function Dialog({ title, busy = false, onClose, children }: DialogProps) {
+export function Dialog({ title, closeLabel, busy = false, onClose, children }: DialogProps) {
   const id = useId();
   const dialog = useRef<HTMLDialogElement>(null);
   useLayoutEffect(() => {
@@ -44,9 +48,12 @@ export function Dialog({ title, busy = false, onClose, children }: DialogProps) 
       className="m-auto w-[min(26rem,calc(100vw-32px))] rounded-3xl border border-line bg-surface text-fg backdrop:bg-[rgb(14_11_9/0.6)]"
     >
       <div className="p-[22px]">
-        <h2 id={id} className="mb-1.5 text-xl font-semibold">
-          {title}
-        </h2>
+        <div className="mb-1.5 flex items-center justify-between gap-3">
+          <h2 id={id} className="text-xl font-semibold">
+            {title}
+          </h2>
+          {closeLabel ? <IconButton label={closeLabel} icon={CLOSE_ICON} disabled={busy} onClick={leave} /> : null}
+        </div>
         {children}
       </div>
     </dialog>
