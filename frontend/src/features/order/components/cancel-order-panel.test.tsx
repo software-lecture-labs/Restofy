@@ -62,7 +62,7 @@ describe("CancelOrderPanel — cancelling", () => {
 
     confirm();
 
-    expect(await screen.findByText("Siparişin iptal edildi.")).toBeInTheDocument();
+    expect(await screen.findByRole("status")).toHaveTextContent("Siparişin iptal edildi.");
     expect(api.cancelOrder).toHaveBeenCalledWith(
       "11111111-1111-4111-8111-111111111111",
       { cancelAll: true },

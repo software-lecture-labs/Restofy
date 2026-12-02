@@ -12,6 +12,11 @@ const FULFILLMENT_STYLE: Record<FulfillmentStatus, string> = {
   CANCELLED: "border-danger text-danger",
 };
 
+const PAYMENT_STYLE: Partial<Record<PaymentStatus, string>> = {
+  PAID: "border-brand text-brand-text",
+  FAILED: "border-danger text-danger",
+};
+
 const BADGE = "inline-flex items-center rounded-full border px-3 py-1 text-sm font-semibold";
 
 /** The status is always written out; the colour only supports the text. */
@@ -22,6 +27,6 @@ export function FulfillmentBadge({ status }: Readonly<{ status: FulfillmentStatu
 
 export function PaymentBadge({ status }: Readonly<{ status: PaymentStatus }>) {
   const t = useTranslations("order.status.payment");
-  const style = status === "PAID" ? "border-brand text-brand-text" : status === "FAILED" ? "border-danger text-danger" : "border-line text-fg-muted";
+  const style = PAYMENT_STYLE[status] ?? "border-line text-fg-muted";
   return <span className={`${BADGE} ${style}`}>{t(status)}</span>;
 }
