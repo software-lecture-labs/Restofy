@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { useToast } from "@/shared/hooks/use-toast";
 import { ActionMenu } from "./action-menu";
+import { ConfirmDialog } from "./confirm-dialog";
 import { Dialog } from "./dialog";
 import { IconButton } from "./icon-button";
 import { InputField } from "./input-field";
@@ -63,6 +64,7 @@ describe("ActionMenu", () => {
           items={[
             { key: "edit", label: "Düzenle", icon, onSelect: edit },
             { key: "off", label: "Kullanıma kapat", icon, onSelect: vi.fn(), unavailable: "Açık oturum var" },
+            { key: "delete", label: "Masayı sil", icon, onSelect: vi.fn(), danger: true },
           ]}
         />
         <button type="button">başka</button>
@@ -87,6 +89,13 @@ describe("ActionMenu", () => {
     const item = screen.getByRole("button", { name: /Kullanıma kapat/ });
     expect(item).toBeDisabled();
     expect(item).toHaveTextContent("Açık oturum var");
+  });
+
+  it("marks an action that cannot be taken back", () => {
+    menu();
+    fireEvent.click(button());
+    expect(screen.getByRole("button", { name: "Masayı sil" })).toHaveClass("enabled:text-danger");
+    expect(screen.getByRole("button", { name: "Düzenle" })).not.toHaveClass("enabled:text-danger");
   });
 
   it("closes with Escape and returns to its button", () => {
@@ -174,6 +183,41 @@ describe("Dialog", () => {
     fireEvent.pointerDown(screen.getByRole("dialog"));
     fireEvent(screen.getByRole("dialog"), new Event("cancel", { cancelable: true }));
     expect(onClose).not.toHaveBeenCalled();
+  });
+});
+
+describe("ConfirmDialog", () => {
+  it("stays open until the confirmed action is over, then closes", async () => {
+    let finish: () => void = () => {};
+    const onConfirm = vi.fn(() => new Promise<void>((resolve) => (finish = resolve)));
+    const onClose = vi.fn();
+    render(
+      <ConfirmDialog
+        title="Masa 4 silinsin mi?"
+        text="Geçmiş kayıtlar korunur."
+        confirmLabel="Masayı sil"
+        cancelLabel="Vazgeç"
+        look="danger"
+        onConfirm={onConfirm}
+        onClose={onClose}
+      />,
+    );
+    const confirm = screen.getByRole("button", { name: "Masayı sil" });
+    expect(confirm).toHaveClass("bg-danger");
+    fireEvent.click(confirm);
+    fireEvent.click(confirm);
+    fireEvent.click(screen.getByRole("button", { name: "Vazgeç" }));
+    expect(onConfirm).toHaveBeenCalledTimes(1);
+    expect(onClose).not.toHaveBeenCalled();
+    await act(async () => finish());
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("confirms with the main look unless told otherwise", () => {
+    render(
+      <ConfirmDialog title="?" text="" confirmLabel="Evet" cancelLabel="Hayır" onConfirm={vi.fn()} onClose={vi.fn()} />,
+    );
+    expect(screen.getByRole("button", { name: "Evet" })).toHaveClass("bg-brand");
   });
 });
 

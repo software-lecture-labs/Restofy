@@ -285,7 +285,8 @@
       "qrOff": "Turn QR off",
       "qrOn": "Turn QR on",
       "activateWithNewQr": "Create QR and activate",
-      "activateWithQr": "Turn QR on and activate"
+      "activateWithQr": "Turn QR on and activate",
+      "archive": "Delete table"
     },
     "form": {
       "new": "New table",
@@ -319,7 +320,8 @@
       "qrOn": "QR turned on",
       "qrOff": "QR turned off",
       "qrRotated": "QR renewed",
-      "activatedWithQr": "QR created, table active"
+      "activatedWithQr": "QR created, table active",
+      "archived": "Table deleted"
     },
     "qrDialog": {
       "active": "QR active.",
@@ -333,6 +335,16 @@
       "rotateText": "The printed QR stops working; download the new one and put it on the table. Open sessions go on.",
       "cancel": "Cancel",
       "rotate": "Renew QR"
+    },
+    "archiveDialog": {
+      "title": "Delete {table}?",
+      "text": "The table leaves the list, its QR code is revoked and its number can be used again. Past records are kept.",
+      "confirm": "Delete table"
+    },
+    "archiveRefused": {
+      "occupied": "{table} was not deleted: a session is open at the table.",
+      "cleaning": "{table} can be deleted once cleaning is over.",
+      "changed": "{table} changed meanwhile and was not deleted. Look at it as it is now and try again."
     }
   }
 }

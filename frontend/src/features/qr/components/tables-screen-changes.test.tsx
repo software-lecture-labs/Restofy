@@ -11,6 +11,7 @@ const api = vi.hoisted(() => ({
   createTable: vi.fn(),
   updateTable: vi.fn(),
   setTableActive: vi.fn(),
+  archiveTable: vi.fn(),
   createQrCode: vi.fn(),
   rotateQrCode: vi.fn(),
   setQrCodeActive: vi.fn(),
@@ -327,10 +328,11 @@ describe("a table", () => {
   it("stays in use while it is occupied or being cleaned", async () => {
     await open([table("1", { status: "occupied" }), table("2", { status: "cleaning" })]);
     press("Masa 1: Diğer işlemler");
-    expect(screen.getByRole("button", { name: /Kullanıma kapat/ })).toBeDisabled();
-    expect(card("Masa 1").getByText("Açık oturum var")).toBeInTheDocument();
+    const off = screen.getByRole("button", { name: /Kullanıma kapat/ });
+    expect(off).toBeDisabled();
+    expect(off).toHaveTextContent("Açık oturum var");
     press("Masa 2: Diğer işlemler");
-    expect(card("Masa 2").getByText("Temizlik sürüyor")).toBeInTheDocument();
+    expect(card("Masa 2").getByRole("button", { name: /Kullanıma kapat/ })).toHaveTextContent("Temizlik sürüyor");
     press("Liste görünümü");
     const inUse = screen.getByRole("switch", { name: "Masa 1: kullanıma açık", checked: true });
     expect(inUse).toBeDisabled();
@@ -363,6 +365,77 @@ describe("a table", () => {
     press("Kullanıma kapat");
     expect(await screen.findByRole("alert")).toHaveTextContent("Kayıt bu sırada değişti");
     expect(card("Masa 4").getByText("Dolu")).toBeInTheDocument();
+  });
+});
+
+describe("deleting a table", () => {
+  const dialog = () => within(screen.getByRole("dialog", { name: "Masa 4 silinsin mi?" }));
+
+  it("archives it only once that is confirmed and lets it go", async () => {
+    await open([table("4"), table("5")]);
+    press("Masa 4: Diğer işlemler");
+    press("Masayı sil");
+    expect(dialog().getByText(/QR'ı iptal edilir ve masa numarası yeniden kullanılabilir/)).toBeInTheDocument();
+    fireEvent.click(dialog().getByRole("button", { name: "Vazgeç" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(api.archiveTable).not.toHaveBeenCalled();
+
+    api.archiveTable.mockResolvedValue(undefined);
+    press("Masa 4: Diğer işlemler");
+    press("Masayı sil");
+    fireEvent.click(dialog().getByRole("button", { name: "Masayı sil" }));
+    expect(await screen.findByText("Masa silindi")).toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(titles()).toEqual(["Masa 5"]);
+    expect(api.archiveTable).toHaveBeenCalledWith(table("4"));
+    expect(document.querySelector("[data-list]")).toHaveFocus();
+  });
+
+  it("is not offered while people sit at the table or it is being cleaned", async () => {
+    await open([table("1", { status: "occupied" }), table("2", { status: "cleaning" })]);
+    press("Masa 1: Diğer işlemler");
+    const occupied = screen.getByRole("button", { name: /Masayı sil/ });
+    expect(occupied).toBeDisabled();
+    expect(occupied).toHaveTextContent("Açık oturum var");
+    press("Masa 2: Diğer işlemler");
+    expect(card("Masa 2").getByRole("button", { name: /Masayı sil/ })).toHaveTextContent("Temizlik sürüyor");
+  });
+
+  it("is offered for a passive table and in the list", async () => {
+    await open([table("4", { status: "passive" }), table("5")]);
+    press("Masa 4: Diğer işlemler");
+    expect(button("Masayı sil")).toBeEnabled();
+    fireEvent.keyDown(document, { key: "Escape" });
+    press("Liste görünümü");
+    press("Masa 5: Diğer işlemler");
+    expect(button("Masayı sil")).toBeEnabled();
+  });
+
+  it.each([
+    [table("4", { status: "occupied", version: 1 }), "Masa 4 silinemedi: masada açık oturum var.", "Dolu"],
+    [table("4", { status: "cleaning", version: 1 }), "Masa 4 temizlik bitmeden silinemez.", "Temizlikte"],
+    [table("4", { capacity: 6, version: 1 }), "Masa 4 bu sırada değişti, silinmedi.", "6 kişilik"],
+  ])("explains why it was not archived and shows the table as it is now", async (now, reason, shown) => {
+    await open([table("4")]);
+    api.archiveTable.mockRejectedValue(new ApiError(409));
+    api.readTable.mockResolvedValue(now);
+    press("Masa 4: Diğer işlemler");
+    press("Masayı sil");
+    fireEvent.click(dialog().getByRole("button", { name: "Masayı sil" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(reason);
+    expect(card("Masa 4").getByText(shown)).toBeInTheDocument();
+  });
+
+  it("lets the table go when the answer was lost but it is gone", async () => {
+    await open([table("4"), table("5")]);
+    api.archiveTable.mockRejectedValue(new ApiError(0));
+    api.readTable.mockRejectedValue(new ApiError(404));
+    press("Masa 4: Diğer işlemler");
+    press("Masayı sil");
+    fireEvent.click(dialog().getByRole("button", { name: "Masayı sil" }));
+    expect(await screen.findByText("Masa silindi")).toBeInTheDocument();
+    expect(titles()).toEqual(["Masa 5"]);
+    expect(api.archiveTable).toHaveBeenCalledTimes(1);
   });
 });
 

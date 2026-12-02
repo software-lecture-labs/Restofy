@@ -125,6 +125,26 @@ describe("useTables", () => {
       expect(ids(result.current.tables)).toEqual(["2"]);
     });
 
+    it("leaves the screen once it was archived", async () => {
+      const result = await opened([table("1"), table("2")]);
+      act(() => result.current.remove("1"));
+      expect(ids(result.current.tables)).toEqual(["2"]);
+      expect(listTables).toHaveBeenCalledTimes(1);
+    });
+
+    it("does not come back with a reading of all tables that began before it was archived", async () => {
+      const result = await opened([table("1"), table("2")]);
+      let answerOld: (tables: Table[]) => void = () => {};
+      listTables
+        .mockReturnValueOnce(new Promise<Table[]>((resolve) => (answerOld = resolve)))
+        .mockResolvedValueOnce([table("1")]);
+      act(() => void result.current.reload());
+      await act(async () => result.current.remove("2"));
+      await act(async () => answerOld([table("1"), table("2")]));
+      expect(ids(result.current.tables)).toEqual(["1"]);
+      expect(listTables).toHaveBeenCalledTimes(3);
+    });
+
     it("is not lost to a reading of all tables that began before it changed", async () => {
       const result = await opened([table("1")]);
       let answerOld: (tables: Table[]) => void = () => {};

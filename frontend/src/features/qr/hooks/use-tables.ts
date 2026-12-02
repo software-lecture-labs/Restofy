@@ -22,6 +22,8 @@ export interface TableStore extends State {
   put: (table: Table) => void;
   /** Reads one table again. */
   refresh: (id: string) => Promise<Answer>;
+  /** Lets go of a table the service does not show any more. */
+  remove: (id: string) => void;
 }
 
 function withTable(tables: readonly Table[], table: Table): readonly Table[] {
@@ -74,6 +76,15 @@ export function useTables(): TableStore {
     [load],
   );
 
+  const remove = useCallback(
+    (id: string) => {
+      setState((before) => ({ ...before, tables: before.tables?.filter((table) => table.id !== id) ?? null }));
+      // The answer on its way may still have the table.
+      if (reading.current) void load();
+    },
+    [load],
+  );
+
   const refresh = useCallback(
     async (id: string): Promise<Answer> => {
       try {
@@ -82,14 +93,12 @@ export function useTables(): TableStore {
         return { table };
       } catch (error) {
         const problem = problemOf(error);
-        if (problem.kind === "notFound") {
-          setState((before) => ({ ...before, tables: before.tables?.filter((table) => table.id !== id) ?? null }));
-        }
+        if (problem.kind === "notFound") remove(id);
         return { problem };
       }
     },
-    [put],
+    [put, remove],
   );
 
-  return { ...state, reload, put, refresh };
+  return { ...state, reload, put, refresh, remove };
 }

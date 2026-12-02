@@ -93,3 +93,11 @@ export async function readQrImage(tableId: string, code: QrCode, use: "image" | 
   const path = `${codePathOf(tableId, code)}/${use}`;
   return withStaffSession(() => apiFile(path));
 }
+
+/**
+ * Archives a table from the state the person saw: its past stays, its codes are revoked and its number is free again.
+ * The service refuses while a session is open or the table is being cleaned.
+ */
+export async function archiveTable({ id, version }: Table): Promise<void> {
+  await withStaffSession(() => apiRequest(`${pathOf(id)}?version=${version}`, { method: "DELETE" }));
+}

@@ -1,7 +1,7 @@
 "use client";
 
 import { useLocale, useTranslations } from "next-intl";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useStaffRole } from "@/features/auth";
 import { ActionButton } from "@/shared/components/ui/action-button";
 import { ConfirmDialog } from "@/shared/components/ui/confirm-dialog";
@@ -82,8 +82,19 @@ export function TablesScreen() {
   const searchField = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLDivElement>(null);
   const opened = useOpened(tables !== null);
-  /** The code whose window is open. */
-  const [asked, setAsked] = useState<{ work: "preview" | "rotate"; table: Table; code: QrCode } | null>(null);
+  /** The window that is open over the tables. */
+  const [asked, setAsked] = useState<
+    { work: "preview" | "rotate"; table: Table; code: QrCode } | { work: "archive"; table: Table } | null
+  >(null);
+  /** The button that opened the last window went with its table. */
+  const lostFocus = useRef(false);
+  useLayoutEffect(() => {
+    if (asked || !lostFocus.current) return;
+    lostFocus.current = false;
+    if (document.activeElement === null || document.activeElement === document.body) {
+      list.current?.focus({ preventScroll: true });
+    }
+  }, [asked]);
 
   const titleOf = ({ name, number }: Table) => name || (/^\d/.test(number) ? t("title", { number }) : number);
   const found = findTables(sortTables(tables ?? [], locale), { query, filter, locale, titleOf });
@@ -122,7 +133,7 @@ export function TablesScreen() {
     if (!busy && (await reload())) show(t("done.refreshedAll"));
   };
   const qr = useQrChanges({ codes, tables: store });
-  const { actionsOf, woken, rotate, fileOf } = useTableActions({
+  const { actionsOf, woken, rotate, archive, fileOf } = useTableActions({
     tables: store,
     codes,
     changes,
@@ -131,6 +142,7 @@ export function TablesScreen() {
     edit: open,
     preview: (table, code) => setAsked({ work: "preview", table, code }),
     confirmRotate: (table, code) => setAsked({ work: "rotate", table, code }),
+    confirmArchive: (table) => setAsked({ work: "archive", table }),
     show,
   });
 
@@ -233,7 +245,7 @@ export function TablesScreen() {
                 )}
               </div>
             </div>
-            <div ref={list} data-list="" className="flex scroll-mt-24 flex-col gap-4">
+            <div ref={list} data-list="" tabIndex={-1} className="flex scroll-mt-24 flex-col gap-4 focus:outline-none">
               {tables.length === 0 ? (
                 <EmptyState text={t("empty")} />
               ) : found.length === 0 ? (
@@ -296,7 +308,22 @@ export function TablesScreen() {
           text={t("qrDialog.rotateText")}
           confirmLabel={t("qrDialog.rotate")}
           cancelLabel={t("qrDialog.cancel")}
-          onConfirm={() => rotate(asked.table, asked.code)}
+          onConfirm={async () => {
+            await rotate(asked.table, asked.code);
+          }}
+          onClose={() => setAsked(null)}
+        />
+      )}
+      {asked?.work === "archive" && (
+        <ConfirmDialog
+          look="danger"
+          title={t("archiveDialog.title", { table: titleOf(asked.table) })}
+          text={t("archiveDialog.text")}
+          confirmLabel={t("archiveDialog.confirm")}
+          cancelLabel={t("qrDialog.cancel")}
+          onConfirm={async () => {
+            if (await archive(asked.table)) lostFocus.current = true;
+          }}
           onClose={() => setAsked(null)}
         />
       )}

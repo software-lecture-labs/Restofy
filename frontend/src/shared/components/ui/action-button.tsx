@@ -3,6 +3,7 @@ import type { ComponentProps } from "react";
 const looks = {
   plain: "border-line bg-surface font-medium hover:border-brand hover:text-brand-text",
   primary: "border-brand bg-brand font-semibold text-brand-fg hover:bg-brand-hover",
+  danger: "border-danger bg-danger font-semibold text-surface hover:bg-danger/90",
 };
 
 type ActionButtonProps = ComponentProps<"button"> & { look?: keyof typeof looks };

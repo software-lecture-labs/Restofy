@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import { problemOf, type Problem, type ProblemKind } from "@/shared/lib/api";
-import { createTable, setTableActive, updateTable } from "../api/tables-api";
+import { archiveTable, createTable, setTableActive, updateTable } from "../api/tables-api";
 import { sameValues, type Table, type TableValues } from "../model/table";
 import type { TableStore } from "./use-tables";
 
@@ -12,13 +12,13 @@ export type Outcome<P = Problem> = Readonly<{ table: Table; problem?: undefined 
 /** After these the table may be different from what the screen shows. */
 export const readAgainAfter: readonly ProblemKind[] = ["offline", "unavailable", "conflict", "notFound", "unexpected"];
 
-type Store = Pick<TableStore, "put" | "refresh" | "reload">;
+type Store = Pick<TableStore, "put" | "refresh" | "reload" | "remove">;
 
 /**
  * Changes tables. Nothing is shown before the service answered and nothing is sent twice: when an answer is missing,
  * the table is read again to see whether the change has arrived.
  */
-export function tableChanges({ put, refresh, reload }: Store) {
+export function tableChanges({ put, refresh, reload, remove }: Store) {
   async function change(table: Table, send: () => Promise<Table>, arrived: (now: Table) => boolean): Promise<Outcome> {
     try {
       const changed = await send();
@@ -58,7 +58,25 @@ export function tableChanges({ put, refresh, reload }: Store) {
     return { ...outcome, problem: { kind: "numberTaken" } };
   }
 
+  /** Nothing comes back when the table is gone; with a problem comes its current state, when that could be read. */
+  async function archive(table: Table): Promise<Readonly<{ problem?: Problem; table?: Table }>> {
+    try {
+      await archiveTable(table);
+      remove(table.id);
+      return {};
+    } catch (error) {
+      const problem = problemOf(error);
+      if (!readAgainAfter.includes(problem.kind)) return { problem };
+      // Reading a table that is gone lets go of it.
+      const answer = await refresh(table.id);
+      const answerMissing = problem.kind === "offline" || problem.kind === "unavailable";
+      if (answerMissing && answer.problem?.kind === "notFound") return {};
+      return answer.table ? { problem, table: answer.table } : { problem };
+    }
+  }
+
   return {
+    archive,
     /** Saves a table, or a new one when there is none yet. */
     save: (table: Table | null, values: TableValues) => (table ? update(table, values) : create(values)),
     setActive: (table: Table, active: boolean) =>
@@ -70,6 +88,6 @@ export function tableChanges({ put, refresh, reload }: Store) {
   };
 }
 
-export function useTableChanges({ put, refresh, reload }: Store) {
-  return useMemo(() => tableChanges({ put, refresh, reload }), [put, refresh, reload]);
+export function useTableChanges({ put, refresh, reload, remove }: Store) {
+  return useMemo(() => tableChanges({ put, refresh, reload, remove }), [put, refresh, reload, remove]);
 }

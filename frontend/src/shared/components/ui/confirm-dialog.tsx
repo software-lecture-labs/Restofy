@@ -9,13 +9,23 @@ type ConfirmDialogProps = Readonly<{
   text: string;
   confirmLabel: string;
   cancelLabel: string;
+  /** `danger` for an action that destroys something. */
+  look?: "primary" | "danger";
   /** Stays open, and cannot be closed, until this is over. */
   onConfirm: () => Promise<void>;
   onClose: () => void;
 }>;
 
 /** Asks before an action that cannot be taken back. */
-export function ConfirmDialog({ title, text, confirmLabel, cancelLabel, onConfirm, onClose }: ConfirmDialogProps) {
+export function ConfirmDialog({
+  title,
+  text,
+  confirmLabel,
+  cancelLabel,
+  look = "primary",
+  onConfirm,
+  onClose,
+}: ConfirmDialogProps) {
   const [busy, setBusy] = useState(false);
   const confirm = async () => {
     if (busy) return;
@@ -35,7 +45,7 @@ export function ConfirmDialog({ title, text, confirmLabel, cancelLabel, onConfir
           {cancelLabel}
         </ActionButton>
         <ActionButton
-          look="primary"
+          look={look}
           aria-disabled={busy || undefined}
           onClick={() => void confirm()}
           className="aria-disabled:opacity-60"

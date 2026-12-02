@@ -10,7 +10,7 @@ import type { QrCodes } from "./use-qr-codes";
 import type { useTableChanges } from "./use-table-changes";
 import type { TableStore } from "./use-tables";
 
-type Work = "refresh" | "active" | "qr";
+type Work = "refresh" | "active" | "qr" | "archive";
 
 /** What can be done with a table where it is shown. */
 export type TableActions = Readonly<{
@@ -27,6 +27,8 @@ export type TableActions = Readonly<{
   /** Asks first: the printed code stops working. */
   rotateQr: () => void;
   setQrActive: (active: boolean) => void;
+  /** Asks first: the table leaves the list and its code stops working. */
+  archive: () => void;
 }>;
 
 /** The chairs of a woken table have arrived by then. */
@@ -41,15 +43,18 @@ type Options = Readonly<{
   edit: (table: Table) => void;
   preview: (table: Table, code: QrCode) => void;
   confirmRotate: (table: Table, code: QrCode) => void;
+  confirmArchive: (table: Table) => void;
   show: ReturnType<typeof useToast>[1];
 }>;
 
 /**
  * Runs the actions of the shown tables and reports how they went. `woken` has just been taken into use; `rotate` renews
- * a code once that is confirmed and `fileOf` names the saved image of a code.
+ * a code and `archive` deletes a table once that is confirmed; `fileOf` names the saved image of a code.
  */
-export function useTableActions({ tables, codes, changes, qr, titleOf, edit, preview, confirmRotate, show }: Options) {
+export function useTableActions(options: Options) {
+  const { tables, codes, changes, qr, titleOf, edit, preview, confirmRotate, confirmArchive, show } = options;
   const t = useTranslations("tables.done");
+  const refused = useTranslations("tables.archiveRefused");
   const qrText = useTranslations("tables.qrDialog");
   const problemText = useProblemText();
   const [working, setWorking] = useState<ReadonlyMap<string, Work>>(new Map());
@@ -61,14 +66,18 @@ export function useTableActions({ tables, codes, changes, qr, titleOf, edit, pre
     return () => clearTimeout(timer);
   }, [woken]);
 
-  /** Nothing is said when it went well and there is nothing to say, as for a saved file. */
-  async function run(id: string, work: Work, action: () => Promise<Problem | undefined>, done?: string) {
-    if (working.has(id)) return;
+  /**
+   * Says whether it went well. Nothing is said when there is nothing to say, as for a saved file; an action may name its
+   * problem in its own words.
+   */
+  async function run(id: string, work: Work, action: () => Promise<Problem | string | undefined>, done?: string) {
+    if (working.has(id)) return false;
     setWorking((before) => new Map(before).set(id, work));
     const problem = await action();
     setWorking((before) => new Map([...before].filter(([other]) => other !== id)));
-    if (problem) show(problemText(problem), "problem");
+    if (problem) show(typeof problem === "string" ? problem : problemText(problem), "problem");
     else if (done) show(done);
+    return !problem;
   }
 
   const fileOf = ({ number }: Table) => qrText("file", { number: number.replace(/[^\p{L}\p{N}_-]+/gu, "-") });
@@ -112,11 +121,25 @@ export function useTableActions({ tables, codes, changes, qr, titleOf, edit, pre
           (code) =>
             void run(table.id, "qr", () => qr.setActive(table.id, code, active), t(active ? "qrOn" : "qrOff")),
         )(),
+      archive: () => confirmArchive(table),
     };
   };
 
   const rotate = (table: Table, code: QrCode) =>
     run(table.id, "qr", () => qr.rotate(table.id, code), t("qrRotated"));
 
-  return { actionsOf, woken, rotate, fileOf };
+  const archive = (table: Table) =>
+    run(
+      table.id,
+      "archive",
+      async () => {
+        const { problem, table: now } = await changes.archive(table);
+        if (problem?.kind !== "conflict") return problem;
+        const reason = now?.status === "occupied" || now?.status === "cleaning" ? now.status : "changed";
+        return refused(reason, { table: titleOf(table) });
+      },
+      t("archived"),
+    );
+
+  return { actionsOf, woken, rotate, archive, fileOf };
 }

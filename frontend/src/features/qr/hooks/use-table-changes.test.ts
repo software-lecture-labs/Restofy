@@ -2,7 +2,12 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "@/shared/lib/api";
 import type { Table } from "../model/table";
 
-const api = vi.hoisted(() => ({ createTable: vi.fn(), updateTable: vi.fn(), setTableActive: vi.fn() }));
+const api = vi.hoisted(() => ({
+  createTable: vi.fn(),
+  updateTable: vi.fn(),
+  setTableActive: vi.fn(),
+  archiveTable: vi.fn(),
+}));
 vi.mock("../api/tables-api", () => api);
 
 import { tableChanges } from "./use-table-changes";
@@ -10,8 +15,8 @@ import { tableChanges } from "./use-table-changes";
 const table: Table = { id: "1", number: "1", name: "", capacity: 2, status: "free", version: 4 };
 const values = { number: "2", name: "Pencere", capacity: 6 };
 const saved: Table = { ...table, ...values, version: 5 };
-const store = { put: vi.fn(), refresh: vi.fn(), reload: vi.fn() };
-const { save, setActive } = tableChanges(store);
+const store = { put: vi.fn(), refresh: vi.fn(), reload: vi.fn(), remove: vi.fn() };
+const { save, setActive, archive } = tableChanges(store);
 
 beforeEach(() => {
   for (const mock of [...Object.values(api), ...Object.values(store)]) mock.mockReset();
@@ -120,5 +125,35 @@ describe("taking a table into or out of use", () => {
     store.refresh.mockResolvedValueOnce({ table: passive }).mockResolvedValueOnce({ table });
     expect(await setActive(table, false)).toEqual({ table: passive });
     expect(await setActive(table, false)).toEqual({ problem: { kind: "offline" }, table });
+  });
+});
+
+describe("archiving a table", () => {
+  it("lets it go once the service has archived it", async () => {
+    api.archiveTable.mockResolvedValue(undefined);
+    expect(await archive(table)).toEqual({});
+    expect(api.archiveTable).toHaveBeenCalledWith(table);
+    expect(store.remove).toHaveBeenCalledWith("1");
+  });
+
+  it("hands over the current state with a refusal", async () => {
+    const occupied: Table = { ...table, status: "occupied", version: 5 };
+    api.archiveTable.mockRejectedValue(new ApiError(409));
+    store.refresh.mockResolvedValue({ table: occupied });
+    expect(await archive(table)).toEqual({ problem: { kind: "conflict" }, table: occupied });
+    expect(store.remove).not.toHaveBeenCalled();
+  });
+
+  it("looks whether an archiving without an answer has arrived", async () => {
+    api.archiveTable.mockRejectedValue(new ApiError(0));
+    store.refresh.mockResolvedValueOnce({ problem: { kind: "notFound" } }).mockResolvedValueOnce({ table });
+    expect(await archive(table)).toEqual({});
+    expect(await archive(table)).toEqual({ problem: { kind: "offline" }, table });
+  });
+
+  it("does not read the table again after a refusal that says nothing about it", async () => {
+    api.archiveTable.mockRejectedValue(new ApiError(403));
+    expect(await archive(table)).toEqual({ problem: { kind: "forbidden" } });
+    expect(store.refresh).not.toHaveBeenCalled();
   });
 });

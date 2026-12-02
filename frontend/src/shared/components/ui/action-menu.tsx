@@ -14,6 +14,8 @@ export type MenuItem = Readonly<{
   onSelect: () => void;
   /** Why the action is not possible at the moment. */
   unavailable?: string;
+  /** An action that cannot be taken back. */
+  danger?: boolean;
 }>;
 
 type ActionMenuProps = Readonly<{
@@ -60,7 +62,7 @@ export function ActionMenu({ label, title, items, className = "", menuClassName 
                 type="button"
                 disabled={item.unavailable !== undefined}
                 onClick={() => select(item)}
-                className="flex min-h-11 w-full items-center gap-2.5 rounded-[11px] px-2.5 py-1 text-start text-sm enabled:hover:bg-surface-muted focus-visible:outline-2 focus-visible:outline-brand-text disabled:cursor-not-allowed disabled:text-fg-muted"
+                className={`flex min-h-11 w-full items-center gap-2.5 rounded-[11px] px-2.5 py-1 text-start text-sm enabled:hover:bg-surface-muted focus-visible:outline-2 focus-visible:outline-brand-text disabled:cursor-not-allowed disabled:text-fg-muted ${item.danger ? "enabled:text-danger" : ""}`}
               >
                 <LineIcon paths={item.icon} className="size-5 shrink-0" />
                 <span>

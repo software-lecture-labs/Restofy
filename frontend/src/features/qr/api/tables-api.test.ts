@@ -7,6 +7,7 @@ vi.mock("@/shared/lib/api", () => ({ apiRequest, apiFile }));
 vi.mock("@/features/auth", () => ({ withStaffSession }));
 
 import {
+  archiveTable,
   createQrCode,
   createTable,
   listTables,
@@ -100,12 +101,19 @@ describe("a single table", () => {
     });
   });
 
+  it("is archived only from the state the person saw", async () => {
+    apiRequest.mockResolvedValue(undefined);
+    await archiveTable(known);
+    expect(apiRequest).toHaveBeenCalledWith("/api/v1/qr/tables/t%2F1?version=4", { method: "DELETE" });
+  });
+
   it("always uses the session of the person", async () => {
     await readTable("1");
     await createTable({ number: "7", name: "", capacity: null });
     await updateTable(known, known);
     await setTableActive(known, true);
-    expect(withStaffSession).toHaveBeenCalledTimes(4);
+    await archiveTable(known);
+    expect(withStaffSession).toHaveBeenCalledTimes(5);
   });
 });
 

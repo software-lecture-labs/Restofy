@@ -285,7 +285,8 @@
       "qrOff": "QR'ı kapat",
       "qrOn": "QR'ı aç",
       "activateWithNewQr": "QR oluştur ve aktif et",
-      "activateWithQr": "QR'ı aç ve aktif et"
+      "activateWithQr": "QR'ı aç ve aktif et",
+      "archive": "Masayı sil"
     },
     "form": {
       "new": "Yeni masa",
@@ -319,7 +320,8 @@
       "qrOn": "QR açıldı",
       "qrOff": "QR kapatıldı",
       "qrRotated": "QR yenilendi",
-      "activatedWithQr": "QR oluşturuldu, masa aktif"
+      "activatedWithQr": "QR oluşturuldu, masa aktif",
+      "archived": "Masa silindi"
     },
     "qrDialog": {
       "active": "QR aktif.",
@@ -333,6 +335,16 @@
       "rotateText": "Basılı QR artık çalışmaz, yenisini indirip masaya koyman gerekir. Açık oturumlar sürer.",
       "cancel": "Vazgeç",
       "rotate": "QR'ı yenile"
+    },
+    "archiveDialog": {
+      "title": "{table} silinsin mi?",
+      "text": "Masa listeden kalkar, QR'ı iptal edilir ve masa numarası yeniden kullanılabilir. Geçmiş kayıtlar korunur.",
+      "confirm": "Masayı sil"
+    },
+    "archiveRefused": {
+      "occupied": "{table} silinemedi: masada açık oturum var.",
+      "cleaning": "{table} temizlik bitmeden silinemez.",
+      "changed": "{table} bu sırada değişti, silinmedi. Güncel hâline bakıp tekrar deneyin."
     }
   }
 }

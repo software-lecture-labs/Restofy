@@ -18,6 +18,7 @@ const icons = {
   qr: ["M4 4h6v6H4z", "M14 4h6v6h-6z", "M4 14h6v6H4z", "M14 14h2v2", "M20 14v6h-6"],
   rotate: ["M4 4h6v6H4z", "M20 13a6 6 0 1 1-2-4.5", "M20 5v4h-4"],
   add: ["M12 5v14", "M5 12h14"],
+  archive: ["M4 7h16", "M9 7V4h6v3", "M6 7l1 13h10l1-13"],
 };
 
 type Props = Readonly<{ table: Table; title: string; actions: TableActions }>;
@@ -115,19 +116,35 @@ function More({
   return <ActionMenu label={labelOf(t("more"))} title={t("more")} items={items} {...classNames} />;
 }
 
+/** Deleting a table; not while people sit at it or it is being cleaned. */
+function useArchiveItem({ status }: Table, actions: TableActions): MenuItem {
+  const t = useTranslations("tables.actions");
+  return {
+    key: "archive",
+    label: t("archive"),
+    icon: icons.archive,
+    onSelect: actions.archive,
+    danger: true,
+    unavailable: status === "occupied" || status === "cleaning" ? t(status) : undefined,
+  };
+}
+
 /** What the menu of a passive table offers; the rest of its actions wait until it is in use again. */
-function usePassiveItems(actions: TableActions): MenuItem[] {
+function usePassiveItems(table: Table, actions: TableActions): MenuItem[] {
   const t = useTranslations("tables.actions");
   return [
     ...(actions.code ? [{ key: "preview", label: t("previewQr"), icon: icons.eye, onSelect: actions.previewQr }] : []),
     { key: "refresh", label: t("refresh"), icon: icons.refresh, onSelect: actions.refresh },
     { key: "edit", label: t("edit"), icon: icons.edit, onSelect: actions.edit },
+    useArchiveItem(table, actions),
   ];
 }
 
-/** What the menu of a table in use offers: its code, and on a card also taking it out of use. */
-function useItems({ status }: Table, actions: TableActions, { onCard }: Readonly<{ onCard: boolean }>): MenuItem[] {
+/** What the menu of a table in use offers: its code, on a card also taking it out of use, and deleting it. */
+function useItems(table: Table, actions: TableActions, { onCard }: Readonly<{ onCard: boolean }>): MenuItem[] {
   const t = useTranslations("tables.actions");
+  const archive = useArchiveItem(table, actions);
+  const { status } = table;
   const { code } = actions;
   const qr: MenuItem[] =
     code === undefined
@@ -145,7 +162,7 @@ function useItems({ status }: Table, actions: TableActions, { onCard }: Readonly
               onSelect: () => actions.setQrActive(code.status !== "active"),
             },
           ];
-  if (!onCard || status === "passive") return qr;
+  if (!onCard || status === "passive") return [...qr, archive];
   return [
     ...qr,
     {
@@ -155,12 +172,13 @@ function useItems({ status }: Table, actions: TableActions, { onCard }: Readonly
       onSelect: () => actions.setActive(false),
       unavailable: status === "free" ? undefined : t(status),
     },
+    archive,
   ];
 }
 
 /** The actions on the card of a table. */
 export function CardActions({ table, title, actions }: Props) {
-  const passiveItems = usePassiveItems(actions);
+  const passiveItems = usePassiveItems(table, actions);
   const items = useItems(table, actions, { onCard: true });
   if (table.status === "passive") {
     return (
@@ -188,7 +206,7 @@ export function CardActions({ table, title, actions }: Props) {
 /** The switch and the actions at the end of a line. */
 export function RowActions({ table, title, actions }: Props) {
   const t = useTranslations("tables.actions");
-  const passiveItems = usePassiveItems(actions);
+  const passiveItems = usePassiveItems(table, actions);
   const items = useItems(table, actions, { onCard: false });
   const passive = table.status === "passive";
   const inUse = table.status === "occupied" || table.status === "cleaning";
@@ -217,7 +235,7 @@ export function RowActions({ table, title, actions }: Props) {
           <>
             <QrButtons title={title} actions={actions} />
             <RefreshAndEdit title={title} actions={actions} />
-            {items.length > 0 && <More title={title} items={items} menuClassName={menuClassName} />}
+            <More title={title} items={items} menuClassName={menuClassName} />
           </>
         )}
       </div>
