@@ -24,7 +24,7 @@ export function SegmentedControl<T extends string>({
   className = "",
 }: SegmentedControlProps<T>) {
   return (
-    <div role="group" aria-label={label} className={`flex gap-0.5 rounded-[14px] border border-line p-[3px] ${className}`}>
+    <fieldset aria-label={label} className={`flex min-w-min gap-0.5 rounded-[14px] border border-line p-[3px] ${className}`}>
       {options.map((option) => (
         <button
           key={option.value}
@@ -38,6 +38,6 @@ export function SegmentedControl<T extends string>({
           {option.icon ? <LineIcon paths={option.icon} className="size-5" /> : option.label}
         </button>
       ))}
-    </div>
+    </fieldset>
   );
 }
