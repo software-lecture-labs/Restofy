@@ -11,6 +11,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.cloud.gateway.server.mvc.config.GatewayMvcProperties;
+import org.springframework.cloud.gateway.server.mvc.config.RouteProperties;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.http.MediaType;
 import org.springframework.test.annotation.DirtiesContext;
@@ -25,7 +26,6 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
-import java.util.HashSet;
 import java.util.Properties;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -94,11 +94,12 @@ class ApiGatewayRoutingTests {
     @Test
     void productionPropertiesBindExactlyTwelveUniqueMvcRoutesUsingEnvironmentUris() throws Exception {
         var routes = routeProperties.getRoutes();
+        var routeIds = routes.stream().map(RouteProperties::getId).collect(Collectors.toSet());
         assertEquals(12, routes.size());
         assertTrue(routeProperties.getRoutesMap().isEmpty());
-        assertEquals(12, new HashSet<>(routes.stream().map(route -> route.getId()).toList()).size());
+        assertEquals(12, routeIds.size());
         assertEquals(GatewayDownstreams.ROUTES.stream().map(GatewayDownstreams.Route::service).collect(Collectors.toSet()),
-                routes.stream().map(route -> route.getId()).collect(Collectors.toSet()));
+                routeIds);
         assertNotNull(context.getServletContext());
         assertTrue(context.getBeansOfType(DataSource.class).isEmpty(), "Gateway tests must not create a database");
         var source = new Properties();

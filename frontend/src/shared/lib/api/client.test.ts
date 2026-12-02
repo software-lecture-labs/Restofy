@@ -73,7 +73,7 @@ describe("api client", () => {
       .mockResolvedValueOnce(json({ ok: true }));
     const { apiRequest } = await load();
 
-    await apiRequest("/api/v1/kitchen/orders/1/mark-ready", { method: "PATCH", idempotencyKey: "key-1" });
+    await apiRequest("/api/v1/kitchen/orders/1/mark-ready", { method: "PATCH", headers: { "Idempotency-Key": "key-1" } });
 
     const sent = fetchMock.mock.calls.filter(([url]) => url === "/api/v1/kitchen/orders/1/mark-ready");
     expect(sent.map(([, init]) => init.headers)).toEqual([
@@ -276,5 +276,67 @@ describe("apiFile", () => {
     const { apiFile } = await load();
 
     await expect(apiFile("/x")).rejects.toMatchObject({ status: 503, retryAfterSeconds: 5 });
+  });
+});
+
+describe("problem details", () => {
+  const problem = (body: unknown, status = 409) =>
+    new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/problem+json" } });
+  const commandId = "6e0d6a42-0000-4000-8000-0000000000c1";
+
+  it("keeps the code, the command id and the blockers of a refusal", async () => {
+    fetchMock.mockResolvedValueOnce(
+      problem({ code: "CLOSURE_BLOCKED", commandId, blockers: ["UNPAID_BALANCE"], detail: "free text" }),
+    );
+    const { apiRequest } = await load();
+
+    await expect(apiRequest("/api/v1/waiters/tables")).rejects.toMatchObject({
+      status: 409,
+      code: "CLOSURE_BLOCKED",
+      details: { commandId, blockers: ["UNPAID_BALANCE"] },
+    });
+  });
+
+  it("leaves out whatever is not a well-formed code or id", async () => {
+    fetchMock.mockResolvedValueOnce(problem({ code: "<b>x</b>", commandId: "1; drop", blockers: ["OK_ONE", 3, "bad code"] }));
+    const { apiRequest } = await load();
+
+    const failure = await apiRequest("/x").catch((error: unknown) => error);
+    expect(failure).toMatchObject({ details: { blockers: ["OK_ONE"] } });
+    expect((failure as { code?: string }).code).toBeUndefined();
+    expect((failure as { details: object }).details).not.toHaveProperty("commandId");
+  });
+
+  it("survives a problem body that is not JSON", async () => {
+    fetchMock.mockResolvedValueOnce(
+      new Response("oops", { status: 502, headers: { "Content-Type": "application/problem+json" } }),
+    );
+    const { apiRequest } = await load();
+
+    await expect(apiRequest("/x")).rejects.toMatchObject({ status: 502, details: undefined });
+  });
+
+  it("never reads a body that is not a problem document", async () => {
+    fetchMock.mockResolvedValueOnce(json({ code: "SECRET_LOOKING" }, 500));
+    const { apiRequest } = await load();
+
+    await expect(apiRequest("/x")).rejects.toMatchObject({ status: 500, details: undefined });
+  });
+
+  it("sends the extra headers of an endpoint without letting them replace its own", async () => {
+    fetchMock.mockResolvedValueOnce(csrf("tok")).mockResolvedValueOnce(json({}));
+    const { apiRequest } = await load();
+
+    await apiRequest("/api/v1/waiters/calls/1/claim", {
+      method: "POST",
+      body: { expectedVersion: 0 },
+      headers: { "Idempotency-Key": "key-12345", "X-CSRF-TOKEN": "forged" },
+    });
+
+    expect(fetchMock.mock.calls[1][1].headers).toEqual({
+      "Idempotency-Key": "key-12345",
+      "Content-Type": "application/json",
+      "X-CSRF-TOKEN": "tok",
+    });
   });
 });

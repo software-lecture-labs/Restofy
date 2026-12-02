@@ -1,7 +1,7 @@
 import { Suspense } from "react";
 import { MenuShell, ProductDetailScreen } from "@/features/menu";
 
-async function ProductPageContent({ params }: PageProps<"/menu/[restaurantRef]/products/[productId]">) {
+async function ProductPageContent({ params }: Readonly<PageProps<"/menu/[restaurantRef]/products/[productId]">>) {
   const { restaurantRef, productId } = await params;
   return (
     <MenuShell restaurantRef={restaurantRef}>
@@ -10,7 +10,7 @@ async function ProductPageContent({ params }: PageProps<"/menu/[restaurantRef]/p
   );
 }
 
-export default function ProductPage(props: PageProps<"/menu/[restaurantRef]/products/[productId]">) {
+export default function ProductPage(props: Readonly<PageProps<"/menu/[restaurantRef]/products/[productId]">>) {
   return (
     <Suspense>
       <ProductPageContent {...props} />

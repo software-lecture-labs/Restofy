@@ -18,7 +18,7 @@ async function OrderRoute({ params }: Readonly<{ params: Promise<{ orderId: stri
   return <OrderDetailScreen orderId={orderId} />;
 }
 
-export default function OrderPage({ params }: PageProps<"/table/orders/[orderId]">) {
+export default function OrderPage({ params }: Readonly<PageProps<"/table/orders/[orderId]">>) {
   return (
     <Suspense fallback={null}>
       <OrderRoute params={params} />

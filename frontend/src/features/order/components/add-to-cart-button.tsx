@@ -80,11 +80,9 @@ export function AddToCartButton({
       >
         {pending ? t("adding") : t("add")}
       </Button>
-      {added ? (
-        <p role="status" className="text-sm text-brand-text">
-          {t("added", { name: productName })}
-        </p>
-      ) : null}
+      <output className={added ? "text-sm text-brand-text" : "sr-only"}>
+        {added ? t("added", { name: productName }) : null}
+      </output>
       {problem ? <ProblemNotice problem={problem} /> : null}
     </div>
   );

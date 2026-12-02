@@ -46,13 +46,13 @@ export function readOrder(orderId: string): Promise<KitchenOrderDetail> {
 /** WAITING to PREPARING. A repeat of the same command (same key) comes back unchanged. */
 export function startPreparation(orderId: string, key: string): Promise<KitchenOrderDetail> {
   const path = `${orderPath(orderId)}/start-preparation`;
-  return withStaffSession(() => apiRequest<KitchenOrderDetail>(path, { method: "PATCH", idempotencyKey: key }));
+  return withStaffSession(() => apiRequest<KitchenOrderDetail>(path, { method: "PATCH", headers: { "Idempotency-Key": key } }));
 }
 
 /** PREPARING to READY. A WAITING order cannot be marked ready. */
 export function markReady(orderId: string, key: string): Promise<KitchenOrderDetail> {
   const path = `${orderPath(orderId)}/mark-ready`;
-  return withStaffSession(() => apiRequest<KitchenOrderDetail>(path, { method: "PATCH", idempotencyKey: key }));
+  return withStaffSession(() => apiRequest<KitchenOrderDetail>(path, { method: "PATCH", headers: { "Idempotency-Key": key } }));
 }
 
 /** The kitchen's own requests to cancel the order, newest first. */
@@ -68,7 +68,7 @@ export function requestCancellation(
 ): Promise<CancellationRequest> {
   const path = `${orderPath(orderId)}/cancellation-requests`;
   return withStaffSession(() =>
-    apiRequest<CancellationRequest>(path, { method: "POST", body: input, idempotencyKey: key }),
+    apiRequest<CancellationRequest>(path, { method: "POST", body: input, headers: { "Idempotency-Key": key } }),
   );
 }
 
@@ -100,7 +100,7 @@ export function listWaste(page: number, productId?: string, recordedFrom?: strin
 
 export function recordWaste(productId: string, quantity: number, reasonCode: WasteReason, description: string, key: string): Promise<WasteRecord> {
   return withStaffSession(() => apiRequest<WasteRecord>("/api/v1/kitchen/waste", {
-    method: "POST", body: { productId, quantity, reasonCode, description: description.trim() || null }, idempotencyKey: key,
+    method: "POST", body: { productId, quantity, reasonCode, description: description.trim() || null }, headers: { "Idempotency-Key": key },
   }));
 }
 
@@ -117,7 +117,7 @@ export function answerOrderCancellation(
 ): Promise<OrderCancellation> {
   const path = `${orderPath(orderId)}/order-cancellations/${encodeURIComponent(cancellationId)}/answer`;
   return withStaffSession(() =>
-    apiRequest<OrderCancellation>(path, { method: "POST", body: { decision }, idempotencyKey: key }),
+    apiRequest<OrderCancellation>(path, { method: "POST", body: { decision }, headers: { "Idempotency-Key": key } }),
   );
 }
 
@@ -141,6 +141,6 @@ export function changeAvailability(
 ): Promise<AvailabilityReceipt> {
   const path = `${productPath(productId)}/availability`;
   return withStaffSession(() =>
-    apiRequest<AvailabilityReceipt>(path, { method: "PATCH", body: change, idempotencyKey: key }),
+    apiRequest<AvailabilityReceipt>(path, { method: "PATCH", body: change, headers: { "Idempotency-Key": key } }),
   );
 }

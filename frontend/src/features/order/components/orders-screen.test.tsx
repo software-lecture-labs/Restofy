@@ -51,7 +51,8 @@ describe("OrdersScreen", () => {
     renderOrders();
     await screen.findByRole("link", { name: /ORD-000007/ });
 
-    fireEvent.click(screen.getByRole("button", { name: "Tamamlanan" }));
+    const views = within(screen.getByRole("group", { name: "Sipariş listesi" }));
+    fireEvent.click(views.getByRole("button", { name: "Tamamlanan" }));
     await waitFor(() => expect(api.listOrders).toHaveBeenLastCalledWith("completed"));
     expect(screen.getByRole("button", { name: "Tamamlanan" })).toHaveAttribute("aria-pressed", "true");
 
@@ -66,7 +67,7 @@ describe("OrdersScreen", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Tamamlanan" }));
 
-    expect(await screen.findByText("Siparişlerin yükleniyor…")).toBeInTheDocument();
+    expect(await screen.findByRole("status")).toHaveTextContent("Siparişlerin yükleniyor…");
     expect(screen.queryByRole("link", { name: /ORD-000007/ })).not.toBeInTheDocument();
   });
 

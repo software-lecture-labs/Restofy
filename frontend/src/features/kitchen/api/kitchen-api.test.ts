@@ -39,11 +39,11 @@ describe("kitchen api contract", () => {
     await api.markReady(ORDER, KEY);
     expect(client.apiRequest).toHaveBeenNthCalledWith(1, `/api/v1/kitchen/orders/${ORDER}/start-preparation`, {
       method: "PATCH",
-      idempotencyKey: KEY,
+      headers: { "Idempotency-Key": KEY },
     });
     expect(client.apiRequest).toHaveBeenNthCalledWith(2, `/api/v1/kitchen/orders/${ORDER}/mark-ready`, {
       method: "PATCH",
-      idempotencyKey: KEY,
+      headers: { "Idempotency-Key": KEY },
     });
   });
 
@@ -53,12 +53,12 @@ describe("kitchen api contract", () => {
     expect(client.apiRequest).toHaveBeenNthCalledWith(1, `/api/v1/kitchen/orders/${ORDER}/cancellation-requests`, {
       method: "POST",
       body: { reasonCode: "OTHER", reasonText: "Masa kalktı" },
-      idempotencyKey: KEY,
+      headers: { "Idempotency-Key": KEY },
     });
     expect(client.apiRequest).toHaveBeenNthCalledWith(2, `/api/v1/kitchen/orders/${ORDER}/order-cancellations/c-1/answer`, {
       method: "POST",
       body: { decision: "REJECTED" },
-      idempotencyKey: KEY,
+      headers: { "Idempotency-Key": KEY },
     });
   });
 
@@ -76,7 +76,7 @@ describe("kitchen api contract", () => {
     expect(client.apiRequest.mock.calls[3][1]).toEqual({
       method: "PATCH",
       body: { status: "AVAILABLE", expectedVersion: 4 },
-      idempotencyKey: KEY,
+      headers: { "Idempotency-Key": KEY },
     });
   });
 
@@ -96,7 +96,7 @@ describe("kitchen api contract", () => {
     expect(client.apiRequest.mock.calls[0][0]).toContain(`productId=${PRODUCT}`);
     expect(client.apiRequest.mock.calls[1]).toEqual(["/api/v1/kitchen/waste", {
       method: "POST", body: { productId: PRODUCT, quantity: 3, reasonCode: "SPOILAGE", description: "bozuldu" },
-      idempotencyKey: KEY,
+      headers: { "Idempotency-Key": KEY },
     }]);
     expect(client.apiRequest.mock.calls[2][0]).toBe("/api/v1/kitchen/reports/daily?date=2026-12-02&timeZone=Europe%2FIstanbul");
     expect(auth.withStaffSession).toHaveBeenCalledTimes(3);

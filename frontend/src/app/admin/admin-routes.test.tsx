@@ -14,6 +14,13 @@ vi.mock("@/features/auth", () => ({
 }));
 vi.mock("@/features/qr", () => ({ TablesScreen: () => <p>tables screen</p> }));
 vi.mock("@/features/kitchen", () => ({ KitchenScreen: () => <p>kitchen screen</p> }));
+vi.mock("@/features/waiter", () => ({
+  WaiterPanel: ({ children }: { children: ReactNode }) => <div data-testid="waiter-panel">{children}</div>,
+  WaiterTablesScreen: () => <p>waiter tables</p>,
+  WaiterCallsScreen: () => <p>waiter calls</p>,
+  WaiterQueueScreen: () => <p>waiter queue</p>,
+  WaiterOrdersScreen: () => <p>waiter orders</p>,
+}));
 vi.mock("next-intl/server", () => ({ getTranslations: async (scope: string) => (key: string) => `${scope}.${key}` }));
 vi.mock("@/shared/lib/theme/actions", () => ({ setTheme: vi.fn() }));
 
@@ -22,7 +29,11 @@ import AdminLayout, { metadata } from "./layout";
 import * as menu from "./menu/page";
 import AdminIndexPage from "./page";
 import * as tables from "./tables/page";
+import * as waiterCalls from "./waiter/calls/page";
+import WaiterLayout from "./waiter/layout";
+import * as waiterOrders from "./waiter/orders/page";
 import * as waiter from "./waiter/page";
+import * as waiterQueue from "./waiter/queue/page";
 
 describe("admin routes", () => {
   it("keeps the panel out of search engines", () => {
@@ -37,7 +48,6 @@ describe("admin routes", () => {
   it.each([
     ["tables", tables, "Masalar"],
     ["kitchen", kitchen, "Mutfak"],
-    ["waiter", waiter, "Garson"],
     ["menu", menu, "Menü yönetimi"],
   ])("renders %s inside the panel, behind the session check, with its own title", async (key, page, heading) => {
     renderWithIntl(
@@ -47,6 +57,25 @@ describe("admin routes", () => {
     );
     expect(within(screen.getByTestId("gate")).getByRole("heading", { level: 1, name: heading })).toBeInTheDocument();
     expect(await page.generateMetadata()).toEqual({ title: `admin.sections.${key}.title | Restofy` });
+  });
+
+  it.each([
+    [waiter, "waiter tables", "admin.sections.waiter.title | Restofy"],
+    [waiterCalls, "waiter calls", "waiter.pages.calls | admin.sections.waiter.title | Restofy"],
+    [waiterQueue, "waiter queue", "waiter.pages.queue | admin.sections.waiter.title | Restofy"],
+    [waiterOrders, "waiter orders", "waiter.pages.orders | admin.sections.waiter.title | Restofy"],
+  ])("renders the waiter screen %# inside the waiter section of the panel", async (page, text, title) => {
+    renderWithIntl(
+      <AdminLayout>
+        <WaiterLayout>
+          <page.default />
+        </WaiterLayout>
+      </AdminLayout>,
+    );
+    const gate = screen.getByTestId("gate");
+    expect(within(gate).getByRole("heading", { level: 1, name: "Garson" })).toBeInTheDocument();
+    expect(within(screen.getByTestId("waiter-panel")).getByText(text)).toBeInTheDocument();
+    expect(await page.generateMetadata()).toEqual({ title });
   });
 
   it("shows the tables on their page", () => {
