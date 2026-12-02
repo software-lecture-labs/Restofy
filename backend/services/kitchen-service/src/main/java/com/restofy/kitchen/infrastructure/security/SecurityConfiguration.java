@@ -25,6 +25,7 @@ import org.springframework.security.web.access.intercept.AuthorizationFilter;
 import org.springframework.security.web.authentication.AnonymousAuthenticationFilter;
 import org.springframework.security.web.authentication.HttpStatusEntryPoint;
 import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
+import org.springframework.scheduling.annotation.EnableScheduling;
 import org.springframework.web.servlet.HandlerExceptionResolver;
 
 import java.time.Clock;
@@ -45,7 +46,8 @@ import java.time.Clock;
  * ({@link OrderEventSecurityConfiguration}), which accepts only Order's signed service identity and no staff cookie.
  */
 @Configuration(proxyBeanMethods = false)
-@EnableConfigurationProperties(KitchenAuthProperties.class)
+@EnableConfigurationProperties({KitchenAuthProperties.class, KitchenRateLimitProperties.class})
+@EnableScheduling
 public class SecurityConfiguration {
 	private static final String KITCHEN_PATH = "/api/v1/kitchen/**";
 	private static final Logger LOG = LoggerFactory.getLogger(SecurityConfiguration.class);
@@ -64,7 +66,8 @@ public class SecurityConfiguration {
 
 	@Bean
 	SecurityFilterChain kitchenSecurityFilterChain(HttpSecurity http, KitchenAuthProperties auth,
-			StaffSessionCheck sessions, Clock clock,
+			StaffSessionCheck sessions, Clock clock, KitchenRateLimitProperties rateLimits,
+			KitchenRateLimitStore rateLimitStore,
 			@Qualifier("handlerExceptionResolver") HandlerExceptionResolver errors) {
 		StaffCsrfProtection csrf = new StaffCsrfProtection(auth.allowedOrigins(), clock);
 		var authenticator = new StaffSessionAuthenticator(new StaffTokenVerifier(auth, clock), sessions, clock);
@@ -82,6 +85,8 @@ public class SecurityConfiguration {
 				// After authorization: Auth is asked only about a request that would otherwise be carried out.
 				.addFilterAfter(new StaffSessionConfirmationFilter(authenticator, staffRoutes,
 						StaffReadEndpoints.matcher(), errors), AuthorizationFilter.class)
+				.addFilterAfter(new KitchenRateLimitFilter(rateLimits, rateLimitStore),
+						StaffSessionConfirmationFilter.class)
 				.exceptionHandling(e -> e
 						.authenticationEntryPoint(new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED))
 						// A plain status: sendError would dispatch to /error and could turn the 403 into another answer.

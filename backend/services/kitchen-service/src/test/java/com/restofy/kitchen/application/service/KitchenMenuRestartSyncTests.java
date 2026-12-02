@@ -191,7 +191,10 @@ class KitchenMenuRestartSyncTests {
 				context.getBeansOfType(hook).forEach((name, bean) -> assertFalse(
 						bean.getClass().getName().startsWith("com.restofy.kitchen"), "Kitchen defines a startup hook: " + name));
 			}
-			assertTrue(context.getBeansOfType(ScheduledAnnotationBeanPostProcessor.class).isEmpty(), "scheduling is not enabled");
+			var schedulers = context.getBeansOfType(ScheduledAnnotationBeanPostProcessor.class);
+			assertEquals(1, schedulers.size(), "only the rate limit maintenance scheduler is enabled");
+			assertEquals(1, schedulers.values().iterator().next().getScheduledTasks().size(),
+					"only rate limit counter cleanup runs in the background");
 			assertEquals(0, menu.commandCalls());
 			assertEquals(0, menu.listCalls());
 		}

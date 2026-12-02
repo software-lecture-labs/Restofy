@@ -34,7 +34,8 @@ public class OrderEventSecurityConfiguration {
 	@SuppressWarnings("java:S4502")
 	@Bean
 	@Order(1)
-	SecurityFilterChain orderEventSecurityFilterChain(HttpSecurity http, OrderCallerVerifier verifier) {
+	SecurityFilterChain orderEventSecurityFilterChain(HttpSecurity http, OrderCallerVerifier verifier,
+			KitchenRateLimitProperties rateLimits, KitchenRateLimitStore rateLimitStore) {
 		http
 				.securityMatcher(PathPatternRequestMatcher.withDefaults().matcher(PATH))
 				.sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
@@ -45,6 +46,7 @@ public class OrderEventSecurityConfiguration {
 				.requestCache(AbstractHttpConfigurer::disable)
 				.exceptionHandling(e -> e.authenticationEntryPoint(new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED)))
 				.addFilterBefore(new OrderEventAuthenticationFilter(verifier), AuthorizationFilter.class)
+				.addFilterAfter(new OrderEventRateLimitFilter(rateLimits, rateLimitStore), AuthorizationFilter.class)
 				.authorizeHttpRequests(a -> a
 						.requestMatchers(HttpMethod.POST).hasAuthority(AUTHORITY)
 						.anyRequest().denyAll())

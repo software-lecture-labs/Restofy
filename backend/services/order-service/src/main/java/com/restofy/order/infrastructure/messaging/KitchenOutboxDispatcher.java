@@ -1,6 +1,7 @@
 package com.restofy.order.infrastructure.messaging;
 
 import com.restofy.order.infrastructure.client.KitchenEventsHttpClient;
+import com.restofy.order.infrastructure.client.KitchenEventsHttpClient.DeliveryResponse;
 import com.restofy.order.infrastructure.config.KitchenRestaurantScope;
 import com.restofy.order.infrastructure.config.RestClientProperties;
 import com.restofy.order.infrastructure.persistence.KitchenOutboxDeliveryStore;
@@ -23,6 +24,7 @@ public class KitchenOutboxDispatcher {
     static final int MAX_ATTEMPTS = 5;
     private static final int BATCH_SIZE = 8;
     private static final int TRANSPORT_UNAVAILABLE = 0;
+    private static final Duration RATE_LIMIT_FALLBACK = Duration.ofSeconds(30);
 
     private final KitchenOutboxDeliveryStore store;
     private final KitchenEventsHttpClient kitchen;
@@ -63,20 +65,41 @@ public class KitchenOutboxDispatcher {
             completeFailure(attempt, "KITCHEN_INVALID_OUTBOX_EVENT", null);
             return;
         }
-        int status = send(attempt, body);
+        DeliveryResponse response = send(attempt, body);
+        int status = response.status();
         if (status == 204) {
             store.complete(attempt, null, null);
+            return;
+        }
+        if (status == 429) {
+            completeDeferred(attempt, "KITCHEN_HTTP_429",
+                    response.retryAfter() == null ? RATE_LIMIT_FALLBACK : response.retryAfter());
+            return;
+        }
+        if (status == 503 && response.rateLimitUnavailable()) {
+            Duration retryAfter = response.retryAfter();
+            completeDeferred(attempt, "KITCHEN_RATE_LIMIT_UNAVAILABLE",
+                    retryAfter == null || retryAfter.compareTo(RATE_LIMIT_FALLBACK) < 0 ? RATE_LIMIT_FALLBACK : retryAfter);
             return;
         }
         String code = status == TRANSPORT_UNAVAILABLE ? "KITCHEN_TRANSPORT_UNAVAILABLE" : "KITCHEN_HTTP_" + status;
         completeFailure(attempt, code, retryDelay(status, attempt.number()));
     }
 
-    private int send(Attempt attempt, byte[] body) {
+    private DeliveryResponse send(Attempt attempt, byte[] body) {
         try {
             return kitchen.send(attempt.restaurantId(), body);
         } catch (RestClientException _) {
-            return TRANSPORT_UNAVAILABLE;
+            return new DeliveryResponse(TRANSPORT_UNAVAILABLE, null, false);
+        }
+    }
+
+    /** A rate-limit deferral uses no attempt and has no end, so every recorded one is logged (never the order's content). */
+    private void completeDeferred(Attempt attempt, String code, Duration retryAfter) {
+        if (store.completeDeferred(attempt, code, retryAfter)) {
+            log.warn("Kitchen event delivery deferred: restaurantId={} orderId={} eventId={} eventType={} code={} retryAfterSeconds={}",
+                    attempt.restaurantId(), attempt.orderId(), attempt.eventId(), attempt.eventType(), code,
+                    retryAfter.toSeconds());
         }
     }
 
@@ -94,7 +117,7 @@ public class KitchenOutboxDispatcher {
         if (status == 401 || status == 403 || status == 404) {
             return Duration.ofSeconds(30L << (attempt - 1));
         }
-        if (status == TRANSPORT_UNAVAILABLE || status == 408 || status == 429 || status >= 500 && status < 600) {
+        if (status == TRANSPORT_UNAVAILABLE || status == 408 || status >= 500 && status < 600) {
             return Duration.ofSeconds(5L << (attempt - 1));
         }
         return null;

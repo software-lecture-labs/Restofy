@@ -108,4 +108,21 @@ public class KitchenOutboxDeliveryStore {
                 """, status, error, delivered, delay, attempt.deliveryId(), attempt.eventId(), attempt.number(),
                 attempt.restaurantId(), Timestamp.from(attempt.leaseUntil())) == 1;
     }
+
+    /** Confirmed rate-limit deferrals consume no terminal attempt; the existing due time persists the cooldown. */
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public boolean completeDeferred(Attempt attempt, String code, Duration retryAfter) {
+        long delayMillis = Math.clamp(retryAfter.toMillis(), 1_000L, 3_600_000L);
+        return jdbc.update("""
+                UPDATE outbox_deliveries d SET status = 'PENDING', attempt_count = d.attempt_count - 1,
+                    last_error_code = ?, delivered_at = NULL,
+                    next_attempt_at = statement_timestamp() + (CAST(? AS bigint) * interval '1 millisecond')
+                FROM outbox_events e
+                WHERE d.id = ? AND d.event_id = ? AND d.attempt_count = ? AND d.attempt_count > 0
+                    AND d.status = 'PENDING' AND d.destination = 'KITCHEN' AND e.id = d.event_id
+                    AND e.restaurant_id = ? AND d.next_attempt_at = ?
+                    AND d.next_attempt_at > statement_timestamp()
+                """, code, delayMillis, attempt.deliveryId(), attempt.eventId(), attempt.number(),
+                attempt.restaurantId(), Timestamp.from(attempt.leaseUntil())) == 1;
+    }
 }
