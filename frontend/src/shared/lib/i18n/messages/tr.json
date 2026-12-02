@@ -18,10 +18,18 @@
       "empty": "Bu sayfanın içeriği henüz eklenmedi."
     },
     "sections": {
-      "tables": { "title": "Masalar" },
-      "kitchen": { "title": "Mutfak" },
-      "waiter": { "title": "Garson" },
-      "menu": { "title": "Menü yönetimi" }
+      "tables": {
+        "title": "Masalar"
+      },
+      "kitchen": {
+        "title": "Mutfak"
+      },
+      "waiter": {
+        "title": "Garson"
+      },
+      "menu": {
+        "title": "Menü yönetimi"
+      }
     }
   },
   "theme": {
@@ -604,6 +612,374 @@
       "orders": "Siparişlerim",
       "order": "Sipariş ayrıntısı",
       "entry": "Masa oturumu"
+    }
+  },
+  "waiter": {
+    "onlyWaiters": "Bu bölüm garsonlar içindir. Garson hesabıyla giriş yaptığınızda masaları, çağrıları ve siparişleri burada görürsünüz.",
+    "updatedAt": "Son güncelleme {time}",
+    "refresh": "Şimdi yenile",
+    "tableTitle": "Masa {number}",
+    "tableFilter": "Masa",
+    "allTables": "Tüm masalar",
+    "pages": {
+      "label": "Garson ekranları",
+      "tables": "Masalar",
+      "calls": "Çağrılar",
+      "queue": "Servis kuyruğu",
+      "orders": "Siparişler",
+      "waiting": "{count, plural, other {# bekleyen}}"
+    },
+    "actions": {
+      "uncertainHint": "Aynı düğmeye yeniden basmak güvenlidir: aynı komut tekrar gönderilir, iş iki kez yapılmaz.",
+      "unknownTable": "bilinmeyen masa",
+      "claimed": "{table} çağrısını üstlendiniz.",
+      "resolved": "{table} çağrısı çözüldü.",
+      "served": "Sipariş {number} servis edildi.",
+      "serveUnknown": "Sipariş {number} için sonuç henüz belli değil. Tekrar servis etmeden önce sonucu sorgulayın.",
+      "serveNotRecorded": "Sipariş servisi bu komutu henüz kaydetmemiş. Sonuç hâlâ belirsiz; biraz sonra yeniden sorgulayın.",
+      "closed": "{table} kapatıldı, {guests, plural, other {# misafir oturumu}} sona erdi. Masa temizlik bekliyor.",
+      "reconciliation": "{table} kapandı ama sipariş servisi bir uyuşmazlık bildirdi. Kapanış geçerli; yöneticinize haber verin.",
+      "cleaned": "{table} temizlendi ve yeni müşteriye hazır.",
+      "cleanedInUse": "{table} için temizlik kaydedildi; masa bu arada yeniden kullanılmaya başlamış.",
+      "closing": "{table} için kapanış sürüyor. Sonuç birkaç saniye içinde masada görünecek.",
+      "tableNotRecorded": "Masa servisi bu komutu henüz kaydetmemiş. Sonuç hâlâ belirsiz; biraz sonra yeniden sorgulayın.",
+      "tableUnknown": "{table} için komutun sonucu henüz belli değil."
+    },
+    "codes": {
+      "VERSION_CONFLICT": "Çağrı bu sırada değişti. Liste yenilendi; güncel hâline bakıp tekrar deneyin.",
+      "CALL_ALREADY_CLAIMED": "Bu çağrıyı başka bir garson üstlendi.",
+      "CALL_ALREADY_RESOLVED": "Bu çağrı zaten çözülmüş.",
+      "INVALID_TRANSITION": "Bu çağrı masa kapandığı için sona erdi; artık işlem yapılamaz.",
+      "IDEMPOTENCY_KEY_REUSED": "Aynı komut farklı bilgilerle gönderildi. Ekranı yenileyip yeniden deneyin.",
+      "CALL_NOT_FOUND": "Çağrı bulunamadı.",
+      "TABLE_NOT_FOUND": "Masa bulunamadı.",
+      "ORDER_NOT_FOUND": "Sipariş bulunamadı.",
+      "SESSION_NOT_FOUND": "Masa oturumu bulunamadı.",
+      "SERVE_COMMAND_NOT_FOUND": "Bu servis komutu bulunamadı.",
+      "TABLE_COMMAND_NOT_FOUND": "Bu masa komutu bulunamadı.",
+      "ORDER_NOT_READY": "Sipariş mutfakta henüz hazır değil.",
+      "ORDER_CANCELLED": "Sipariş iptal edilmiş; servis edilemez.",
+      "ORDER_ALREADY_SERVED": "Sipariş zaten servis edilmiş.",
+      "ORDER_VERSION_CONFLICT": "Sipariş bu sırada değişti. Güncel hâline bakıp tekrar deneyin.",
+      "ORDER_SESSION_MISMATCH": "Sipariş bu masanın şu anki oturumuna ait değil.",
+      "ORDER_NOT_DELIVERABLE": "Sipariş servisi bu siparişi şu durumda teslim edilebilir saymıyor.",
+      "ORDER_COMMAND_CONFLICT": "Servis komutu sipariş servisinde başka bilgilerle kayıtlı. Ekranı yenileyin.",
+      "ORDER_REJECTED": "Sipariş servisi bu servisi kabul etmedi.",
+      "SERVE_IN_PROGRESS": "Bu servis komutu hâlâ işleniyor. Biraz bekleyip sonucu sorgulayın.",
+      "SERVE_RESULT_UNKNOWN": "Sipariş servisi yanıt vermedi; sipariş servis edilmiş de olabilir, edilmemiş de.",
+      "SESSION_NOT_OPEN": "Masanın oturumu artık açık değil ya da değişti. Masa yenilendi.",
+      "SESSION_VERSION_CONFLICT": "Masa oturumu bu sırada değişti. Güncel hâline bakıp tekrar deneyin.",
+      "SESSION_ALREADY_CLOSED": "Masa zaten kapatılmış.",
+      "SESSION_TABLE_MISMATCH": "Oturum bu masaya ait değil.",
+      "CLOSURE_BLOCKED": "Masa şu anda kapatılamaz. Önce aşağıdaki durumların çözülmesi gerekiyor.",
+      "TABLE_VERSION_CONFLICT": "Masa bu sırada değişti. Güncel hâline bakıp tekrar deneyin.",
+      "TABLE_NOT_CLEANING": "Masa temizlik beklemiyor.",
+      "TABLE_SESSION_ACTIVE": "Masada hâlâ açık bir oturum var; önce masa kapatılmalı.",
+      "COMMAND_CONFLICT": "Komut masa servisinde başka bilgilerle kayıtlı. Ekranı yenileyin.",
+      "QR_REJECTED": "Masa servisi bu işlemi kabul etmedi.",
+      "CLOSE_ALREADY_OPEN": "Bu masa için sonucu bekleyen bir kapatma komutu var. Önce onun sonucunu sorgulayın.",
+      "CLEAN_ALREADY_OPEN": "Bu masa için sonucu bekleyen bir temizlik komutu var. Önce onun sonucunu sorgulayın.",
+      "CLOSE_NOT_COMPLETED": "Masanın kapanışı henüz kesinleşmedi; temizlik ancak sonra işaretlenebilir.",
+      "COMMAND_IN_PROGRESS": "Bu komut hâlâ işleniyor. Biraz bekleyip sonucu sorgulayın.",
+      "CLOSE_RESULT_UNKNOWN": "Masa servisi yanıt vermedi; masa kapanmış da olabilir, kapanmamış da.",
+      "CLEAN_RESULT_UNKNOWN": "Masa servisi yanıt vermedi; temizlik kaydedilmiş de olabilir, edilmemiş de.",
+      "ACCESS_DENIED": "Bu işlem için garson yetkisi gerekiyor.",
+      "DEPENDENCY_REJECTED": "Bağlı bir servis garson servisinin isteğini kabul etmedi. Hiçbir şey değişmedi; yöneticinize haber verin.",
+      "DEPENDENCY_BAD_RESPONSE": "Bağlı bir servis anlaşılamayan bir yanıt verdi. Biraz sonra tekrar deneyin.",
+      "DEPENDENCY_UNAVAILABLE": "Bağlı bir servis şu anda yanıt vermiyor. Biraz sonra tekrar deneyin.",
+      "DEPENDENCY_TIMEOUT": "Bağlı bir servis zamanında yanıt vermedi. Biraz sonra tekrar deneyin.",
+      "DEPENDENCY_RATE_LIMITED": "Bağlı servis çok yoğun. Biraz bekleyip tekrar deneyin.",
+      "TABLE_SNAPSHOT_LIMIT_EXCEEDED": "Restoranda gösterilebilecekten fazla masa var (en çok 500).",
+      "RATE_LIMIT_UNAVAILABLE": "İstek sınırı şu anda denetlenemiyor; istek güvenlik için durduruldu. Biraz sonra tekrar deneyin."
+    },
+    "blockers": {
+      "ORDER_IN_PREPARATION": "Mutfakta hâlâ hazırlanan bir sipariş var.",
+      "ORDER_AWAITING_SERVICE": "Hazır ama henüz servis edilmemiş bir sipariş var.",
+      "UNPAID_BALANCE": "Ödenmemiş bir tutar var.",
+      "PAYMENT_IN_PROGRESS": "Bir ödeme hâlâ sürüyor.",
+      "PAYMENT_OUTCOME_UNKNOWN": "Bir ödemenin sonucu belirsiz.",
+      "REFUND_PENDING": "Onaylanmamış bir iade var.",
+      "SETTLEMENT_UNVERIFIED": "Ödeme bilgileri doğrulanamadı.",
+      "ORDER_ADMISSION_IN_FLIGHT": "Şu anda kabul edilmekte olan bir sipariş var.",
+      "RECONCILIATION_REQUIRED": "Kapanış sonrası uzlaştırma gerekiyor.",
+      "other": "Masa servisi başka bir neden bildirdi."
+    },
+    "tables": {
+      "title": "Masalar",
+      "loading": "Masalar yükleniyor…",
+      "filterLabel": "Masa filtresi",
+      "filters": {
+        "all": "Tümü",
+        "occupied": "Dolu",
+        "calls": "Çağrı",
+        "ready": "Servise hazır",
+        "cleaning": "Temizlik",
+        "free": "Boş"
+      },
+      "found": "{count, plural, =0 {Masa yok} other {# masa gösteriliyor}}",
+      "none": "Restoranda henüz masa yok. Masaları yönetici ekler.",
+      "noneInFilter": "Bu filtreye uyan masa yok.",
+      "showAll": "Tüm masaları göster",
+      "state": {
+        "disabled": "Kullanım dışı",
+        "pending": "Sonuç bekleniyor",
+        "bill": "Hesap istedi",
+        "call": "Garson çağırdı",
+        "help": "Yardım istedi",
+        "ready": "Servise hazır",
+        "cleaning": "Temizlik bekliyor",
+        "closing": "Kapanıyor",
+        "occupied": "Dolu",
+        "free": "Boş"
+      },
+      "capacity": "{count} kişilik",
+      "stayed": "{minutes} dk",
+      "activeOrders": "{count, plural, other {# sipariş}}",
+      "readyFor": "{count} hazır · {minutes} dk bekliyor",
+      "openCalls": "{count, plural, other {# çağrı}}",
+      "billRequested": "hesap istendi",
+      "noOrders": "Sipariş yok",
+      "eyebrow": "Masa",
+      "callFor": "{label} · {minutes} dk",
+      "tiles": {
+        "calls": "Bekleyen çağrı",
+        "ready": "Servise hazır",
+        "cleaning": "Temizlik bekleyen",
+        "free": "Boş masa",
+        "oldest": "en eskisi {minutes} dk",
+        "none": "şu an yok"
+      }
+    },
+    "sheet": {
+      "close": "Masa ayrıntısını kapat",
+      "loading": "Masa yükleniyor…",
+      "calls": "Açık çağrılar ({count})",
+      "noCalls": "Açık çağrı yok.",
+      "orders": "Bu oturumun siparişleri ({count})",
+      "noOrders": "Bu oturumda henüz sipariş yok.",
+      "noSession": "Masada açık oturum yok.",
+      "moreOrders": "{count, plural, other {# sipariş daha}} var; tamamı Siparişler ekranında.",
+      "facts": {
+        "session": "Oturum",
+        "sessionStatus": {
+          "OPEN": "Açık",
+          "CLOSING": "Kapanıyor"
+        },
+        "noSession": "Yok",
+        "stayed": "Süre",
+        "minutes": "{minutes} dk",
+        "capacity": "Kapasite",
+        "scans": "QR taraması",
+        "lastActivity": "Son hareket",
+        "scansHint": "QR taraması kişi sayısı değildir: aynı kişi birden çok kez tarayabilir."
+      },
+      "pending": {
+        "CLOSE": {
+          "inProgress": "Kapanış masa servisinde sürüyor.",
+          "unknown": "Son kapatma komutunun sonucu henüz belli değil; masa kapanmış da olabilir, kapanmamış da."
+        },
+        "CLEAN": {
+          "inProgress": "Temizlik kaydı masa servisinde sürüyor.",
+          "unknown": "Son temizlik komutunun sonucu henüz belli değil."
+        },
+        "check": "Sonucu sorgula",
+        "checking": "Sorgulanıyor…"
+      },
+      "actions": {
+        "waitForCommand": "Önceki komutun sonucu belli olana kadar masa kapatılamaz veya temizlendi işaretlenemez.",
+        "closingNow": "Masa kapanıyor.",
+        "nothing": "Bu masa için şu anda yapılacak bir masa işlemi yok.",
+        "cleaned": "Temizlendi",
+        "cleaning": "Kaydediliyor…",
+        "closeTable": "Masayı kapat"
+      }
+    },
+    "calls": {
+      "title": "Çağrılar",
+      "tabLabel": "Çağrı listesi",
+      "tabs": {
+        "waiting": "Bekleyen",
+        "history": "Geçmiş"
+      },
+      "type": {
+        "WAITER": "Garson çağrısı",
+        "HELP": "Yardım",
+        "BILL": "Hesap"
+      },
+      "noneWaiting": "Bekleyen çağrı yok.",
+      "cardLabel": "{table}, {type}",
+      "unknownTable": "Bilinmeyen masa",
+      "waitingFor": "Bekliyor · {minutes} dk",
+      "claimedFor": "Üstlenildi · {minutes} dk",
+      "claimedState": "Üstlenildi",
+      "claim": "Üstlen",
+      "claiming": "Üstleniliyor…",
+      "resolve": "Çözüldü",
+      "resolving": "Kaydediliyor…",
+      "notificationDead": "Bu çağrının bildirimi teslim edilemedi; çağrının kendisi etkilenmedi.",
+      "retry": "Tekrar dene",
+      "history": {
+        "outcome": "Sonuç",
+        "outcomes": {
+          "all": "Tümü",
+          "RESOLVED": "Çözülen",
+          "CANCELLED": "İptal"
+        },
+        "range": "Zaman",
+        "ranges": {
+          "today": "Bugün",
+          "week": "Son 7 gün",
+          "all": "Tümü"
+        },
+        "types": "Çağrı türü",
+        "none": "Bu filtrelere uyan çağrı yok.",
+        "summary": "{count, plural, other {# çağrı}}",
+        "created": "Geldi {time}",
+        "claimed": "üstlenildi {time}",
+        "resolved": "Çözüldü",
+        "cancelledByClosure": "Masa kapanınca sona erdi",
+        "took": "{minutes} dk sürdü"
+      },
+      "minuteUnit": "dk",
+      "waitingState": "Bekliyor"
+    },
+    "order": {
+      "label": "Sipariş {number}",
+      "number": "#{number}",
+      "preparation": {
+        "served": "Servis edildi",
+        "unknown": "Mutfak bilgisi yok",
+        "WAITING": "Sırada",
+        "PREPARING": "Hazırlanıyor",
+        "READY": "Hazır",
+        "CANCELLED": "Mutfakta iptal"
+      },
+      "business": {
+        "ACCEPTED": "Alındı",
+        "PARTIALLY_CANCELLED": "Kısmen iptal",
+        "CANCELLED": "İptal edildi",
+        "COMPLETED": "Tamamlandı"
+      },
+      "payment": {
+        "none": "Ödeme bilgisi yok",
+        "NOT_PAID": "Ödenmedi",
+        "PENDING": "Ödeme sürüyor",
+        "PAID": "Ödendi",
+        "UNKNOWN": "Ödeme belirsiz",
+        "asOf": "{time} itibarıyla"
+      },
+      "noItems": "Kalem yok.",
+      "allCancelled": "Tüm kalemler iptal edildi.",
+      "itemLine": "{quantity}× {name}",
+      "cancelledQuantity": "{count} iptal",
+      "optionAdd": "+ {name}",
+      "optionRemove": "− {name}",
+      "waitingFor": "{minutes} dk bekliyor",
+      "payable": "Ödenecek",
+      "detail": "Ayrıntı",
+      "serve": "Servis edildi",
+      "serving": "Gönderiliyor…",
+      "servePending": "Servis komutu gönderildi, sonucu bekleniyor. Tekrar basmayın.",
+      "serveUnknown": "Servis komutunun sonucu belirsiz: sipariş servis edilmiş de olabilir, edilmemiş de.",
+      "checkServe": "Sonucu sorgula",
+      "checking": "Sorgulanıyor…"
+    },
+    "close": {
+      "title": "{table} kapatılsın mı?",
+      "text": "Masanın oturumu ve bütün misafir oturumları sona erer, açık çağrılar kapanır ve masa temizlik bekler. Siparişlerin ve ödemenin durumu masa ve sipariş servislerince denetlenir; uygun değilse masa kapanmaz.",
+      "reason": "Not (isteğe bağlı)",
+      "reasonHint": "Tek satır, en çok {max} karakter.",
+      "reasonInvalid": "Not tek satır olmalı.",
+      "cancel": "Vazgeç",
+      "confirm": "Masayı kapat",
+      "closing": "Kapatılıyor…"
+    },
+    "detail": {
+      "title": "Sipariş #{number}",
+      "loading": "Sipariş yükleniyor…",
+      "retry": "Tekrar dene",
+      "close": "Kapat",
+      "table": "Masa",
+      "pastSession": "önceki oturum",
+      "accepted": "Alındı",
+      "ready": "Hazır oldu",
+      "served": "Servis edildi",
+      "payment": "Ödeme",
+      "kitchenAsOf": "Mutfak bilgisi",
+      "original": "Sipariş tutarı",
+      "cancelledTotal": "İptal edilen",
+      "payable": "Ödenecek",
+      "cancellations": "İptaller",
+      "cancellation": {
+        "status": {
+          "REQUESTED": "İptal istendi",
+          "APPROVED": "İptal onaylandı",
+          "REJECTED": "İptal reddedildi"
+        },
+        "source": {
+          "CUSTOMER": "müşteri",
+          "KITCHEN": "mutfak",
+          "WAITER": "garson",
+          "ADMIN": "yönetici"
+        },
+        "reasons": {
+          "CHANGED_MIND": "Müşteri vazgeçti",
+          "ORDERED_BY_MISTAKE": "Yanlışlıkla sipariş verildi",
+          "WAIT_TOO_LONG": "Bekleme çok uzun",
+          "CUSTOMER_REQUEST": "Müşteri isteği",
+          "ITEM_UNAVAILABLE": "Ürün kalmadı",
+          "KITCHEN_ERROR": "Mutfak hatası",
+          "OTHER": "Diğer",
+          "other": "Başka bir neden"
+        },
+        "item": "{quantity}× {name}"
+      }
+    },
+    "queue": {
+      "title": "Servise hazır siparişler",
+      "none": "Servis bekleyen sipariş yok. Mutfak bir siparişi hazırladığında burada görünür."
+    },
+    "orders": {
+      "title": "Siparişler",
+      "viewLabel": "Sipariş görünümü",
+      "views": {
+        "ACTIVE": "Aktif",
+        "AWAITING_DELIVERY": "Servise hazır",
+        "READY_HISTORY": "Hazır olanlar",
+        "CANCELLED": "İptal",
+        "ALL": "Tümü"
+      },
+      "scopeLabel": "Oturumlar",
+      "scopes": {
+        "CURRENT": "Şu anki",
+        "ALL": "Geçmiş dahil"
+      },
+      "retry": "Tekrar dene",
+      "none": "Bu filtrelere uyan sipariş yok.",
+      "summary": "{count, plural, other {# sipariş}}",
+      "columns": {
+        "order": "Sipariş",
+        "table": "Masa",
+        "items": "Kalemler",
+        "state": "Durum",
+        "payment": "Ödeme",
+        "time": "Alındı",
+        "action": "İşlem"
+      },
+      "number": "#{number}",
+      "detail": "Ayrıntı"
+    },
+    "sound": "Sesli uyarı",
+    "soundIsOn": "Sesli uyarı açık: yeni çağrı ve hazır siparişte zil çalar",
+    "soundIsOff": "Sesli uyarı kapalı",
+    "arrivals": {
+      "region": "Yeni gelenler",
+      "newCall": "Yeni çağrı",
+      "newReady": "Servise hazır",
+      "call": "{table} · {type}",
+      "ready": "{table} · Sipariş #{number}",
+      "show": "Göster",
+      "dismiss": "Uyarıyı kapat"
     }
   }
 }

@@ -45,11 +45,48 @@ function retryAfterOf(response: Response): number | undefined {
   return /^\d+$/.test(value) ? Number(value) : undefined;
 }
 
+const CODE = /^[A-Z][A-Z0-9_]{0,63}$/;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const isCode = (value: unknown): value is string => typeof value === "string" && CODE.test(value);
+
+/**
+ * The machine-readable part of a refusal (RFC 9457 problem details) a screen may act on: the stable `code` of the
+ * service, and for a command the id it was recorded under and the reasons that blocked it. Nothing else of the body
+ * is kept, so no free text of a service ever reaches the screen.
+ */
+export type ProblemDetails = Readonly<{ code?: string; commandId?: string; blockers?: readonly string[] }>;
+
+/** Keeps only well-formed codes and ids of a problem body; anything unexpected is left out. */
+export function problemDetailsOf(body: unknown): ProblemDetails {
+  if (typeof body !== "object" || body === null) return {};
+  const { code, commandId, blockers } = body as Record<string, unknown>;
+  return {
+    ...(isCode(code) && { code }),
+    ...(typeof commandId === "string" && UUID.test(commandId) && { commandId }),
+    ...(Array.isArray(blockers) && { blockers: blockers.filter(isCode).slice(0, 20) }),
+  };
+}
+
+/** Only a problem document is read; every other failed body is closed unread. */
+async function detailsOf(response: Response): Promise<ProblemDetails> {
+  if (!(response.headers.get("Content-Type") ?? "").includes("application/problem+json")) {
+    await response.body?.cancel().catch(() => undefined);
+    return {};
+  }
+  try {
+    return problemDetailsOf(await response.json());
+  } catch {
+    return {};
+  }
+}
+
 type ChangingMethod = "POST" | "PUT" | "PATCH" | "DELETE";
 
 type RequestOptions = {
   method?: "GET" | ChangingMethod;
   body?: unknown;
+  /** Extra headers of one endpoint, such as Idempotency-Key. They cannot replace the client's own. */
+  headers?: Readonly<Record<string, string>>;
 };
 
 const CSRF_PATH = "/api/v1/auth/csrf";
@@ -87,11 +124,16 @@ function loadCsrfToken(): Promise<string> {
   return csrfToken;
 }
 
-async function change(method: ChangingMethod, path: string, body: unknown): Promise<Response> {
+async function change(
+  method: ChangingMethod,
+  path: string,
+  body: unknown,
+  headers: Readonly<Record<string, string>>,
+): Promise<Response> {
   const attempt = async () =>
     send(path, {
       method,
-      headers: { "Content-Type": "application/json", "X-CSRF-TOKEN": await loadCsrfToken() },
+      headers: { ...headers, "Content-Type": "application/json", "X-CSRF-TOKEN": await loadCsrfToken() },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
 
@@ -106,18 +148,25 @@ async function change(method: ChangingMethod, path: string, body: unknown): Prom
 /** Lets an answer through, or turns a refused one into an ApiError. */
 async function accepted(path: string, response: Response): Promise<Response> {
   if (!response.ok) {
-    // The body of an error is never read; closing it lets the connection finish, so the page can settle.
-    await response.body?.cancel().catch(() => undefined);
-    throw new ApiError(response.status, { retryAfterSeconds: retryAfterOf(response) });
+    // Reading or closing the body lets the connection finish, so the page can settle.
+    const { code, ...details } = await detailsOf(response);
+    throw new ApiError(response.status, {
+      code,
+      details: Object.keys(details).length > 0 ? details : undefined,
+      retryAfterSeconds: retryAfterOf(response),
+    });
   }
   if (CSRF_ROTATING_PATHS.some((prefix) => path.startsWith(prefix))) csrfToken = null;
   return response;
 }
 
-export async function apiRequest<T = void>(path: string, { method = "GET", body }: RequestOptions = {}): Promise<T> {
+export async function apiRequest<T = void>(
+  path: string,
+  { method = "GET", body, headers = {} }: RequestOptions = {},
+): Promise<T> {
   const response = await accepted(
     path,
-    method === "GET" ? await send(path, { method }) : await change(method, path, body),
+    method === "GET" ? await send(path, { method, headers }) : await change(method, path, body, headers),
   );
   if (response.status === 204) return undefined as T;
   return (await response.json()) as T;
