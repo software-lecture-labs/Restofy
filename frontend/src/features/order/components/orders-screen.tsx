@@ -24,9 +24,9 @@ export function OrdersScreen() {
   function list() {
     if (state.kind === "loading") {
       return (
-        <p role="status" className="text-fg-muted">
+        <output className="text-fg-muted">
           {t("loading")}
-        </p>
+        </output>
       );
     }
     if (state.kind === "failed") {
@@ -66,19 +66,22 @@ export function OrdersScreen() {
   return (
     <CustomerShell>
       <h1 className="text-2xl font-semibold text-fg">{t("heading")}</h1>
-      <div role="group" aria-label={t("views.label")} className="flex flex-wrap gap-2">
-        {VIEWS.map((option) => (
-          <button
-            key={option}
-            type="button"
-            aria-pressed={view === option}
-            onClick={() => setView(option)}
-            className="inline-flex min-h-11 items-center rounded-full border border-line px-4 text-base font-medium text-fg hover:border-brand focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand aria-pressed:border-brand aria-pressed:bg-brand aria-pressed:text-brand-fg"
-          >
-            {t(`views.${option}`)}
-          </button>
-        ))}
-      </div>
+      <fieldset className="min-w-0">
+        <legend className="sr-only">{t("views.label")}</legend>
+        <div className="flex flex-wrap gap-2">
+          {VIEWS.map((option) => (
+            <button
+              key={option}
+              type="button"
+              aria-pressed={view === option}
+              onClick={() => setView(option)}
+              className="inline-flex min-h-11 items-center rounded-full border border-line px-4 text-base font-medium text-fg hover:border-brand focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand aria-pressed:border-brand aria-pressed:bg-brand aria-pressed:text-brand-fg"
+            >
+              {t(`views.${option}`)}
+            </button>
+          ))}
+        </div>
+      </fieldset>
       {/* The list region is announced politely when an active order's status refreshes. */}
       <div aria-live="polite">{list()}</div>
     </CustomerShell>

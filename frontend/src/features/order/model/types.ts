@@ -137,7 +137,7 @@ export type OrderDetail = {
 };
 
 export type OrderHistoryEntry = {
-  axis: "FULFILLMENT" | "PAYMENT" | string;
+  axis: string;
   fromStatus: string | null;
   toStatus: string;
   actorType: string;
@@ -186,7 +186,7 @@ export type Cancellations = { orderId: string; cancellations: Cancellation[] };
 export type PriceChange = {
   cartItemId: string;
   productId: string;
-  component: "PRODUCT_PRICE" | "EXTRA_PRICE" | "TAX_RATE" | "PRICE_VERSION" | string;
+  component: string;
   name: string | null;
   previous: number | null;
   current: number | null;
