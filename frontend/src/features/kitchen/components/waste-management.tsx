@@ -84,7 +84,7 @@ export function WasteManagement({ timeZone }: Readonly<{ timeZone: string }>) {
     {records.value?.content.length === 0 && <EmptyState text={t("empty")} />}
     <ul className="flex flex-col gap-2">{records.value?.content.map((item) => <li key={item.id} className="rounded-2xl border border-line bg-surface p-4">
       <p className="font-semibold">{item.productName ?? selected?.productName ?? item.productId} · {t("portions", { count: item.quantity })}</p>
-      <p className="text-sm text-fg-muted">{t(`reasons.${item.reasonCode}`)} · <time dateTime={item.recordedAt}>{format.dateTime(new Date(item.recordedAt), { dateStyle: "medium", timeStyle: "short" })}</time></p>
+      <p className="text-sm text-fg-muted">{t(`reasons.${item.reasonCode}`)} · <time dateTime={item.recordedAt}>{format.dateTime(new Date(item.recordedAt), { dateStyle: "medium", timeStyle: "short", timeZone })}</time></p>
       {item.description && <p className="mt-1">{item.description}</p>}
       <p className="mt-1 text-xs text-fg-muted">{t("recordedBy", { id: item.recordedByUserId })}</p>
     </li>)}</ul>

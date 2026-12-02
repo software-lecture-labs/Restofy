@@ -108,9 +108,10 @@ const press = (name: string | RegExp, scope: Pick<typeof screen, "getByRole"> = 
   fireEvent.click(scope.getByRole("button", { name }));
 const dialog = () => within(screen.getByRole("dialog"));
 
-async function open(orders: KitchenOrderSummary[] = [summary()]) {
+/** `timeZone` fixes the provider's zone, which the report and waste screens start from; by default it is the runner's. */
+async function open(orders: KitchenOrderSummary[] = [summary()], { timeZone }: { timeZone?: string } = {}) {
   api.listOrders.mockResolvedValue(pageOf(orders));
-  const view = renderWithIntl(<KitchenScreen />);
+  const view = renderWithIntl(<KitchenScreen />, timeZone ? { timeZone } : undefined);
   if (orders.length > 0) await screen.findByRole("heading", { level: 2, name: "Masa 5" });
   return view;
 }
@@ -502,6 +503,32 @@ describe("KitchenScreen", () => {
     expect(api.listPendingCancellations.mock.calls.map(([page]) => page)).toEqual([0, 1, 1, 0]);
   });
 
+  it("loads the last valid catalog page after reopening its only product", async () => {
+    const product = (productId: string, productName: string) => ({
+      productId, productName, status: "OUT_OF_STOCK" as const, reasonCode: "OUT_OF_STOCK", reasonText: null,
+      changedAt: new Date().toISOString(), version: 3, published: true,
+    });
+    api.listCatalog
+      .mockResolvedValueOnce({ ...pageOf([product("p-first", "Ayran")]), totalElements: 21, totalPages: 2 })
+      .mockResolvedValueOnce({ ...pageOf([product(PRODUCT, "Izgara Köfte")]), page: 1, totalElements: 21, totalPages: 2 })
+      .mockResolvedValueOnce({ ...pageOf([]), page: 1, totalElements: 20 })
+      .mockResolvedValue({ ...pageOf([product("p-first", "Ayran")]), totalElements: 20 });
+    api.readAvailability.mockResolvedValue({ productId: PRODUCT, status: "OUT_OF_STOCK", version: 3 });
+    api.changeAvailability.mockResolvedValue({ productId: PRODUCT, status: "AVAILABLE", outcome: "APPLIED", replayed: false, version: 4 });
+    await open();
+    press("Ürünler");
+    await screen.findByRole("heading", { name: "Ayran" });
+    press("Sonraki");
+    await screen.findByRole("heading", { name: "Izgara Köfte" });
+    press("Satış durumunu yönet");
+    await dialog().findByText(/Şu anki durumu/);
+    press("Satışa aç", dialog());
+
+    expect(await screen.findByRole("heading", { name: "Ayran" })).toBeInTheDocument();
+    expect(screen.queryByText("Bu ölçütlere uygun ürün bulunamadı.")).not.toBeInTheDocument();
+    expect(api.listCatalog.mock.calls.map(([page]) => page)).toEqual([0, 1, 1, 0]);
+  });
+
   it("filters products using the signed catalog read without altering availability", async () => {
     api.listCatalog.mockResolvedValue(pageOf([{
       productId: PRODUCT, productName: "Ayran", status: "AVAILABLE", reasonCode: null,
@@ -544,7 +571,8 @@ describe("KitchenScreen", () => {
         duringDay: { becameReady: 1, cancelled: 0 } },
       waste: { totalQuantity: 3, recordCount: 1, byReason: [{ reasonCode: "SPOILAGE", quantity: 3, records: 1 }] },
     });
-    await open();
+    // The restaurant's zone, not the machine's: CI runs in UTC.
+    await open([summary()], { timeZone: "Europe/Istanbul" });
     press("Günlük rapor");
     expect(await screen.findByText("Alınan sipariş")).toBeInTheDocument();
     expect(screen.queryByText("3 sipariş hazır oldu")).not.toBeInTheDocument();
@@ -563,6 +591,32 @@ describe("KitchenScreen", () => {
     await waitFor(() => expect(api.listWaste).toHaveBeenLastCalledWith(
       0, undefined, "2026-10-24T22:00:00.000Z", "2026-10-25T23:00:00.000Z",
     ));
+  });
+
+  it("shows a waste entry's time in the zone its day is filtered by, not the device's", async () => {
+    api.readDailyReport.mockResolvedValue({
+      date: "2026-10-25", timeZone: "Europe/Berlin", windowStart: "2026-10-24T22:00:00Z",
+      windowEnd: "2026-10-25T23:00:00Z", dayComplete: true,
+      orders: { received: 0, currentStatusOfReceived: { waiting: 0, preparing: 0, ready: 0, cancelled: 0 },
+        duringDay: { becameReady: 0, cancelled: 0 } },
+      waste: { totalQuantity: 0, recordCount: 0, byReason: [] },
+    });
+    // 22:30 UTC on 25 October is 23:30 in Berlin (winter time from that day) and already 26 October in Istanbul.
+    api.listWaste.mockResolvedValue(pageOf([{
+      id: "w-1", productId: PRODUCT, productName: "Ayran", quantity: 2, reasonCode: "SPOILAGE", description: null,
+      orderId: null, recordedAt: "2026-10-25T22:30:00Z", recordedByUserId: "u-1",
+    }]));
+    await open([summary()], { timeZone: "Europe/Istanbul" });
+    press("Günlük rapor");
+    fireEvent.change(await screen.findByRole("textbox", { name: "Restoran saat dilimi" }), {
+      target: { value: "Europe/Berlin" },
+    });
+    press("Raporu göster");
+    await waitFor(() => expect(api.readDailyReport).toHaveBeenLastCalledWith(expect.any(String), "Europe/Berlin"));
+    press("Fire kayıtları");
+
+    expect(await screen.findByText(/25 Eki 2026 23:30/)).toBeInTheDocument();
+    expect(screen.queryByText(/26 Eki 2026 01:30/)).not.toBeInTheDocument();
   });
 
   it("lets an administrator read but leaves out every kitchen action", async () => {

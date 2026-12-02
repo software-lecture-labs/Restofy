@@ -27,6 +27,9 @@ export function ProductCatalog() {
   const [selected, setSelected] = useState<CatalogProduct | null>(null);
   const products = useKitchenResource(`${filter}:${name}:${page}`, () => listCatalog(page, filter === "ALL" ? undefined : filter, name || undefined));
   const list = products.value;
+  // Reopening the last product of the last page removes that page: show the last page that still exists.
+  const lastPage = list ? Math.max(0, list.totalPages - 1) : page;
+  if (page > lastPage) setPage(lastPage);
 
   return <section className="flex flex-col gap-4" aria-label={t("title")}>
     <div className="flex flex-wrap items-end gap-3">
