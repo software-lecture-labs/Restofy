@@ -12,6 +12,7 @@ vi.mock("@/features/auth", () => ({
   useSignOut: () => ({ signOut: vi.fn(), signingOut: false }),
   StaffGate: ({ children }: { children: ReactNode }) => <div data-testid="gate">{children}</div>,
 }));
+vi.mock("@/features/qr", () => ({ TablesScreen: () => <p>tables screen</p> }));
 vi.mock("next-intl/server", () => ({ getTranslations: async (scope: string) => (key: string) => `${scope}.${key}` }));
 vi.mock("@/shared/lib/theme/actions", () => ({ setTheme: vi.fn() }));
 
@@ -45,5 +46,10 @@ describe("admin routes", () => {
     );
     expect(within(screen.getByTestId("gate")).getByRole("heading", { level: 1, name: heading })).toBeInTheDocument();
     expect(await page.generateMetadata()).toEqual({ title: `admin.sections.${key}.title | Restofy` });
+  });
+
+  it("shows the tables on their page", () => {
+    renderWithIntl(<tables.default />);
+    expect(screen.getByText("tables screen")).toBeInTheDocument();
   });
 });

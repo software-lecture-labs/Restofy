@@ -199,5 +199,159 @@
         }
       }
     }
+  },
+  "pagination": {
+    "label": "Pages",
+    "previous": "Previous",
+    "next": "Next",
+    "page": "Page {page}"
+  },
+  "problems": {
+    "offline": "The server could not be reached. Check your connection and try again.",
+    "signedOut": "Your session has ended. Sign in to continue.",
+    "forbidden": "You are not allowed to do this.",
+    "notFound": "This record was not found. It may have been deleted.",
+    "conflict": "This record has changed in the meantime. Look at its current state and try again.",
+    "rateLimited": "Too many requests. Wait a moment and try again.",
+    "rateLimitedFor": "Too many requests. Try again in {seconds, plural, one {# second} other {# seconds}}.",
+    "unavailable": "The service is not responding right now. Try again in a moment.",
+    "unexpected": "Something unexpected went wrong. Try again.",
+    "retry": "Try again",
+    "signIn": "Sign in"
+  },
+  "tables": {
+    "summary": "Table summary",
+    "counts": {
+      "total": "Total",
+      "free": "Free",
+      "occupied": "Occupied",
+      "cleaning": "Cleaning",
+      "passive": "Inactive"
+    },
+    "search": {
+      "label": "Search tables",
+      "placeholder": "Search by number or name"
+    },
+    "filter": {
+      "label": "Filter",
+      "all": "All",
+      "active": "Active",
+      "passive": "Inactive"
+    },
+    "view": {
+      "label": "View",
+      "plan": "Floor plan",
+      "list": "List"
+    },
+    "refreshAll": "Refresh all",
+    "title": "Table {number}",
+    "capacity": "{count, plural, one {# seat} other {# seats}}",
+    "noCapacity": "No capacity set",
+    "qr": {
+      "active": "QR active",
+      "inactive": "QR off",
+      "none": "No QR",
+      "unknown": "QR not loaded",
+      "loading": "Reading QR"
+    },
+    "range": "{from}–{to} of {total} tables",
+    "found": "{count, plural, one {# table} other {# tables}} shown",
+    "empty": "There are no tables yet.",
+    "notAllowed": "Only administrators and waiters can see the tables.",
+    "noMatch": "No table matches the search or filter.",
+    "clear": "Clear filter",
+    "loading": "Loading tables",
+    "new": "New table",
+    "settings": {
+      "label": "Display settings",
+      "animations": "Animations",
+      "animationsHint": "When off, tables are added and edited in a plain window."
+    },
+    "actions": {
+      "of": "{table}: {action}",
+      "refresh": "Refresh table",
+      "edit": "Edit",
+      "more": "More actions",
+      "deactivate": "Take out of use",
+      "activate": "Activate",
+      "inUse": "{table}: in use",
+      "available": "In use",
+      "notNow": "An occupied table or one being cleaned cannot be taken out of use",
+      "occupied": "Has an open session",
+      "cleaning": "Being cleaned",
+      "createQr": "Create QR",
+      "previewQr": "Preview QR",
+      "downloadQr": "Download QR",
+      "rotateQr": "Renew QR",
+      "qrOff": "Turn QR off",
+      "qrOn": "Turn QR on",
+      "activateWithNewQr": "Create QR and activate",
+      "activateWithQr": "Turn QR on and activate",
+      "archive": "Delete table"
+    },
+    "form": {
+      "new": "New table",
+      "edit": "Edit table",
+      "number": "Table number",
+      "name": "Display name (optional)",
+      "capacity": "Capacity (optional)",
+      "cancel": "Cancel",
+      "save": "Save",
+      "create": "Create table",
+      "numberMissing": "Enter a table number.",
+      "numberTaken": "This table number is already used.",
+      "capacityInvalid": "Capacity must be a whole number from 1 to {largest}."
+    },
+    "stage": {
+      "addSeat": "Add chair",
+      "add": "Add",
+      "removeSeat": "Remove chair",
+      "remove": "Remove",
+      "seats": "Number of chairs",
+      "seatWord": "{count, plural, =0 {no chairs} one {chair} other {chairs}}",
+      "drawn": "The drawing shows {drawn} chairs, the capacity is saved as {count}."
+    },
+    "done": {
+      "saved": "Table saved",
+      "created": "Table created",
+      "deactivated": "Table taken out of use",
+      "activated": "Table active",
+      "refreshed": "{table} refreshed",
+      "refreshedAll": "Tables refreshed",
+      "qrCreated": "QR created",
+      "qrOn": "QR turned on",
+      "qrOff": "QR turned off",
+      "qrRotated": "QR renewed",
+      "activatedWithQr": "QR created, table active",
+      "archived": "Table deleted"
+    },
+    "refreshFailed": {
+      "table": "{table} could not be refreshed. {reason}",
+      "qr": "{table} was refreshed, but its QR code could not be read. Try again.",
+      "both": "Neither {table} nor its QR code could be refreshed. {reason}"
+    },
+    "qrDialog": {
+      "active": "QR active.",
+      "inactive": "QR off.",
+      "image": "{table} QR code",
+      "loading": "Reading the QR image",
+      "close": "Close",
+      "download": "Download QR",
+      "file": "table-{number}-qr.png",
+      "rotateTitle": "Renew the QR?",
+      "rotateText": "The printed QR stops working; download the new one and put it on the table. Open sessions go on.",
+      "cancel": "Cancel",
+      "rotate": "Renew QR"
+    },
+    "archiveDialog": {
+      "title": "Delete {table}?",
+      "text": "The table leaves the list, its QR code is revoked and its number can be used again. Past records are kept.",
+      "confirm": "Delete table"
+    },
+    "archiveRefused": {
+      "occupied": "{table} was not deleted: a session is open at the table.",
+      "cleaning": "{table} can be deleted once cleaning is over.",
+      "changed": "{table} changed meanwhile and was not deleted. Look at it as it is now and try again."
+    }
   }
 }

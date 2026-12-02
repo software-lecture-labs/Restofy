@@ -1,0 +1,118 @@
+/* The materials of the drawn tables. Every one is mixed from the theme, so the drawings follow light and dark. */
+
+.table-drawing {
+  display: block;
+  overflow: visible;
+}
+
+.table-drawing path {
+  stroke-linejoin: round;
+  stroke-width: 1;
+}
+
+.table-drawing .w0 {
+  fill: var(--wood);
+  stroke: color-mix(in oklab, var(--wood) 74%, var(--ink));
+}
+
+.table-drawing .w1 {
+  fill: color-mix(in oklab, var(--wood) 80%, var(--ink));
+  stroke: color-mix(in oklab, var(--wood) 72%, var(--ink));
+}
+
+.table-drawing .w2 {
+  fill: color-mix(in oklab, var(--wood) 66%, var(--ink));
+  stroke: color-mix(in oklab, var(--wood) 62%, var(--ink));
+}
+
+.table-drawing .f0 {
+  fill: color-mix(in oklab, var(--frame) 86%, var(--surface));
+  stroke: color-mix(in oklab, var(--frame) 80%, var(--ink));
+}
+
+.table-drawing .f1 {
+  fill: var(--frame);
+  stroke: color-mix(in oklab, var(--frame) 78%, var(--ink));
+}
+
+.table-drawing .f2 {
+  fill: color-mix(in oklab, var(--frame) 76%, var(--ink));
+  stroke: color-mix(in oklab, var(--frame) 70%, var(--ink));
+}
+
+.table-drawing .c0 {
+  fill: color-mix(in oklab, var(--surface) 82%, var(--fg-muted));
+  stroke: color-mix(in oklab, var(--frame) 80%, var(--ink));
+}
+
+.table-drawing :is(.c1, .c2) {
+  fill: color-mix(in oklab, var(--surface) 62%, var(--fg-muted));
+}
+
+.table-drawing[data-status="occupied"] .c0 {
+  fill: var(--brand);
+  stroke: var(--brand-text);
+}
+
+.table-drawing[data-status="occupied"] :is(.c1, .c2) {
+  fill: color-mix(in oklab, var(--brand) 74%, var(--ink));
+}
+
+.table-drawing[data-status="passive"] {
+  filter: grayscale(1);
+  opacity: 0.6;
+}
+
+.table-drawing .grain {
+  fill: none;
+  stroke: color-mix(in oklab, var(--wood) 80%, var(--ink));
+  stroke-width: 1.2;
+  stroke-linecap: round;
+}
+
+.table-drawing .shade {
+  fill: var(--ink);
+  opacity: var(--floor-shade);
+}
+
+.table-drawing .plate,
+.table-drawing .plate-rim {
+  fill: var(--porcelain);
+  stroke: color-mix(in oklab, var(--ink) 40%, var(--porcelain));
+  stroke-width: 0.014;
+}
+
+.table-drawing .plate-rim {
+  fill: none;
+  stroke: color-mix(in oklab, var(--ink) 25%, var(--porcelain));
+}
+
+.table-drawing text {
+  fill: var(--ink);
+  font-weight: 700;
+  text-anchor: middle;
+  dominant-baseline: central;
+}
+
+/* The chairs are pulled up to their tables once, when the screen opens. */
+.enter .seat {
+  animation: seat-arrives 0.62s cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation-delay: calc(var(--table-order) * 28ms + var(--seat-order) * 45ms);
+}
+
+@keyframes seat-arrives {
+  from {
+    transform: translate(var(--from-x), var(--from-y));
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .enter .seat {
+    animation: none;
+  }
+}
+
+.badge-cleaning {
+  background: repeating-linear-gradient(135deg, var(--surface-muted) 0 6px, transparent 6px 12px);
+}

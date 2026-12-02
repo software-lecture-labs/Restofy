@@ -16,16 +16,29 @@ function withoutTrailingSlashes(value: string): string {
   return value.slice(0, end);
 }
 
-/** status 0 means the request never got an answer (offline, gateway down, blocked by CORS). */
+/**
+ * status 0 means the request never got an answer (offline, gateway down, blocked by CORS). retryAfter is the number of
+ * seconds the service asked to wait, when it said so.
+ */
 export class ApiError extends Error {
-  constructor(readonly status: number) {
+  constructor(
+    readonly status: number,
+    readonly retryAfter?: number,
+  ) {
     super(`API request failed (${status})`);
     this.name = "ApiError";
   }
 }
 
+function retryAfterOf(response: Response): number | undefined {
+  const value = response.headers.get("Retry-After") ?? "";
+  return /^\d+$/.test(value) ? Number(value) : undefined;
+}
+
+type ChangingMethod = "POST" | "PUT" | "PATCH" | "DELETE";
+
 type RequestOptions = {
-  method?: "GET" | "POST";
+  method?: "GET" | ChangingMethod;
   body?: unknown;
 };
 
@@ -64,10 +77,10 @@ function loadCsrfToken(): Promise<string> {
   return csrfToken;
 }
 
-async function post(path: string, body: unknown): Promise<Response> {
+async function change(method: ChangingMethod, path: string, body: unknown): Promise<Response> {
   const attempt = async () =>
     send(path, {
-      method: "POST",
+      method,
       headers: { "Content-Type": "application/json", "X-CSRF-TOKEN": await loadCsrfToken() },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
@@ -80,15 +93,28 @@ async function post(path: string, body: unknown): Promise<Response> {
   return attempt();
 }
 
-export async function apiRequest<T = void>(path: string, { method = "GET", body }: RequestOptions = {}): Promise<T> {
-  const response = method === "GET" ? await send(path, { method }) : await post(path, body);
+/** Lets an answer through, or turns a refused one into an ApiError. */
+async function accepted(path: string, response: Response): Promise<Response> {
   if (!response.ok) {
     // The body of an error is never read; closing it lets the connection finish, so the page can settle.
     await response.body?.cancel().catch(() => undefined);
-    throw new ApiError(response.status);
+    throw new ApiError(response.status, retryAfterOf(response));
   }
-
   if (CSRF_ROTATING_PATHS.some((prefix) => path.startsWith(prefix))) csrfToken = null;
+  return response;
+}
+
+export async function apiRequest<T = void>(path: string, { method = "GET", body }: RequestOptions = {}): Promise<T> {
+  const response = await accepted(
+    path,
+    method === "GET" ? await send(path, { method }) : await change(method, path, body),
+  );
   if (response.status === 204) return undefined as T;
   return (await response.json()) as T;
+}
+
+/** Reads a file the service makes, such as an image. */
+export async function apiFile(path: string): Promise<Blob> {
+  const response = await accepted(path, await send(path, { method: "GET" }));
+  return response.blob();
 }
