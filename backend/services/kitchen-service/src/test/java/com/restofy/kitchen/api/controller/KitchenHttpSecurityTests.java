@@ -129,7 +129,7 @@ class KitchenHttpSecurityTests {
 	void healthOnlyAcceptsReadsAndStateChangingCallsAreNotSuccessful() throws Exception {
 		for (String method : List.of("POST", "PUT", "PATCH", "DELETE")) {
 			HttpResponse<String> response = send(method, "/actuator/health");
-			assertFalse(response.statusCode() / 100 == 2, method + " -> " + response.statusCode());
+			assertNotEquals(2, response.statusCode() / 100, method + " -> " + response.statusCode());
 		}
 		for (String method : List.of("POST", "PUT", "PATCH", "DELETE")) {
 			assertNotEquals(200, send(method, "/api/v1/kitchen/orders").statusCode(), method);

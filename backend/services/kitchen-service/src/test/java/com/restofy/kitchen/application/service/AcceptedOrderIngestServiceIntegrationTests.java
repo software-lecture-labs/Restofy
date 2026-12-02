@@ -152,6 +152,31 @@ class AcceptedOrderIngestServiceIntegrationTests {
 		return counter == null ? 0 : counter.count();
 	}
 
+	/**
+	 * Items are checked in their order and only the first broken rule is reported: a repeated orderItemId, or the same
+	 * option twice within one item. Nothing is stored either way.
+	 */
+	@Test
+	void theFirstRepeatedOrderItemOrOptionIsReportedAndNothingIsStored() {
+		UUID restaurant = UUID.randomUUID();
+		OrderAcceptedMessage.Item first = item("Burger", 1, null);
+		OrderAcceptedMessage.Item sameLineAgain = new OrderAcceptedMessage.Item(first.orderItemId(), UUID.randomUUID(), "Ayran", 1,
+				null, List.of());
+		OrderAcceptedMessage.Option cheese = option(OptionAction.ADD, "Peynir", 1, null);
+		OrderAcceptedMessage.Item optionTwice = item("Tost", 1, null, cheese,
+				new OrderAcceptedMessage.Option(OptionAction.REMOVE, cheese.optionId(), "Peynir", 1, null));
+		OrderAcceptedMessage repeatedLineFirst = message(restaurant, UUID.randomUUID(), UUID.randomUUID(), "1", "A-1", 1,
+				UUID.randomUUID(), first, sameLineAgain, optionTwice);
+		OrderAcceptedMessage optionTwiceFirst = message(restaurant, UUID.randomUUID(), UUID.randomUUID(), "1", "A-2", 1,
+				UUID.randomUUID(), optionTwice, first, sameLineAgain);
+
+		assertEquals(List.of("items orderItemId must be unique within an order"),
+				assertThrows(InvalidOrderMessageException.class, () -> service.ingest(repeatedLineFirst)).getViolations());
+		assertEquals(List.of("options optionId must be unique within an item"),
+				assertThrows(InvalidOrderMessageException.class, () -> service.ingest(optionTwiceFirst)).getViolations());
+		assertEquals(0, countOrders(restaurant));
+	}
+
 	@Test
 	void concurrentDeliveriesOfTheSameOrderCreateExactlyOneRecord() throws Exception {
 		UUID restaurant = UUID.randomUUID();

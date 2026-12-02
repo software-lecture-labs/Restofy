@@ -21,7 +21,8 @@ class CancellationDomainTests {
 	private static final Instant T0 = Instant.parse("2026-10-20T10:00:00Z");
 
 	private static KitchenOrder order() {
-		return KitchenOrder.receive(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), "T1", "A-1", T0, 1, UUID.randomUUID(), T0);
+		return KitchenOrder.receive(new KitchenOrder.Receipt(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), "T1", "A-1", T0, 1,
+				UUID.randomUUID()), T0);
 	}
 
 	private static CancellationRequest request() {

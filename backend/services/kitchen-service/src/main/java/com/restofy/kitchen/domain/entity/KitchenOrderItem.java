@@ -57,17 +57,21 @@ public class KitchenOrderItem {
 	@Column(name = "note_snapshot", updatable = false, length = 1000)
 	private String noteSnapshot;
 
-	KitchenOrderItem(KitchenOrder order, int lineNumber, UUID orderItemId, UUID productId, String productName,
-			int quantity, String optionsSnapshot, String note) {
+	/** One line of an accepted order as the kitchen keeps it. */
+	record Line(int lineNumber, UUID orderItemId, UUID productId, String productName, int quantity, String optionsSnapshot,
+			String note) {
+	}
+
+	KitchenOrderItem(KitchenOrder order, Line line) {
 		this.id = UUID.randomUUID();
 		this.restaurantId = order.getRestaurantId();
 		this.kitchenOrder = order;
-		this.lineNumber = lineNumber;
-		this.orderItemId = orderItemId;
-		this.productId = productId;
-		this.productNameSnapshot = productName;
-		this.quantity = quantity;
-		this.optionsSnapshot = optionsSnapshot;
-		this.noteSnapshot = note;
+		this.lineNumber = line.lineNumber();
+		this.orderItemId = line.orderItemId();
+		this.productId = line.productId();
+		this.productNameSnapshot = line.productName();
+		this.quantity = line.quantity();
+		this.optionsSnapshot = line.optionsSnapshot();
+		this.noteSnapshot = line.note();
 	}
 }
