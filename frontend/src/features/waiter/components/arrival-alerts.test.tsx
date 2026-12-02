@@ -102,17 +102,33 @@ describe("arrival alerts", () => {
     expect(localStorage.getItem("waiter.sound")).toBe("off");
   });
 
-  it("let a remembered sound choice play again after the first touch of a reloaded page", async () => {
+  it("let a remembered sound choice play after a reload: a refused attempt is repeated until the browser agrees", async () => {
     localStorage.setItem("waiter.sound", "on");
+    chime.unlockChime.mockResolvedValueOnce(false).mockResolvedValue(true);
     renderWaiter(<p>screen</p>);
     await settle();
     expect(screen.getByRole("button", { name: "Sesli uyarı" })).toHaveAttribute("aria-pressed", "true");
     expect(chime.unlockChime).not.toHaveBeenCalled();
 
+    // A finger on a touch screen only counts once it is lifted, which is a click; pressing down alone does nothing.
     fireEvent.pointerDown(document.body);
-    expect(chime.unlockChime).toHaveBeenCalledOnce();
-    fireEvent.pointerDown(document.body);
-    expect(chime.unlockChime).toHaveBeenCalledOnce();
+    expect(chime.unlockChime).not.toHaveBeenCalled();
+
+    fireEvent.click(document.body);
+    await settle();
+    expect(chime.unlockChime).toHaveBeenCalledTimes(1);
+    fireEvent.keyDown(document.body, { key: "a" });
+    await settle();
+    expect(chime.unlockChime).toHaveBeenCalledTimes(2);
+
+    // The browser said yes, so nothing is asked again.
+    fireEvent.click(document.body);
+    await settle();
+    expect(chime.unlockChime).toHaveBeenCalledTimes(2);
+
+    api.listOpenCalls.mockResolvedValue([aCall(), aCall({ id: "c2" })]);
+    await nextRound();
+    expect(chime.playChime).toHaveBeenCalledOnce();
   });
 
   it("name a table the board does not know", async () => {

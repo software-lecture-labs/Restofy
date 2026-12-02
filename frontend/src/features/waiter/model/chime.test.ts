@@ -42,7 +42,7 @@ describe("chime", () => {
     const { context, oscillators } = fakeAudio("running");
     const { playChime, unlockChime } = await load();
 
-    unlockChime();
+    await expect(unlockChime()).resolves.toBe(true);
     playChime();
 
     expect(context.resume).toHaveBeenCalledOnce();
@@ -57,12 +57,19 @@ describe("chime", () => {
     expect(oscillators).toHaveLength(0);
   });
 
+  it("says when the browser refused, so the caller can try again", async () => {
+    const { context } = fakeAudio("suspended");
+    const { unlockChime } = await load();
+    await expect(unlockChime()).resolves.toBe(false);
+
+    context.resume.mockRejectedValueOnce(new Error("not allowed"));
+    await expect(unlockChime()).resolves.toBe(false);
+  });
+
   it("does nothing in a browser without Web Audio", async () => {
     vi.stubGlobal("AudioContext", undefined);
     const { playChime, unlockChime } = await load();
-    expect(() => {
-      unlockChime();
-      playChime();
-    }).not.toThrow();
+    await expect(unlockChime()).resolves.toBe(false);
+    expect(() => playChime()).not.toThrow();
   });
 });

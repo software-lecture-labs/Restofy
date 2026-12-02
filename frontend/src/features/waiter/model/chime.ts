@@ -1,7 +1,8 @@
 /**
  * A short two-note chime made by the browser itself, so no sound file is needed. Browsers only let a page play sound
  * after the person has interacted with it; `unlockChime` is therefore called from the click that switches sound on,
- * and, when the choice was remembered from an earlier visit, from the first touch or key press after the page opens.
+ * and, when the choice was remembered from an earlier visit, from the first click, tap or key press after the page
+ * opens. Touch screens allow sound only when the finger is lifted, so a press that is refused is simply tried again.
  */
 let context: AudioContext | null = null;
 
@@ -13,8 +14,16 @@ function audio(): AudioContext | null {
   return context;
 }
 
-export function unlockChime(): void {
-  void audio()?.resume().catch(() => undefined);
+/** Asks the browser to allow sound. Resolves to whether it did; a refusal is not an error, the caller may try again. */
+export async function unlockChime(): Promise<boolean> {
+  const ctx = audio();
+  if (!ctx) return false;
+  try {
+    await ctx.resume();
+  } catch {
+    return false;
+  }
+  return ctx.state === "running";
 }
 
 export function playChime(): void {

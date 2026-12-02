@@ -65,7 +65,7 @@ export type TableDetail = Readonly<{ table: TableSummary; openServiceRequests: r
 export type NotificationSync = Readonly<{
   eventId: string;
   callVersion: number;
-  status: "PENDING" | "DELIVERED" | "DEAD";
+  status: "PENDING" | "DELIVERED" | "SUPERSEDED" | "DEAD";
   attemptCount: number;
   lastErrorCode: string | null;
   lastAttemptAt: string | null;

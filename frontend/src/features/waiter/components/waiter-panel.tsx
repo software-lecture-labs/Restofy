@@ -109,16 +109,21 @@ function useArrivalSignals(board: ReturnType<typeof useWaiterBoard>, sound: bool
     };
   }, [waiting, pathname]);
 
-  // After a reload the choice is remembered but the browser has not yet allowed sound: the first touch or key press
-  // of the person does that, so the chime works without switching sound off and on again.
+  // After a reload the choice is remembered but the browser has not yet allowed sound. A click (a tap on a touch
+  // screen counts, once the finger is lifted) or a key press lets it; the listeners stay until the browser has said yes.
   useEffect(() => {
     if (!sound) return;
-    const unlock = () => unlockChime();
-    const events = ["pointerdown", "keydown"] as const;
-    for (const event of events) window.addEventListener(event, unlock, { once: true, capture: true });
-    return () => {
+    const events = ["click", "keydown"] as const;
+    const stop = () => {
       for (const event of events) window.removeEventListener(event, unlock, { capture: true });
     };
+    const unlock = () => {
+      void Promise.resolve(unlockChime()).then((allowed) => {
+        if (allowed) stop();
+      });
+    };
+    for (const event of events) window.addEventListener(event, unlock, { capture: true });
+    return stop;
   }, [sound]);
 
   const chimed = useRef<string | null>(null);
