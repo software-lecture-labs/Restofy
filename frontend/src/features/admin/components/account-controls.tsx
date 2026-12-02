@@ -18,6 +18,8 @@ const row = `flex min-h-11 w-full items-center gap-3 rounded-xl px-3 hover:bg-su
 function SignOutDialog({ onClose }: Readonly<{ onClose: () => void }>) {
   const t = useTranslations("admin.layout");
   const { signOut, signingOut, failed } = useSignOut();
+  const idleLabel = failed ? "signOutRetry" : "signOut";
+  const label = signingOut ? "signingOut" : idleLabel;
 
   return (
     <Dialog title={t("signOutTitle")} busy={signingOut} onClose={onClose}>
@@ -32,7 +34,7 @@ function SignOutDialog({ onClose }: Readonly<{ onClose: () => void }>) {
           {t("signOutCancel")}
         </button>
         <Button className="h-auto min-h-12 px-3 text-sm" onClick={signOut} disabled={signingOut}>
-          {signingOut ? t("signingOut") : failed ? t("signOutRetry") : t("signOut")}
+          {t(label)}
         </Button>
       </div>
     </Dialog>
