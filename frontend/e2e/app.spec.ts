@@ -32,12 +32,59 @@ test("English locale is preserved after reload", async ({ context, page, baseURL
   await expect(page.locator("html")).toHaveAttribute("lang", "en");
 });
 
+test("Kitchen V1 sections render in a mobile browser with dark theme and Turkish labels", async ({ page, context, baseURL }) => {
+  const errors: string[] = [];
+  page.on("pageerror", error => errors.push(error.message));
+  await page.setViewportSize({ width: 390, height: 844 });
+  await context.addCookies([
+    { name: "locale", value: "tr", url: baseURL! },
+    { name: "theme", value: "dark", url: baseURL! },
+  ]);
+  const expiry = new Date(Date.now() + 3600_000).toISOString();
+  const empty = { content: [], page: 0, size: 20, totalElements: 0, totalPages: 0 };
+  await page.route("**/api/v1/auth/session", route => route.fulfill({
+    json: { status: "AUTHENTICATED", role: "KITCHEN", idleExpiresAt: expiry, absoluteExpiresAt: expiry },
+  }));
+  await page.route("**/api/v1/auth/csrf", route => route.fulfill({ json: { token: "browser-fixture" } }));
+  await page.route("**/api/v1/auth/activity", route => route.fulfill({ status: 204 }));
+  await page.route("**/api/v1/kitchen/orders?*", route => route.fulfill({ json: empty }));
+  await page.route("**/api/v1/kitchen/order-cancellations/pending?*", route => route.fulfill({ json: empty }));
+  await page.route("**/api/v1/kitchen/products?*", route => route.fulfill({ json: {
+    ...empty, content: [{ productId: "22222222-2222-4222-8222-222222222222", productName: "Ayran",
+      status: "AVAILABLE", reasonCode: null, reasonText: null, changedAt: new Date().toISOString(),
+      version: 0, published: true }], totalElements: 1, totalPages: 1,
+  } }));
+  await page.route("**/api/v1/kitchen/waste?*", route => route.fulfill({ json: empty }));
+  await page.route("**/api/v1/kitchen/reports/daily?*", route => route.fulfill({ json: {
+    date: "2026-12-02", timeZone: "Europe/Istanbul", dayComplete: false,
+    orders: { received: 0, currentStatusOfReceived: { waiting: 0, preparing: 0, ready: 0, cancelled: 0 },
+      duringDay: { becameReady: 0, cancelled: 0 } },
+    waste: { totalQuantity: 0, recordCount: 0, byReason: [] },
+  } }));
+
+  await page.goto("/admin/kitchen");
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  await expect(page.getByText(/Bekleyen ya da hazırlanan sipariş yok/)).toBeVisible();
+  await page.getByRole("button", { name: "Bekleyen iptaller" }).click();
+  await expect(page.getByText("Bekleyen talep yok")).toBeVisible();
+  await page.getByRole("button", { name: "Ürünler" }).click();
+  await expect(page.getByRole("heading", { name: "Ayran" })).toBeVisible();
+  await page.getByRole("button", { name: "Fire kayıtları" }).click();
+  await expect(page.getByRole("heading", { name: "Yeni fire kaydı" })).toBeVisible();
+  await page.getByRole("button", { name: "Günlük rapor" }).click();
+  await expect(page.getByText("Alınan sipariş")).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  expect(errors).toEqual([]);
+});
+
 async function openTableScreen(page: Page, baseURL: string, locale: "tr" | "en") {
   const expiresAt = new Date(Date.now() + 60 * 60 * 1000).toISOString();
   await page.context().addCookies([{ name: "locale", value: locale, url: baseURL }]);
   await page.route("**/api/v1/auth/session", route => route.fulfill({
     json: { status: "AUTHENTICATED", role: "ADMIN", idleExpiresAt: expiresAt, absoluteExpiresAt: expiresAt },
   }));
+  await page.route("**/api/v1/auth/csrf", route => route.fulfill({ json: { token: "browser-fixture" } }));
+  await page.route("**/api/v1/auth/activity", route => route.fulfill({ status: 204 }));
   await page.route("**/api/v1/qr/tables?*", route => route.fulfill({
     json: {
       content: [

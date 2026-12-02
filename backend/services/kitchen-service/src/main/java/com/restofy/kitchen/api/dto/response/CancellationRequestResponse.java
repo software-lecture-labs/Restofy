@@ -32,4 +32,11 @@ public record CancellationRequestResponse(
 				request.getReasonText(), request.getProductId(), request.getOrderItemId(), request.getRequestedAt(),
 				request.getRequestedByUserId(), request.getDecidedAt(), request.getDecisionReasonCode());
 	}
+
+	/** The response body remains intact; only its diagnostic string hides the explanation. */
+	@Override
+	public String toString() {
+		return "CancellationRequestResponse[requestId=" + requestId + ", orderId=" + orderId + ", status=" + status
+				+ ", reasonCode=" + reasonCode + ", reasonText=[REDACTED]]";
+	}
 }

@@ -20,6 +20,11 @@ const api = vi.hoisted(() => ({
   listOrderCancellations: vi.fn(),
   answerOrderCancellation: vi.fn(),
   listClosedProducts: vi.fn(),
+  listCatalog: vi.fn(),
+  listPendingCancellations: vi.fn(),
+  listWaste: vi.fn(),
+  recordWaste: vi.fn(),
+  readDailyReport: vi.fn(),
   readAvailability: vi.fn(),
   changeAvailability: vi.fn(),
 }));
@@ -122,6 +127,9 @@ beforeEach(() => {
   api.readOrder.mockResolvedValue(detail());
   api.listCancellationRequests.mockResolvedValue([]);
   api.listOrderCancellations.mockResolvedValue([]);
+  api.listPendingCancellations.mockResolvedValue(pageOf([]));
+  api.listCatalog.mockResolvedValue(pageOf([]));
+  api.listWaste.mockResolvedValue(pageOf([]));
 });
 
 afterEach(() => {
@@ -402,7 +410,8 @@ describe("KitchenScreen", () => {
       published: true,
       active: true,
     };
-    api.listClosedProducts.mockResolvedValue(pageOf([closed]));
+    api.listCatalog.mockResolvedValue(pageOf([closed]));
+    api.readAvailability.mockResolvedValue({ productId: PRODUCT, status: "OUT_OF_STOCK", version: 7 });
     api.changeAvailability.mockResolvedValue({
       productId: PRODUCT,
       status: "AVAILABLE",
@@ -411,11 +420,12 @@ describe("KitchenScreen", () => {
       version: 8,
     });
     await open();
-    press("Kapalı ürünler");
+    press("Ürünler");
 
     expect(await screen.findByRole("heading", { level: 2, name: "Ayran" })).toBeInTheDocument();
     expect(screen.getByText("Tedarik gelmedi · OUT_OF_STOCK")).toBeInTheDocument();
-    press("Satışa aç");
+    press("Satış durumunu yönet");
+    await dialog().findByText(/Şu anki durumu/);
     press("Satışa aç", dialog());
 
     await waitFor(() =>
@@ -426,15 +436,98 @@ describe("KitchenScreen", () => {
       ),
     );
     expect(await screen.findByText("Ayran yeniden satışta.")).toBeInTheDocument();
-    expect(api.listClosedProducts).toHaveBeenCalledTimes(2);
+    expect(api.listCatalog).toHaveBeenCalledTimes(2);
   });
 
   it("shows an unavailable Menu as a failure, never as an empty list", async () => {
-    api.listClosedProducts.mockRejectedValue(new ApiError(503));
+    api.listCatalog.mockRejectedValue(new ApiError(503));
     await open();
-    press("Kapalı ürünler");
+    press("Ürünler");
     expect(await screen.findByText(/Servis şu anda yanıt vermiyor/)).toBeInTheDocument();
     expect(screen.queryByText(/Satışa kapalı ürün yok/)).not.toBeInTheDocument();
+  });
+
+  it("shows the restaurant's pending cancellation queue and opens the related order", async () => {
+    api.listPendingCancellations.mockResolvedValue(pageOf([{
+      cancellationId: "c-1", orderId: ORDER, orderNumber: "A-12", tableNumber: "5",
+      scope: "FULL", items: [], requestedAt: new Date().toISOString(), status: "AWAITING_KITCHEN",
+    }]));
+    api.listOrderCancellations.mockResolvedValue([question()]);
+    await open();
+    press("Bekleyen iptaller");
+    expect(await screen.findByText(/1 bekleyen talep/)).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: /A-12/ })).toHaveTextContent("5");
+    press("Siparişi ve talebi aç");
+    expect(await screen.findByText(/Order servisi siparişin tamamını iptal etmek/)).toBeInTheDocument();
+  });
+
+  it("removes a cancellation from the pending screen after Kitchen answers it", async () => {
+    api.listPendingCancellations.mockResolvedValueOnce(pageOf([{
+      cancellationId: "c-1", orderId: ORDER, orderNumber: "A-12", tableNumber: "5",
+      scope: "FULL", items: [], requestedAt: new Date().toISOString(), status: "AWAITING_KITCHEN",
+    }])).mockResolvedValue(pageOf([]));
+    api.listOrderCancellations.mockResolvedValue([question()]);
+    api.answerOrderCancellation.mockResolvedValue(question({ status: "REJECTED" }));
+    await open();
+    press("Bekleyen iptaller");
+    await screen.findByText(/1 bekleyen talep/);
+    press("Siparişi ve talebi aç");
+    await screen.findByText(/Order servisi siparişin tamamını iptal etmek/);
+    press("Reddet");
+    press("Reddet", dialog());
+    await waitFor(() => expect(api.listPendingCancellations).toHaveBeenCalledTimes(2));
+    expect(await screen.findByText("Bekleyen talep yok")).toBeInTheDocument();
+  });
+
+  it("filters products using the signed catalog read without altering availability", async () => {
+    api.listCatalog.mockResolvedValue(pageOf([{
+      productId: PRODUCT, productName: "Ayran", status: "AVAILABLE", reasonCode: null,
+      reasonText: null, changedAt: new Date().toISOString(), version: 0, published: true,
+    }]));
+    await open();
+    press("Ürünler");
+    expect(await screen.findByRole("heading", { name: "Ayran" })).toBeInTheDocument();
+    fireEvent.change(screen.getByRole("textbox", { name: /Ürün adı/ }), { target: { value: "Ayr" } });
+    press("Ara");
+    await waitFor(() => expect(api.listCatalog).toHaveBeenLastCalledWith(0, undefined, "Ayr"));
+    expect(api.changeAvailability).not.toHaveBeenCalled();
+  });
+
+  it("records waste only after selecting a real catalog product", async () => {
+    api.listCatalog.mockResolvedValue(pageOf([{
+      productId: PRODUCT, productName: "Ayran", status: "AVAILABLE", reasonCode: null,
+      reasonText: null, changedAt: new Date().toISOString(), version: 0, published: true,
+    }]));
+    api.recordWaste.mockResolvedValue({});
+    await open();
+    press("Fire kayıtları");
+    await screen.findByRole("option", { name: "Ayran" });
+    press("Ara");
+    expect(api.recordWaste).not.toHaveBeenCalled();
+    fireEvent.change(screen.getByRole("combobox", { name: "Ürün" }), { target: { value: PRODUCT } });
+    fireEvent.change(screen.getByRole("spinbutton", { name: "Porsiyon miktarı" }), { target: { value: "3" } });
+    press("Kaydet");
+    await waitFor(() => expect(api.recordWaste).toHaveBeenCalledWith(
+      PRODUCT, 3, "WRONG_PREPARATION", "", expect.stringMatching(UUID),
+    ));
+    expect(await screen.findByText("Fire kaydı oluşturuldu.")).toBeInTheDocument();
+  });
+
+  it("shows backend report metrics and the selected business day", async () => {
+    api.readDailyReport.mockResolvedValue({
+      date: "2026-12-02", timeZone: "Europe/Istanbul", windowStart: "2026-12-01T21:00:00Z",
+      windowEnd: "2026-12-02T21:00:00Z", dayComplete: false,
+      orders: { received: 4, currentStatusOfReceived: { waiting: 1, preparing: 2, ready: 1, cancelled: 0 },
+        duringDay: { becameReady: 1, cancelled: 0 } },
+      waste: { totalQuantity: 3, recordCount: 1, byReason: [{ reasonCode: "SPOILAGE", quantity: 3, records: 1 }] },
+    });
+    await open();
+    press("Günlük rapor");
+    expect(await screen.findByText("Alınan sipariş")).toBeInTheDocument();
+    expect(screen.queryByText("3 sipariş hazır oldu")).not.toBeInTheDocument();
+    expect(screen.getByText(/1 sipariş hazır oldu/)).toBeInTheDocument();
+    expect(screen.getByText("Bozulma")).toBeInTheDocument();
+    expect(api.readDailyReport).toHaveBeenCalledWith(expect.any(String), "Europe/Istanbul");
   });
 
   it("lets an administrator read but leaves out every kitchen action", async () => {

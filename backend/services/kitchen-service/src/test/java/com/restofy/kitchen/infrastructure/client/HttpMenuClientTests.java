@@ -5,10 +5,12 @@ import com.restofy.kitchen.application.contract.ClosedProductsQuery;
 import com.restofy.kitchen.application.contract.MenuAvailabilityCommand;
 import com.restofy.kitchen.application.contract.MenuAvailabilityReceipt;
 import com.restofy.kitchen.application.contract.MenuCommandOutcome;
+import com.restofy.kitchen.application.contract.MenuCatalogProduct;
 import com.restofy.kitchen.application.contract.MenuProductAvailability;
 import com.restofy.kitchen.application.port.MenuAvailabilityPort.Kind;
 import com.restofy.kitchen.application.port.MenuAvailabilityPort.Result;
 import com.restofy.kitchen.application.port.MenuClosedProductsPort;
+import com.restofy.kitchen.application.port.MenuCatalogPort;
 import com.restofy.kitchen.application.port.MenuProductAvailabilityPort;
 import com.restofy.kitchen.domain.enums.ProductAvailabilityStatus;
 import com.sun.net.httpserver.Headers;
@@ -400,6 +402,40 @@ class HttpMenuClientTests {
 
 		assertEquals("MENU_TIMEOUT", client().list(new ClosedProductsQuery(RESTAURANT,
 				EnumSet.of(ProductAvailabilityStatus.OUT_OF_STOCK), 0, 20)).errorCode());
+	}
+
+	// ---- Kitchen catalogue ---------------------------------------------------------------------------------------
+
+	@Test
+	void catalogReadSignsTheExactSearchAndStatusAndParsesMenuProducts() {
+		answer = "{\"items\":[{\"productId\":\"" + PRODUCT + "\",\"productName\":\"Ayran\","
+				+ "\"status\":\"AVAILABLE\",\"reasonCode\":null,\"reasonText\":null,"
+				+ "\"changedAt\":\"2026-12-02T10:00:00Z\",\"version\":3,\"published\":true}],"
+				+ "\"totalElements\":1,\"page\":0,\"size\":20}";
+
+		MenuCatalogPort.Result result = client().listCatalog(RESTAURANT, "Ayr", ProductAvailabilityStatus.AVAILABLE, 0, 20);
+
+		String target = HttpMenuClient.CATALOG_PATH + "?page=0&size=20&name=Ayr&status=AVAILABLE";
+		Received request = only();
+		assertEquals("GET", request.method());
+		assertEquals(target, request.uri());
+		assertEquals(0, request.body().length);
+		Claims claims = verify(request.headers().getFirst("Authorization")).getPayload();
+		assertEquals("menu:catalog-read", claims.get("scope"));
+		assertEquals(target, claims.get("target"));
+		assertEquals(RESTAURANT.toString(), claims.get("restaurant_id"));
+		assertFalse(claims.containsKey("on_behalf_of"));
+		assertEquals(List.of(new MenuCatalogProduct(PRODUCT, "Ayran", ProductAvailabilityStatus.AVAILABLE,
+				null, null, Instant.parse("2026-12-02T10:00:00Z"), 3, true)), result.page().items());
+	}
+
+	@Test
+	void catalogReadFailsClosedForAnInvalidBodyOrMenuError() {
+		answer = "{\"items\":[],\"totalElements\":0,\"page\":1,\"size\":20}";
+		assertEquals("INVALID_PAGE", client().listCatalog(RESTAURANT, null, null, 0, 20).errorCode());
+		status = 503;
+		answer = "";
+		assertEquals("HTTP_503", client().listCatalog(RESTAURANT, null, null, 0, 20).errorCode());
 	}
 
 	// ---- one product's current availability (MENU-06) -------------------------------------------------------------

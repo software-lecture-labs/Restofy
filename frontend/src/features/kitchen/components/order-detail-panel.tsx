@@ -14,7 +14,7 @@ import { useKitchen, useReasonName } from "./kitchen-context";
 type OrderDetailPanelProps = Readonly<{
   orderId: string;
   /** The state the queue shows; when it changes, the opened order is read again. */
-  status: KitchenOrderStatus;
+  status?: KitchenOrderStatus;
   onChanged: () => void;
 }>;
 

@@ -39,12 +39,14 @@ class KitchenRateLimitApiTests extends StaffCookieTestBase {
 			"GET,/api/v1/kitchen/orders/00000000-0000-0000-0000-000000000001",
 			"GET,/api/v1/kitchen/orders/00000000-0000-0000-0000-000000000001/cancellation-requests",
 			"GET,/api/v1/kitchen/orders/00000000-0000-0000-0000-000000000001/order-cancellations",
+			"GET,/api/v1/kitchen/order-cancellations/pending",
 			"PATCH,/api/v1/kitchen/orders/00000000-0000-0000-0000-000000000001/start-preparation",
 			"PATCH,/api/v1/kitchen/orders/00000000-0000-0000-0000-000000000001/mark-ready",
 			"POST,/api/v1/kitchen/orders/00000000-0000-0000-0000-000000000001/cancellation-requests",
 			"POST,/api/v1/kitchen/orders/00000000-0000-0000-0000-000000000001/order-cancellations/00000000-0000-0000-0000-000000000002/answer",
 			"PATCH,/api/v1/kitchen/products/00000000-0000-0000-0000-000000000001/availability",
 			"GET,/api/v1/kitchen/products/closed",
+			"GET,/api/v1/kitchen/products",
 			"GET,/api/v1/kitchen/products/00000000-0000-0000-0000-000000000001/availability"
 	})
 	void everyTargetRouteUsesTheRealSecurityAndRateLimitChains(String method, String path) throws Exception {

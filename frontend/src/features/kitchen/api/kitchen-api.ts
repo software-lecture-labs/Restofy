@@ -8,12 +8,17 @@ import type {
   CancellationRequestInput,
   ClosedProduct,
   ClosedStatus,
+  CatalogProduct,
+  DailyKitchenReport,
   KitchenOrderDetail,
   KitchenOrderSummary,
   KitchenStatusFilter,
   OrderCancellation,
+  PendingOrderCancellation,
   Page,
   ProductAvailability,
+  WasteReason,
+  WasteRecord,
 } from "../model/types";
 
 /**
@@ -70,6 +75,38 @@ export function requestCancellation(
 /** The Order service's requests for the kitchen's confirmation of a cancellation, newest first. */
 export function listOrderCancellations(orderId: string): Promise<OrderCancellation[]> {
   return withStaffSession(() => apiRequest<OrderCancellation[]>(`${orderPath(orderId)}/order-cancellations`));
+}
+
+export function listPendingCancellations(page: number, scope?: "FULL" | "PARTIAL"): Promise<Page<PendingOrderCancellation>> {
+  const query = new URLSearchParams({ page: String(page), size: String(PAGE_SIZE) });
+  if (scope) query.set("scope", scope);
+  return withStaffSession(() => apiRequest<Page<PendingOrderCancellation>>(`/api/v1/kitchen/order-cancellations/pending?${query}`));
+}
+
+export function listCatalog(page: number, status?: CatalogProduct["status"], name?: string): Promise<Page<CatalogProduct>> {
+  const query = new URLSearchParams({ page: String(page), size: String(PAGE_SIZE) });
+  if (status) query.set("status", status);
+  if (name) query.set("name", name);
+  return withStaffSession(() => apiRequest<Page<CatalogProduct>>(`${products}?${query}`));
+}
+
+export function listWaste(page: number, productId?: string, recordedFrom?: string, recordedTo?: string): Promise<Page<WasteRecord>> {
+  const query = new URLSearchParams({ page: String(page), size: String(PAGE_SIZE) });
+  if (productId) query.set("productId", productId);
+  if (recordedFrom) query.set("recordedFrom", recordedFrom);
+  if (recordedTo) query.set("recordedTo", recordedTo);
+  return withStaffSession(() => apiRequest<Page<WasteRecord>>(`/api/v1/kitchen/waste?${query}`));
+}
+
+export function recordWaste(productId: string, quantity: number, reasonCode: WasteReason, description: string, key: string): Promise<WasteRecord> {
+  return withStaffSession(() => apiRequest<WasteRecord>("/api/v1/kitchen/waste", {
+    method: "POST", body: { productId, quantity, reasonCode, description: description.trim() || null }, idempotencyKey: key,
+  }));
+}
+
+export function readDailyReport(date: string, timeZone: string): Promise<DailyKitchenReport> {
+  const query = new URLSearchParams({ date, timeZone });
+  return withStaffSession(() => apiRequest<DailyKitchenReport>(`/api/v1/kitchen/reports/daily?${query}`));
 }
 
 export function answerOrderCancellation(

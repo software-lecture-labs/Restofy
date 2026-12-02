@@ -608,11 +608,14 @@
   },
   "kitchen": {
     "notAllowed": "Only kitchen staff and administrators can see the kitchen screen.",
-    "readOnly": "As an administrator you can view orders and closed products. Only kitchen staff can carry out kitchen actions.",
+    "readOnly": "As an administrator you can view kitchen records. Only kitchen staff can carry out kitchen actions.",
     "views": {
       "label": "Kitchen sections",
       "orders": "Orders",
-      "products": "Closed products"
+      "products": "Products",
+      "cancellations": "Pending cancellations",
+      "waste": "Waste records",
+      "report": "Daily report"
     },
     "problems": {
       "waitCommands": "Too many actions in a short time. Try again in {seconds, plural, one {# second} other {# seconds}}.",
@@ -786,6 +789,71 @@
         "OUT_OF_STOCK": "{name} was closed as out of stock.",
         "TEMPORARILY_CLOSED": "{name} was closed temporarily."
       }
+    },
+    "pending": {
+      "title": "Pending cancellation approvals",
+      "filter": "Cancellation scope",
+      "scope": { "ALL": "All", "FULL": "Whole order", "PARTIAL": "Selected items" },
+      "refresh": "Refresh",
+      "count": "{count, plural, =0 {No pending requests} one {# pending request} other {# pending requests}}",
+      "empty": "No cancellation requests are waiting for a kitchen answer.",
+      "order": "Table {table} · Order {number}",
+      "awaiting": "Waiting for the kitchen; the Order service makes the final decision.",
+      "details": "Open order and request"
+    },
+    "catalog": {
+      "title": "Product management",
+      "search": "Search product name",
+      "apply": "Search",
+      "refresh": "Refresh",
+      "filter": "Sale availability",
+      "status": { "ALL": "All", "AVAILABLE": "Available", "OUT_OF_STOCK": "Out of stock", "TEMPORARILY_CLOSED": "Temporarily closed" },
+      "empty": "No products match these filters.",
+      "count": "{count} products",
+      "unpublished": "Not published on the menu; publication is separate from sale availability.",
+      "changedAt": "Last availability change: {time}",
+      "manage": "Manage sale availability"
+    },
+    "waste": {
+      "title": "Waste and spoilage",
+      "new": "New waste record",
+      "productSearch": "Find product",
+      "search": "Search",
+      "product": "Product",
+      "chooseProduct": "Choose a product",
+      "productCount": "{count} products",
+      "quantity": "Portions",
+      "reason": "Waste reason",
+      "description": "Description (optional)",
+      "save": "Save",
+      "saving": "Saving…",
+      "saved": "Waste recorded.",
+      "history": "Waste history",
+      "date": "Date",
+      "filter": "Filter",
+      "refresh": "Refresh",
+      "empty": "No waste records match these filters.",
+      "portions": "{count} portions",
+      "recordedBy": "Recorded by user: {id}",
+      "count": "{count} records",
+      "reasons": { "WRONG_PREPARATION": "Incorrect preparation", "SPOILAGE": "Spoilage", "DAMAGE": "Dropped or damaged", "CANCELLATION_WASTE": "Waste after cancellation", "OTHER": "Other" }
+    },
+    "report": {
+      "title": "Daily kitchen report",
+      "date": "Business day",
+      "zone": "Restaurant time zone",
+      "zoneHint": "The report uses the business day in the selected time zone. Enter your restaurant's actual time zone.",
+      "show": "Show report",
+      "refresh": "Refresh",
+      "complete": "The business day has ended.",
+      "inProgress": "The business day is still open; numbers may change.",
+      "empty": "No orders or waste records for this day.",
+      "metrics": { "received": "Orders received", "waiting": "Currently waiting", "preparing": "Currently preparing", "ready": "Currently ready", "cancelled": "Currently cancelled", "waste": "Total waste quantity" },
+      "transitions": "Transitions during the day",
+      "becameReady": "{count} orders became ready",
+      "cancelledDuring": "{count} orders were cancelled",
+      "wasteReasons": "Waste by reason",
+      "reasons": { "WRONG_PREPARATION": "Incorrect preparation", "SPOILAGE": "Spoilage", "DAMAGE": "Dropped or damaged", "CANCELLATION_WASTE": "Waste after cancellation", "OTHER": "Other" }
     },
     "products": {
       "filter": "Kind of closed product",

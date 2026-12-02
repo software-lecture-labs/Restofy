@@ -8,15 +8,18 @@ import { SegmentedControl } from "@/shared/components/ui/segmented-control";
 import { Toast } from "@/shared/components/ui/toast";
 import { useToast } from "@/shared/hooks/use-toast";
 import { useKitchenCommands } from "../hooks/use-kitchen-commands";
-import { ClosedProducts } from "./closed-products";
+import { DailyReport } from "./daily-report";
+import { PendingCancellations } from "./pending-cancellations";
+import { ProductCatalog } from "./product-catalog";
+import { WasteManagement } from "./waste-management";
 import { KitchenProvider, type KitchenTools } from "./kitchen-context";
 import { OrderBoard } from "./order-board";
 
-type View = "orders" | "products";
+type View = "orders" | "cancellations" | "products" | "waste" | "report";
 
 /**
- * The kitchen screen: the order queue and the closed products. The kitchen staff prepare orders, handle cancellations
- * and close or reopen products; an administrator only reads. Waiters are not let in, as the Kitchen service would
+ * The kitchen screen: orders, cancellations, products, waste and reports. Kitchen staff perform commands;
+ * an administrator only reads. Waiters are not let in, as the Kitchen service would
  * refuse them anyway. None of this protects anything: the service checks every request itself.
  */
 export function KitchenScreen() {
@@ -42,9 +45,12 @@ function KitchenBoard({ canAct }: Readonly<{ canAct: boolean }>) {
           onChange={setView}
           options={[
             { value: "orders", label: t("views.orders") },
+            { value: "cancellations", label: t("views.cancellations") },
             { value: "products", label: t("views.products") },
+            { value: "waste", label: t("views.waste") },
+            { value: "report", label: t("views.report") },
           ]}
-          className="self-start *:whitespace-nowrap max-sm:w-full"
+          className="self-start *:whitespace-nowrap max-sm:w-full max-sm:flex-wrap"
         />
 
         {!canAct && (
@@ -56,7 +62,11 @@ function KitchenBoard({ canAct }: Readonly<{ canAct: boolean }>) {
           </output>
         )}
 
-        {view === "orders" ? <OrderBoard /> : <ClosedProducts />}
+        {view === "orders" && <OrderBoard />}
+        {view === "cancellations" && <PendingCancellations />}
+        {view === "products" && <ProductCatalog />}
+        {view === "waste" && <WasteManagement />}
+        {view === "report" && <DailyReport />}
       </div>
       <Toast message={message} />
     </KitchenProvider>

@@ -68,6 +68,8 @@ class KitchenInternalSecurityConfiguration {
                         .hasAuthority(KitchenCallerFilter.CLOSED_PRODUCTS_AUTHORITY)
                         .requestMatchers(HttpMethod.GET, KitchenCallerFilter.PRODUCT_AVAILABILITY_PATH)
                         .hasAuthority(KitchenCallerFilter.PRODUCT_AVAILABILITY_AUTHORITY)
+                        .requestMatchers(HttpMethod.GET, KitchenCallerFilter.CATALOG_PATH)
+                        .hasAuthority(KitchenCallerFilter.CATALOG_AUTHORITY)
                         .anyRequest().denyAll());
         return http.build();
     }

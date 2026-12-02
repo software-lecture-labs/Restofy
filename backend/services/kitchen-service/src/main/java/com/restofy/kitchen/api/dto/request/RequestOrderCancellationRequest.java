@@ -32,4 +32,11 @@ public record RequestOrderCancellationRequest(
 	public RequestOrderCancellationRequest(CancellationReason reasonCode, String reasonText) {
 		this(reasonCode, reasonText, null, null);
 	}
+
+	/** Spring MVC may log a body object's toString at DEBUG level. Never expose the explanation there. */
+	@Override
+	public String toString() {
+		return "RequestOrderCancellationRequest[reasonCode=" + reasonCode + ", reasonText=[REDACTED], productId=" + productId
+				+ ", orderItemId=" + orderItemId + "]";
+	}
 }

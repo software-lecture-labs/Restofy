@@ -51,6 +51,8 @@ class KitchenRateLimitFilterTests {
 			"POST,/api/v1/kitchen/orders/00000000-0000-0000-0000-000000000001/order-cancellations/00000000-0000-0000-0000-000000000002/answer,CANCELLATION",
 			"PATCH,/api/v1/kitchen/products/00000000-0000-0000-0000-000000000001/availability,PRODUCT_CHANGE",
 			"GET,/api/v1/kitchen/products/closed,PRODUCT_READ",
+			"GET,/api/v1/kitchen/products,PRODUCT_READ",
+			"GET,/api/v1/kitchen/order-cancellations/pending,HISTORY_READ",
 			"GET,/api/v1/kitchen/products/00000000-0000-0000-0000-000000000001/availability,PRODUCT_READ"
 	})
 	void allTargetRoutesReturn429WithTheStoreRetryTime(String method, String path, String operation) throws Exception {

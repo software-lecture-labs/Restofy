@@ -80,6 +80,28 @@ describe("kitchen api contract", () => {
     });
   });
 
+  it("reads pending confirmations and the Menu-backed catalogue with encoded filters", async () => {
+    await api.listPendingCancellations(2, "PARTIAL");
+    await api.listCatalog(1, "OUT_OF_STOCK", "Izgara Köfte");
+    expect(client.apiRequest.mock.calls.map(([path]) => path)).toEqual([
+      "/api/v1/kitchen/order-cancellations/pending?page=2&size=20&scope=PARTIAL",
+      "/api/v1/kitchen/products?page=1&size=20&status=OUT_OF_STOCK&name=Izgara+K%C3%B6fte",
+    ]);
+  });
+
+  it("reads waste and daily report and records waste with a stable command key", async () => {
+    await api.listWaste(1, PRODUCT, "2026-12-01T00:00:00Z", "2026-12-02T00:00:00Z");
+    await api.recordWaste(PRODUCT, 3, "SPOILAGE", "  bozuldu  ", KEY);
+    await api.readDailyReport("2026-12-02", "Europe/Istanbul");
+    expect(client.apiRequest.mock.calls[0][0]).toContain(`productId=${PRODUCT}`);
+    expect(client.apiRequest.mock.calls[1]).toEqual(["/api/v1/kitchen/waste", {
+      method: "POST", body: { productId: PRODUCT, quantity: 3, reasonCode: "SPOILAGE", description: "bozuldu" },
+      idempotencyKey: KEY,
+    }]);
+    expect(client.apiRequest.mock.calls[2][0]).toBe("/api/v1/kitchen/reports/daily?date=2026-12-02&timeZone=Europe%2FIstanbul");
+    expect(auth.withStaffSession).toHaveBeenCalledTimes(3);
+  });
+
   it("runs every request through the staff session renewal and encodes path ids", async () => {
     await api.readOrder("a/b");
     expect(client.apiRequest).toHaveBeenCalledWith("/api/v1/kitchen/orders/a%2Fb");

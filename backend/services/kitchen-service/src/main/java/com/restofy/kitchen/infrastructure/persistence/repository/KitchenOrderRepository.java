@@ -21,6 +21,8 @@ public interface KitchenOrderRepository extends JpaRepository<KitchenOrder, UUID
 	/** Lookups are tenant scoped; there is deliberately no lookup by order id alone. */
 	Optional<KitchenOrder> findByRestaurantIdAndOrderId(UUID restaurantId, UUID orderId);
 
+	List<KitchenOrder> findByRestaurantIdAndOrderIdIn(UUID restaurantId, Collection<UUID> orderIds);
+
 	/**
 	 * Whether an accepted-order event id has been stored at all. The one deliberate lookup across restaurants: the id
 	 * is unique in the whole table, and only yes or no is returned, never another restaurant's data.

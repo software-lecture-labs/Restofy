@@ -108,6 +108,17 @@ export interface OrderCancellation {
 
 export type CancellationAnswer = "APPROVED" | "REJECTED";
 
+export interface PendingOrderCancellation {
+  cancellationId: string;
+  orderId: string;
+  orderNumber: string;
+  tableNumber: string;
+  scope: "FULL" | "PARTIAL";
+  items: { orderItemId: string; quantity: number }[];
+  requestedAt: string;
+  status: "AWAITING_KITCHEN";
+}
+
 export type AvailabilityStatus = "AVAILABLE" | "OUT_OF_STOCK" | "TEMPORARILY_CLOSED";
 export type ClosedStatus = Exclude<AvailabilityStatus, "AVAILABLE">;
 
@@ -129,6 +140,49 @@ export interface ClosedProduct {
   version: number;
   published: boolean | null;
   active: boolean | null;
+}
+
+export interface CatalogProduct {
+  productId: string;
+  productName: string;
+  status: AvailabilityStatus;
+  reasonCode: string | null;
+  reasonText: string | null;
+  changedAt: string;
+  version: number;
+  published: boolean;
+}
+
+export type WasteReason = "WRONG_PREPARATION" | "SPOILAGE" | "DAMAGE" | "CANCELLATION_WASTE" | "OTHER";
+
+export interface WasteRecord {
+  id: string;
+  productId: string;
+  productName: string | null;
+  quantity: number;
+  reasonCode: WasteReason;
+  description: string | null;
+  orderId: string | null;
+  recordedAt: string;
+  recordedByUserId: string;
+}
+
+export interface DailyKitchenReport {
+  date: string;
+  timeZone: string;
+  windowStart: string;
+  windowEnd: string;
+  dayComplete: boolean;
+  orders: {
+    received: number;
+    currentStatusOfReceived: { waiting: number; preparing: number; ready: number; cancelled: number };
+    duringDay: { becameReady: number; cancelled: number };
+  };
+  waste: {
+    totalQuantity: number;
+    recordCount: number;
+    byReason: { reasonCode: WasteReason; quantity: number; records: number }[];
+  };
 }
 
 export interface AvailabilityChange {

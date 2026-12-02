@@ -6,8 +6,8 @@
 // Prerequisites: Docker with a cached PostgreSQL 17 image (E2E_POSTGRES_IMAGE, default postgres:17-alpine), Java 25, Node 22+
 // and current packaged jars:
 //   mvn -f backend/pom.xml -pl services/auth-service,services/qr-service,services/menu-service,services/order-service -am -DskipTests package
-// Kitchen's Menu client is not on dev yet (Kitchen PR #85). Point MENU_E2E_KITCHEN_JAR at a kitchen-service jar built from that
-// branch to run the Kitchen steps; without it they are reported as SKIP (blocked), never as PASS.
+// Point MENU_E2E_KITCHEN_JAR at the Kitchen jar under test to run Kitchen steps;
+// without it they are reported as SKIP (blocked), never as PASS.
 // Run from anywhere: node ops/tests/menu-e2e.mjs
 import { generateKeyPairSync, randomBytes, randomUUID } from 'node:crypto';
 import { spawn, spawnSync } from 'node:child_process';
@@ -132,11 +132,14 @@ try {
 
   const staff = rsa(), command = rsa(), receipt = rsa();
   const orderToMenu = rsa(), orderToQr = rsa(), qrToOrder = rsa(), menuToQr = rsa(), kitchenToMenu = rsa();
+  const orderToKitchen = rsa(), kitchenToOrder = rsa();
   const restaurant = randomUUID();
   const ports = { auth: await freePort(), qr: await freePort(), menu: await freePort(), order: await freePort(), kitchen: await freePort() };
   const url = n => `https://127.0.0.1:${ports[n]}`;
   const authUrl = url('auth');
-  const kid = { orderMenu: 'order-menu-1', orderQr: 'order-qr-1', qrOrder: 'qr-order-1', menuQr: 'menu-qr-1', kitchenMenu: 'kitchen-menu-1' };
+  const kid = { orderMenu: 'order-menu-1', orderQr: 'order-qr-1', qrOrder: 'qr-order-1', menuQr: 'menu-qr-1',
+    kitchenMenu: 'kitchen-menu-1', orderKitchen: 'order-kitchen-1', kitchenOrder: 'kitchen-order-1' };
+  const withKitchen = Boolean(kitchenJar && existsSync(kitchenJar));
 
   const common = (db) => ({ ...osEnv, SERVER_ADDRESS: '127.0.0.1', LOG_LEVEL: 'WARN', SWAGGER_ENABLED: 'false', APP_ENV: 'dev',
     POSTGRES_HOST: '127.0.0.1', POSTGRES_PORT: dbPort, POSTGRES_USER: 'e2e', POSTGRES_PASSWORD: pgPass,
@@ -177,18 +180,24 @@ try {
     MENU_KITCHEN_CALLER_PUBLIC_KEYS: JSON.stringify({ [kid.kitchenMenu]: kitchenToMenu.public }),
     MENU_KITCHEN_CALLER_RESTAURANTS: JSON.stringify({ [kid.kitchenMenu]: [restaurant] }),
     RESTOFY_MENU_RATELIMIT_ADMINRESTAURANTWRITE_MAXREQUESTS: '8' };
-  const orderEnv = { ...common('e2e_order'), SPRING_PROFILES_ACTIVE: 'order-qr,order-menu',
+  const orderEnv = { ...common('e2e_order'), SPRING_PROFILES_ACTIVE: withKitchen ? 'order-qr,order-menu,order-kitchen' : 'order-qr,order-menu',
     ORDER_QR_CALLER_KEY_ID: kid.orderQr, ORDER_QR_CALLER_PRIVATE_KEY: orderToQr.private, ORDER_QR_CALLER_RESTAURANT_ID: restaurant,
     ORDER_QR_SERVICE_PUBLIC_KEYS: JSON.stringify({ [kid.qrOrder]: qrToOrder.public }), ORDER_QR_SERVICE_RESTAURANTS: restaurant,
-    ORDER_MENU_CALLER_KEY_ID: kid.orderMenu, ORDER_MENU_CALLER_PRIVATE_KEY: orderToMenu.private, ORDER_MENU_CALLER_RESTAURANT_ID: restaurant };
-  const kitchenEnv = { ...common('e2e_kitchen'), KITCHEN_AUTH_STAFF_PUBLIC_KEY: staff.public,
-    KITCHEN_MENU_CALLER_KEY_ID: kid.kitchenMenu, KITCHEN_MENU_CALLER_PRIVATE_KEY: kitchenToMenu.private };
+    ORDER_MENU_CALLER_KEY_ID: kid.orderMenu, ORDER_MENU_CALLER_PRIVATE_KEY: orderToMenu.private, ORDER_MENU_CALLER_RESTAURANT_ID: restaurant,
+    ORDER_KITCHEN_CALLER_KEY_ID: kid.orderKitchen, ORDER_KITCHEN_CALLER_PRIVATE_KEY: orderToKitchen.private,
+    ORDER_KITCHEN_SERVICE_PUBLIC_KEYS: JSON.stringify({ [kid.kitchenOrder]: kitchenToOrder.public }),
+    ORDER_KITCHEN_SERVICE_RESTAURANTS: restaurant };
+  const kitchenEnv = { ...common('e2e_kitchen'), SPRING_PROFILES_ACTIVE: 'kitchen-order',
+    KITCHEN_AUTH_STAFF_PUBLIC_KEY: staff.public,
+    KITCHEN_MENU_CALLER_KEY_ID: kid.kitchenMenu, KITCHEN_MENU_CALLER_PRIVATE_KEY: kitchenToMenu.private,
+    KITCHEN_ORDER_CALLER_PUBLIC_KEYS: JSON.stringify({ [kid.orderKitchen]: orderToKitchen.public }),
+    ORDER_KITCHEN_SERVICE_RESTAURANTS: restaurant,
+    KITCHEN_ORDER_SIGNING_KEY_ID: kid.kitchenOrder, KITCHEN_ORDER_SIGNING_PRIVATE_KEY: kitchenToOrder.private };
 
   launch('auth-service', ports.auth, authEnv, { tls: true });
   launch('qr-service', ports.qr, qrEnv, { tls: true });
   launch('menu-service', ports.menu, menuEnv, { tls: true });
   launch('order-service', ports.order, orderEnv, { tls: true });
-  const withKitchen = Boolean(kitchenJar && existsSync(kitchenJar));
   if (withKitchen) launch('kitchen-service', ports.kitchen, kitchenEnv, { tls: true });
   const ready = (base) => async () => (await call(base, '/actuator/health/liveness')).status === 200;
   await waitFor('Auth', ready(authUrl)); await waitFor('QR', ready(url('qr'))); await waitFor('Menu', ready(url('menu')));
@@ -312,14 +321,15 @@ try {
     ['K4', 'Kitchen → Menu: kapalı ürün listesi Menu\'den okunur'],
     ['K5', 'Kitchen → Menu: ürün yeniden açılır, müşteri menüsü ve Order yeniden satılabilir görür'],
     ['K6', 'Menu: her Kitchen komutu ayrı ve tek kullanımlık imzalı kimlikle geldi (jti kaydı, PR #50)'],
-    ['K7', 'Kitchen: ADMIN yalnız okur, yazamaz; WAITER erişemez']];
+    ['K7', 'Kitchen: ADMIN yalnız okur, yazamaz; WAITER erişemez'],
+    ['K8', 'Kitchen → Menu: ürün kataloğu açık ürünü arama ve durum filtresiyle listeler']];
   if (!withKitchen) {
-    for (const [id, title] of kitchenSteps) skip(id, title, 'BLOKE: Kitchen\'ın Menu istemcisi dev\'de yok (PR #85); MENU_E2E_KITCHEN_JAR verilmedi');
+    for (const [id, title] of kitchenSteps) skip(id, title, 'BLOKE: MENU_E2E_KITCHEN_JAR verilmedi');
   } else {
     const change = (who, productId, key, body) => call(url('kitchen'), `/api/v1/kitchen/products/${productId}/availability`,
       { method: 'PATCH', jar: who.api, headers: { ...who.headers(), 'Idempotency-Key': key }, body });
     const closeKey = randomUUID();
-    const closeBody = { status: 'OUT_OF_STOCK', reasonCode: 'SOLD_OUT', reasonText: 'E2E' };
+    const closeBody = { status: 'OUT_OF_STOCK', reasonCode: 'SOLD_OUT', reasonText: 'E2E', expectedVersion: 0 };
     let firstReceipt;
     await step('K1', kitchenSteps[0][1], async () => {
       const r = await change(cook, product2.id, closeKey, closeBody);
@@ -349,7 +359,7 @@ try {
       check(!r.text.includes(product.id), 'open product listed as closed');
     });
     await step('K5', kitchenSteps[4][1], async () => {
-      const r = await change(cook, product2.id, randomUUID(), { status: 'AVAILABLE' });
+      const r = await change(cook, product2.id, randomUUID(), { status: 'AVAILABLE', expectedVersion: 1 });
       check(r.status === 200, `reopen ${r.status} ${r.text.slice(0, 160)}`);
       const row = sql('e2e_menu', `SELECT status||'/'||version FROM product_availability WHERE product_id='${product2.id}'`);
       check(row === 'AVAILABLE/2', `menu state ${row}`);
@@ -373,6 +383,80 @@ try {
       check(a.status === 403, `admin write ${a.status}`); check(w.status === 403 || w.status === 401, `waiter write ${w.status}`);
       check(sql('e2e_menu', `SELECT status FROM product_availability WHERE product_id='${product2.id}'`) === 'AVAILABLE', 'state changed');
       return `admin=${a.status} waiter=${w.status}`;
+    });
+    await step('K8', kitchenSteps[7][1], async () => {
+      const r = await call(url('kitchen'), '/api/v1/kitchen/products?page=0&size=20&status=AVAILABLE&name=Pide',
+        { jar: cook.api, headers: { Origin: ORIGIN } });
+      check(r.status === 200, `catalog ${r.status} ${r.text.slice(0, 160)}`);
+      const items = r.json()?.content;
+      check(Array.isArray(items) && items.length === 1 && items[0].productId === product2.id,
+        'catalogue search/tenant result differs from Menu');
+      check(items[0].status === 'AVAILABLE' && items[0].version === 2, 'catalogue availability version differs from Menu');
+      return `product=${items[0].productId} status=${items[0].status} version=${items[0].version}`;
+    });
+
+    const checkout = async (session) => {
+      const cartResponse = await call(url('order'), '/api/v1/carts/current',
+        { jar: session.jar, headers: { Origin: ORIGIN } });
+      check(cartResponse.status === 200, `cart ${cartResponse.status}`);
+      const cart = cartResponse.json();
+      const placed = await call(url('order'), '/api/v1/orders', { method: 'POST', jar: session.jar,
+        headers: { Origin: ORIGIN, 'X-Guest-CSRF': session.csrf, 'Idempotency-Key': randomUUID() },
+        body: { expectedCartVersion: cart.version, expectedTotalMinor: cart.totals.grossMinor } });
+      check(placed.status === 201, `checkout ${placed.status} ${placed.text.slice(0, 160)}`);
+      const orderId = placed.json()?.orderId;
+      check(/^[0-9a-f-]{36}$/.test(orderId), 'checkout orderId');
+      await waitFor('Order → Kitchen accepted', () =>
+        sql('e2e_kitchen', `SELECT status FROM kitchen_orders WHERE id='${orderId}'`) === 'WAITING', 60000);
+      return orderId;
+    };
+    const prepare = async (orderId) => {
+      const r = await call(url('kitchen'), `/api/v1/kitchen/orders/${orderId}/start-preparation`,
+        { method: 'PATCH', jar: cook.api, headers: { ...cook.headers(), 'Idempotency-Key': randomUUID() } });
+      check(r.status === 200, `start preparation ${r.status} ${r.text.slice(0, 160)}`);
+      await waitFor('Kitchen → Order preparing', () =>
+        sql('e2e_order', `SELECT fulfillment_status FROM orders WHERE id='${orderId}'`) === 'PREPARING', 60000);
+    };
+    await step('K9', 'Gerçek Order siparişi Kitchen kuyruğuna düşer; hazırlık ve READY Order’a sırayla ulaşır', async () => {
+      const orderId = await checkout(guest);
+      await prepare(orderId);
+      const ready = await call(url('kitchen'), `/api/v1/kitchen/orders/${orderId}/mark-ready`,
+        { method: 'PATCH', jar: cook.api, headers: { ...cook.headers(), 'Idempotency-Key': randomUUID() } });
+      check(ready.status === 200, `mark ready ${ready.status} ${ready.text.slice(0, 160)}`);
+      await waitFor('Kitchen → Order ready', () =>
+        sql('e2e_order', `SELECT fulfillment_status FROM orders WHERE id='${orderId}'`) === 'READY', 60000);
+      return `order=${orderId} Kitchen=READY Order=READY`;
+    });
+    await step('K10', 'Gerçek Order iptal talebi Kitchen bekleyen listesine gelir; cevap sonrası kesin karar işlenir', async () => {
+      const secondGuest = await openGuest();
+      const added = await call(url('order'), '/api/v1/carts/current/items', { method: 'POST', jar: secondGuest.jar,
+        headers: { Origin: ORIGIN, 'X-Guest-CSRF': secondGuest.csrf }, body: { productId: product.id, quantity: 1 } });
+      check([200, 201].includes(added.status), `second cart ${added.status}`);
+      const orderId = await checkout(secondGuest);
+      await prepare(orderId);
+      const cancelled = await call(url('order'), `/api/v1/orders/${orderId}/cancellations`,
+        { method: 'POST', jar: secondGuest.jar, headers: { Origin: ORIGIN, 'X-Guest-CSRF': secondGuest.csrf,
+          'Idempotency-Key': randomUUID() }, body: { cancelAll: true, reasonText: 'E2E guest request' } });
+      check(cancelled.status === 201, `cancel request ${cancelled.status} ${cancelled.text.slice(0, 160)}`);
+      const cancellationId = cancelled.json()?.cancellationId;
+      check(/^[0-9a-f-]{36}$/.test(cancellationId), 'cancellationId');
+      await waitFor('Order → Kitchen cancellation', async () => {
+        const r = await call(url('kitchen'), '/api/v1/kitchen/order-cancellations/pending',
+          { jar: cook.api, headers: { Origin: ORIGIN } });
+        return r.status === 200 && r.json()?.content?.some(x => x.cancellationId === cancellationId && x.orderId === orderId);
+      }, 60000);
+      const answered = await call(url('kitchen'), `/api/v1/kitchen/orders/${orderId}/order-cancellations/${cancellationId}/answer`,
+        { method: 'POST', jar: cook.api, headers: { ...cook.headers(), 'Idempotency-Key': randomUUID() },
+          body: { decision: 'APPROVED' } });
+      check(answered.status === 202, `answer ${answered.status} ${answered.text.slice(0, 160)}`);
+      await waitFor('Kitchen → Order decision → Kitchen final cancellation', () =>
+        sql('e2e_order', `SELECT fulfillment_status FROM orders WHERE id='${orderId}'`) === 'CANCELLED'
+        && sql('e2e_kitchen', `SELECT status FROM kitchen_orders WHERE id='${orderId}'`) === 'CANCELLED', 60000);
+      const pending = await call(url('kitchen'), '/api/v1/kitchen/order-cancellations/pending',
+        { jar: cook.api, headers: { Origin: ORIGIN } });
+      check(pending.status === 200 && !pending.json()?.content?.some(x => x.cancellationId === cancellationId),
+        'answered request stayed pending');
+      return `order=${orderId} cancellation=${cancellationId} both=CANCELLED`;
     });
   }
 

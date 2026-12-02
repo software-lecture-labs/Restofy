@@ -4,6 +4,7 @@ import com.restofy.kitchen.application.contract.ClosedProductsQuery;
 import com.restofy.kitchen.application.contract.MenuAvailabilityCommand;
 import com.restofy.kitchen.application.port.MenuAvailabilityPort;
 import com.restofy.kitchen.application.port.MenuClosedProductsPort;
+import com.restofy.kitchen.application.port.MenuCatalogPort;
 import com.restofy.kitchen.application.port.MenuProductAvailabilityPort;
 import com.restofy.kitchen.infrastructure.client.HttpMenuClient;
 import com.restofy.kitchen.infrastructure.client.MenuRequestSigner;
@@ -74,5 +75,12 @@ public class MenuIntegrationConfiguration {
 	MenuClosedProductsPort menuClosedProductsPort(MenuConnection connection) {
 		return connection.client().<MenuClosedProductsPort>map(client -> client::list)
 				.orElseGet(() -> (ClosedProductsQuery query) -> MenuClosedProductsPort.Result.unavailable(NOT_INTEGRATED));
+	}
+
+	@Bean
+	@ConditionalOnMissingBean(MenuCatalogPort.class)
+	MenuCatalogPort menuCatalogPort(MenuConnection connection) {
+		return connection.client().<MenuCatalogPort>map(client -> client::listCatalog)
+				.orElseGet(() -> (restaurantId, name, status, page, size) -> MenuCatalogPort.Result.unavailable(NOT_INTEGRATED));
 	}
 }

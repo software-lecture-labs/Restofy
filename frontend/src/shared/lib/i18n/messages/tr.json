@@ -608,11 +608,14 @@
   },
   "kitchen": {
     "notAllowed": "Mutfak ekranını yalnızca mutfak personeli ve yöneticiler görebilir.",
-    "readOnly": "Yönetici olarak siparişleri ve kapalı ürünleri görüntülüyorsun. Mutfak işlemlerini yalnızca mutfak personeli yapabilir.",
+    "readOnly": "Yönetici olarak mutfak kayıtlarını görüntüleyebilirsin. Mutfak işlemlerini yalnızca mutfak personeli yapabilir.",
     "views": {
       "label": "Mutfak bölümleri",
       "orders": "Siparişler",
-      "products": "Kapalı ürünler"
+      "products": "Ürünler",
+      "cancellations": "Bekleyen iptaller",
+      "waste": "Fire kayıtları",
+      "report": "Günlük rapor"
     },
     "problems": {
       "waitCommands": "Kısa sürede çok fazla işlem yapıldı. {seconds, plural, other {# saniye}} sonra tekrar deneyin.",
@@ -786,6 +789,71 @@
         "OUT_OF_STOCK": "{name} tükendi olarak kapatıldı.",
         "TEMPORARILY_CLOSED": "{name} geçici olarak kapatıldı."
       }
+    },
+    "pending": {
+      "title": "Bekleyen iptal onayları",
+      "filter": "İptal kapsamı",
+      "scope": { "ALL": "Tümü", "FULL": "Tüm sipariş", "PARTIAL": "Ürün bazlı" },
+      "refresh": "Yenile",
+      "count": "{count, plural, =0 {Bekleyen talep yok} other {# bekleyen talep}}",
+      "empty": "Mutfağın yanıtını bekleyen iptal talebi yok.",
+      "order": "Masa {table} · Sipariş {number}",
+      "awaiting": "Mutfak yanıtı bekleniyor; iptal kararını Order servisi verir.",
+      "details": "Siparişi ve talebi aç"
+    },
+    "catalog": {
+      "title": "Ürün yönetimi",
+      "search": "Ürün adıyla ara",
+      "apply": "Ara",
+      "refresh": "Yenile",
+      "filter": "Satışa uygunluk durumu",
+      "status": { "ALL": "Tümü", "AVAILABLE": "Satışa açık", "OUT_OF_STOCK": "Tükendi", "TEMPORARILY_CLOSED": "Geçici kapalı" },
+      "empty": "Bu ölçütlere uygun ürün bulunamadı.",
+      "count": "{count} ürün",
+      "unpublished": "Menüde yayında değil; satış durumu ayrı tutulur.",
+      "changedAt": "Son durum değişikliği: {time}",
+      "manage": "Satış durumunu yönet"
+    },
+    "waste": {
+      "title": "Fire ve israf",
+      "new": "Yeni fire kaydı",
+      "productSearch": "Ürün ara",
+      "search": "Ara",
+      "product": "Ürün",
+      "chooseProduct": "Ürün seçin",
+      "productCount": "{count} ürün",
+      "quantity": "Porsiyon miktarı",
+      "reason": "Fire nedeni",
+      "description": "Açıklama (isteğe bağlı)",
+      "save": "Kaydet",
+      "saving": "Kaydediliyor…",
+      "saved": "Fire kaydı oluşturuldu.",
+      "history": "Fire geçmişi",
+      "date": "Tarih",
+      "filter": "Filtrele",
+      "refresh": "Yenile",
+      "empty": "Bu ölçütlere uygun fire kaydı yok.",
+      "portions": "{count} porsiyon",
+      "recordedBy": "Kaydeden kullanıcı: {id}",
+      "count": "{count} kayıt",
+      "reasons": { "WRONG_PREPARATION": "Yanlış hazırlama", "SPOILAGE": "Bozulma", "DAMAGE": "Düşürme veya hasar", "CANCELLATION_WASTE": "İptal sonrası israf", "OTHER": "Diğer" }
+    },
+    "report": {
+      "title": "Gün sonu mutfak raporu",
+      "date": "İş günü",
+      "zone": "Restoran saat dilimi",
+      "zoneHint": "Rapor, seçilen saat dilimindeki iş günü için hesaplanır. Restoranınızın gerçek saat dilimini girin.",
+      "show": "Raporu göster",
+      "refresh": "Yenile",
+      "complete": "İş günü sona erdi.",
+      "inProgress": "İş günü devam ediyor; sayılar değişebilir.",
+      "empty": "Bu gün için sipariş veya fire kaydı yok.",
+      "metrics": { "received": "Alınan sipariş", "waiting": "Şu an bekleyen", "preparing": "Şu an hazırlanan", "ready": "Şu an hazır", "cancelled": "Şu an iptal", "waste": "Toplam fire miktarı" },
+      "transitions": "Gün içindeki geçişler",
+      "becameReady": "{count} sipariş hazır oldu",
+      "cancelledDuring": "{count} sipariş iptal edildi",
+      "wasteReasons": "Nedenlere göre fire",
+      "reasons": { "WRONG_PREPARATION": "Yanlış hazırlama", "SPOILAGE": "Bozulma", "DAMAGE": "Düşürme veya hasar", "CANCELLATION_WASTE": "İptal sonrası israf", "OTHER": "Diğer" }
     },
     "products": {
       "filter": "Kapalı ürün türü",

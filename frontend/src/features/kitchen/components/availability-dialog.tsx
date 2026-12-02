@@ -15,6 +15,7 @@ type AvailabilityDialogProps = Readonly<{
   productId: string;
   productName: string;
   onClose: () => void;
+  onChanged?: () => void;
 }>;
 
 const choice =
@@ -26,7 +27,7 @@ const choice =
  * refused instead of overwritten. The chosen kind of closing is sent as its reason code (K-1 requires one); the
  * explanation is optional.
  */
-export function AvailabilityDialog({ productId, productName, onClose }: AvailabilityDialogProps) {
+export function AvailabilityDialog({ productId, productName, onClose, onChanged }: AvailabilityDialogProps) {
   const t = useTranslations("kitchen.availability");
   const { commands } = useKitchen();
   const availability = useAvailabilityChange();
@@ -73,7 +74,7 @@ export function AvailabilityDialog({ productId, productName, onClose }: Availabi
     event.preventDefault();
     if (!wanted || busy) return;
     const result = await availability.change(productId, productName, wanted);
-    if (result.ok) onClose();
+    if (result.ok) { onChanged?.(); onClose(); }
     else if (result.problem.kind === "conflict") void read();
   };
 

@@ -14,6 +14,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
+import org.springframework.core.env.Environment;
 import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
@@ -53,7 +54,7 @@ public class SecurityConfiguration {
 	private static final Logger LOG = LoggerFactory.getLogger(SecurityConfiguration.class);
 
 	@Bean
-	StaffSessionCheck staffSessionCheck(KitchenAuthProperties auth) {
+	StaffSessionCheck staffSessionCheck(KitchenAuthProperties auth, Environment environment) {
 		if (!auth.staffAuthenticationEnabled()) {
 			LOG.warn("Kitchen staff authentication is not configured: every staff request will be rejected with 401");
 			// Never reached while the token verifier is off; it still fails closed.
@@ -61,7 +62,7 @@ public class SecurityConfiguration {
 				throw new StaffAuthUnavailableException("not-configured");
 			};
 		}
-		return new HttpStaffSessionCheck(auth.sessionUri(), auth.connectTimeout(), auth.readTimeout());
+		return new HttpStaffSessionCheck(auth.sessionUri(environment), auth.connectTimeout(), auth.readTimeout());
 	}
 
 	@Bean
