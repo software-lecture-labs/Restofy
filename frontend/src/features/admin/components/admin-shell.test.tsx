@@ -1,23 +1,29 @@
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderWithIntl } from "@test/render-with-intl";
 
 const usePathname = vi.hoisted(() => vi.fn());
-const useSignOut = vi.hoisted(() => vi.fn());
-vi.mock("next/navigation", () => ({ usePathname }));
-vi.mock("@/features/auth", () => ({ useSignOut }));
+const { logout, replace } = vi.hoisted(() => ({ logout: vi.fn(), replace: vi.fn() }));
+vi.mock("next/navigation", () => ({ usePathname, useRouter: () => ({ replace }) }));
+vi.mock("@/features/auth/api/auth-api", () => ({ logout }));
+vi.mock("@/features/auth", async () => ({
+  useSignOut: (await import("@/features/auth/hooks/use-sign-out")).useSignOut,
+  StaffAccountDialog: ({ title, onClose }: { title: string; onClose: () => void }) => (
+    <div role="dialog" aria-label={title}>
+      <button onClick={onClose}>Kapat</button>
+    </div>
+  ),
+}));
 vi.mock("@/shared/lib/theme/actions", () => ({ setTheme: vi.fn() }));
 
 import { AdminPage } from "./admin-page";
 import { AdminShell } from "./admin-shell";
 import { FlipTile } from "./flip-tile";
 
-const signOut = vi.fn();
-
 beforeEach(() => {
   usePathname.mockReturnValue("/admin/kitchen");
-  signOut.mockClear();
-  useSignOut.mockReturnValue({ signOut, signingOut: false });
+  logout.mockReset().mockResolvedValue(undefined);
+  replace.mockClear();
 });
 
 afterEach(() => {
@@ -77,31 +83,71 @@ describe("AdminShell", () => {
     expect(screen.getByRole("link", { name: "Restofy yönetim ana sayfası" })).toHaveAttribute("href", "/admin");
   });
 
-  it("keeps the account page, the theme and the sign-out in the account menu", () => {
+  it("opens the account dialog in place and keeps theme and sign-out in the menu", () => {
     renderWithIntl(<AdminShell>İçerik</AdminShell>);
 
-    const link = screen.getByRole("link", { name: "Hesap bilgilerim", hidden: true });
-    const menu = link.closest<HTMLElement>("[popover]")!;
-    expect(screen.getByRole("button", { name: "Hesabım" })).toHaveAttribute("popovertarget", menu.id);
-    expect(link).toHaveAttribute("href", "/");
+    const details = screen.getByRole("button", { name: "Hesap bilgilerim", hidden: true });
+    const menu = details.closest<HTMLElement>("[popover]")!;
+    const trigger = screen.getByRole("button", { name: "Hesabım" });
+    expect(trigger).toHaveAttribute("popovertarget", menu.id);
+    expect(details).toHaveAttribute("aria-haspopup", "dialog");
     expect(within(menu).getAllByRole("button", { hidden: true })).toEqual([
+      details,
       screen.getByRole("button", { name: "Açık ve koyu tema arasında geçiş yap", hidden: true }),
       screen.getByRole("button", { name: "Çıkış yap", hidden: true }),
     ]);
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    fireEvent.click(details);
+    expect(screen.getByRole("dialog", { name: "Hesap bilgilerim" })).toBeInTheDocument();
+    expect(screen.getByRole("main")).toHaveTextContent("İçerik");
+    fireEvent.click(screen.getByRole("button", { name: "Kapat" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(trigger).toHaveFocus();
   });
 
-  it("signs out", () => {
+  function openSignOut() {
     renderWithIntl(<AdminShell>İçerik</AdminShell>);
-
     fireEvent.click(screen.getByRole("button", { name: "Çıkış yap", hidden: true }));
-    expect(signOut).toHaveBeenCalledOnce();
+    return within(screen.getByRole("dialog", { name: "Çıkış yapmak istediğine emin misin?" }));
+  }
+
+  it("cancels sign-out without calling Auth and restores focus", () => {
+    const dialog = openSignOut();
+
+    expect(logout).not.toHaveBeenCalled();
+    fireEvent.click(dialog.getByRole("button", { name: "Vazgeç" }));
+    expect(logout).not.toHaveBeenCalled();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Hesabım" })).toHaveFocus();
   });
 
-  it("does not take a second sign-out while the first one runs", () => {
-    useSignOut.mockReturnValue({ signOut, signingOut: true });
-    renderWithIntl(<AdminShell>İçerik</AdminShell>);
+  it("keeps the confirmation open when Auth fails and allows a retry", async () => {
+    logout.mockRejectedValueOnce(new Error("Auth unavailable"));
+    const dialog = openSignOut();
 
-    expect(screen.getByRole("button", { name: "Çıkış yapılıyor…", hidden: true })).toBeDisabled();
+    fireEvent.click(dialog.getByRole("button", { name: "Çıkış yap" }));
+    expect(await dialog.findByRole("alert")).toHaveTextContent("Çıkış doğrulanamadı");
+    expect(replace).not.toHaveBeenCalled();
+
+    fireEvent.click(dialog.getByRole("button", { name: "Tekrar dene" }));
+    await waitFor(() => expect(replace).toHaveBeenCalledWith("/login"));
+    expect(logout).toHaveBeenCalledTimes(2);
+  });
+
+  it("waits for Auth before leaving and prevents a second submission", async () => {
+    let complete!: () => void;
+    logout.mockReturnValueOnce(new Promise<void>((resolve) => { complete = resolve; }));
+    const dialog = openSignOut();
+
+    fireEvent.click(dialog.getByRole("button", { name: "Çıkış yap" }));
+    const pending = dialog.getByRole("button", { name: "Çıkış yapılıyor…" });
+    expect(pending).toBeDisabled();
+    expect(dialog.getByRole("button", { name: "Vazgeç" })).toBeDisabled();
+    fireEvent.click(pending);
+    expect(logout).toHaveBeenCalledOnce();
+    expect(replace).not.toHaveBeenCalled();
+    await act(async () => complete());
+    expect(replace).toHaveBeenCalledWith("/login");
   });
 
   it("shows the time and moves it on with the minute", () => {

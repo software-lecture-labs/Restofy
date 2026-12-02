@@ -10,6 +10,10 @@
       "accountPage": "Account details",
       "theme": "Light / dark theme",
       "signOut": "Sign out",
+      "signOutTitle": "Are you sure you want to sign out?",
+      "signOutCancel": "Cancel",
+      "signOutFailed": "We couldn't confirm your sign-out. Please try again.",
+      "signOutRetry": "Try again",
       "signingOut": "Signing out…",
       "empty": "The content of this page has not been added yet."
     },
@@ -150,7 +154,6 @@
       "password": "New password",
       "confirmation": "New password (again)",
       "submit": "Save password",
-      "homeHeading": "Password",
       "homeHint": "Changing your password signs you out on your other devices.",
       "open": "Change your password",
       "cancel": "Cancel",
@@ -169,19 +172,17 @@
       }
     },
     "home": {
-      "heading": "You are signed in",
+      "close": "Close account details",
       "loading": "Loading your session…",
       "role": "Your role",
-      "idleExpiresAt": "Session ends if idle at",
-      "absoluteExpiresAt": "Session ends at the latest at",
-      "panel": "Go to the panel",
-      "signOut": "Sign out",
-      "signingOut": "Signing out…",
+      "security": "Security",
+      "session": "Session expiry",
+      "idleExpiresAt": "If inactive",
+      "absoluteExpiresAt": "At the latest",
       "problems": {
         "unavailable": "Your session cannot be loaded right now. Try again shortly."
       },
       "recovery": {
-        "heading": "Recovery codes",
         "hint": "Get new codes if you are running low or someone else may have seen them. All old codes stop working and your sessions on other devices are signed out.",
         "open": "Renew recovery codes",
         "password": "Your password",

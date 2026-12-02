@@ -10,6 +10,10 @@
       "accountPage": "Hesap bilgilerim",
       "theme": "Açık / koyu tema",
       "signOut": "Çıkış yap",
+      "signOutTitle": "Çıkış yapmak istediğine emin misin?",
+      "signOutCancel": "Vazgeç",
+      "signOutFailed": "Çıkış doğrulanamadı. Lütfen tekrar dene.",
+      "signOutRetry": "Tekrar dene",
       "signingOut": "Çıkış yapılıyor…",
       "empty": "Bu sayfanın içeriği henüz eklenmedi."
     },
@@ -150,7 +154,6 @@
       "password": "Yeni parola",
       "confirmation": "Yeni parola (tekrar)",
       "submit": "Parolayı kaydet",
-      "homeHeading": "Parola",
       "homeHint": "Parolanı değiştirdiğinde diğer cihazlardaki oturumların kapanır.",
       "open": "Parolanı değiştir",
       "cancel": "Vazgeç",
@@ -169,19 +172,17 @@
       }
     },
     "home": {
-      "heading": "Giriş yapıldı",
+      "close": "Hesap bilgilerini kapat",
       "loading": "Oturum bilgisi alınıyor…",
       "role": "Rolün",
-      "idleExpiresAt": "Hareketsizlikte oturum bitişi",
-      "absoluteExpiresAt": "En geç oturum bitişi",
-      "panel": "Panele git",
-      "signOut": "Çıkış yap",
-      "signingOut": "Çıkış yapılıyor…",
+      "security": "Güvenlik",
+      "session": "Oturum süreleri",
+      "idleExpiresAt": "İşlem yapılmazsa",
+      "absoluteExpiresAt": "En geç",
       "problems": {
         "unavailable": "Oturum bilgisi şu an alınamıyor. Biraz sonra tekrar dene."
       },
       "recovery": {
-        "heading": "Kurtarma kodları",
         "hint": "Kodların azaldıysa ya da birinin eline geçtiyse yenilerini al. Eski kodların hepsi çalışmaz olur ve diğer cihazlardaki oturumların kapanır.",
         "open": "Kurtarma kodlarını yenile",
         "password": "Parolan",
