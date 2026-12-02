@@ -838,11 +838,11 @@ Varsayılan pencere 60 saniyedir. Değerler `restofy.kitchen.rate-limit.window-s
 |---|---|---:|
 | `order-list` | `GET/HEAD /orders` | 300 |
 | `order-detail` | `GET/HEAD /orders/{orderId}` | 300 |
-| `history-read` | `GET/HEAD /orders/{orderId}/cancellation-requests`, `/order-cancellations` | 120 ortak |
+| `history-read` | `GET/HEAD /orders/{orderId}/cancellation-requests`, `/order-cancellations`, `/order-cancellations/pending` | 120 ortak |
 | `preparation` | `PATCH /orders/{orderId}/start-preparation`, `/mark-ready` | 60 ortak |
 | `cancellation` | `POST /orders/{orderId}/cancellation-requests`, `/order-cancellations/{cancellationId}/answer` | 30 ortak |
 | `product-change` | `PATCH /products/{productId}/availability` (kapatma ve açma) | 30 ortak |
-| `product-read` | `GET/HEAD /products/closed`, `/products/{productId}/availability` | 120 ortak |
+| `product-read` | `GET/HEAD /products`, `/products/closed`, `/products/{productId}/availability` | 120 ortak |
 
 Internal Order olayları için ayrı `order-event` kotası, doğrulanmış `order-service` kimliği ve imzalı restoran kapsamı başına 60 saniyede 1000 istektir. `restofy.kitchen.rate-limit.limits.order-event` ile ayarlanır. Personel kotalarını tüketmez. Başlangıç değeri, Order göndericisinin instance başına yoğun kuyrukta yaklaşık 240 istek/dakika gönderebilmesine ve birkaç instance'ın aynı restorana hizmet verebilmesine alan bırakır; gerçek trafikle ayarlanmalıdır. Sayaç, V135'teki aynı PostgreSQL tablosunda atomik tutulur; birden fazla Kitchen instance'ı aynı bütçeyi görür. İmza, HTTPS, ham yol ve gövde özeti doğrulandıktan sonra sayılır. İstek reddedilirse olay alıcısı çalışmaz; kayıtlı `eventId` veya gövde değiştirilmez.
 
@@ -853,3 +853,9 @@ Aşım, işlem çalışmadan `429 RATE_LIMITED` ve pencere sonuna kadar saniye c
 **Doğrulama (2 Aralık 2026):** Kitchen 1256 ve Order 1177 testi geçti; V135, gerçek PostgreSQL'de hem boş veritabanına hem V90'daki bir veritabanının yükseltilmesine uygulandı. Gerçek Order ve iki Kitchen instance'ı HTTPS üzerinden birlikte çalıştırıldı: kota altında tek teslim; kota aşımında `429` ve `Retry-After` ile ertelenip kayıpsız, tek kez teslim; beşinci denemedeki `429`'un teslimi `FAILED` yapmaması; ertelenen olayın aynı siparişin sonraki olayını bekletmesi; sayaç deposu kapalıyken `503 RATE_LIMIT_UNAVAILABLE` ve ertelenen teslim; iki instance'ın ortak bütçesi ve eşzamanlı isteklerde tam bütçe kadar kabul; Kitchen ve Order yeniden başlatıldığında sayaçların ve ertelemenin korunması. Bu denemede bazı durumlar (dolu bütçe, dört önceki deneme, pencere sonu) SQL ile hazırlandı.
 
 **DOĞRULANMADI:** ortak/canlı ortamdaki `flyway_schema_history` ve V135'in orada uygulanması; gerçek trafikte kota değerleri. Yeni kod ancak V135 uygulandıktan sonra personel ve internal Order isteklerini işleyebilir; şema yoksa sayaç deposu hatasıyla 503 döner.
+
+## 15. Kitchen V1 personel ekranları için yeni okumalar
+
+`GET /api/v1/kitchen/order-cancellations/pending`, doğrulanmış restoranın yalnız `AWAITING_KITCHEN` ve henüz Order sonucu olmayan iptal onaylarını `requestedAt DESC, id DESC` sırasıyla listeler. `scope` (`FULL`/`PARTIAL`), `page` ve `size` sorguları desteklenir. Yanıt sipariş/masa numarası snapshot'larını ve talep kimliğini taşır. Kitchen'ın şu an aldığı Order olayı iptal nedenini ve açıklamasını içermediğinden bu alanlar bu listede yoktur; Order olay sözleşmesi ve Kitchen kalıcı kaydı ayrıca genişletilmeden gerçek değer üretilemez.
+
+`GET /api/v1/kitchen/products`, aynı restoranın Menu tarafından yönetilen aktif ürünlerini, `name`, `status`, `page` ve `size` filtreleriyle listeler. Kitchen imzalı `menu:catalog-read` kimliğiyle Menu'nün yeni salt okunur katalog ucunu çağırır. Liste Menu'den alınamadığında 503 döner; Kitchen ürün katalog kopyası tutmaz. `KITCHEN` ve `ADMIN` okuyabilir, durum değiştirme yetkisi mevcut rol ve sürüm kontrollü komutta kalır. Her iki yeni personel okuması mevcut oturum ve rate limit zincirindedir.

@@ -4,6 +4,8 @@ import com.restofy.kitchen.domain.entity.OrderCancellationConfirmation;
 import com.restofy.kitchen.domain.entity.OutboxEvent;
 import com.restofy.kitchen.domain.enums.ConfirmationStatus;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -40,4 +42,17 @@ public interface OrderCancellationConfirmationRepository extends JpaRepository<O
 
 	/** The order's requests, newest first (then by id, so the order is always the same). */
 	List<OrderCancellationConfirmation> findByRestaurantIdAndOrderIdOrderByRequestedAtDescIdDesc(UUID restaurantId, UUID orderId);
+
+	/** Pending answers across one restaurant, with a stable order and an optional cancellation scope. */
+	@Query(value = "select c from OrderCancellationConfirmation c, KitchenOrder o where c.restaurantId = :restaurantId "
+			+ "and o.restaurantId = :restaurantId and o.orderId = c.orderId "
+			+ "and c.status = com.restofy.kitchen.domain.enums.ConfirmationStatus.AWAITING_KITCHEN "
+			+ "and c.orderOutcome is null and (:scope is null or c.scope = :scope) "
+			+ "order by c.requestedAt desc, c.id desc",
+			countQuery = "select count(c) from OrderCancellationConfirmation c, KitchenOrder o "
+					+ "where c.restaurantId = :restaurantId and o.restaurantId = :restaurantId and o.orderId = c.orderId "
+					+ "and c.status = com.restofy.kitchen.domain.enums.ConfirmationStatus.AWAITING_KITCHEN "
+					+ "and c.orderOutcome is null and (:scope is null or c.scope = :scope)")
+	Page<OrderCancellationConfirmation> findAwaiting(@Param("restaurantId") UUID restaurantId,
+			@Param("scope") String scope, Pageable pageable);
 }

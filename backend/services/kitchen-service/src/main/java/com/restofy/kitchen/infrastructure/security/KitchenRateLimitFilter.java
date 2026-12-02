@@ -34,7 +34,8 @@ final class KitchenRateLimitFilter extends OncePerRequestFilter {
 			new Route(KitchenRateLimitProperties.Operation.ORDER_LIST, read(ORDERS)),
 			new Route(KitchenRateLimitProperties.Operation.ORDER_DETAIL, read(ORDERS + "/*")),
 			new Route(KitchenRateLimitProperties.Operation.HISTORY_READ, new OrRequestMatcher(
-					read(ORDERS + "/*/cancellation-requests"), read(ORDERS + "/*/order-cancellations"))),
+					read(ORDERS + "/*/cancellation-requests"), read(ORDERS + "/*/order-cancellations"),
+					read("/api/v1/kitchen/order-cancellations/pending"))),
 			new Route(KitchenRateLimitProperties.Operation.PREPARATION, new OrRequestMatcher(
 					match(HttpMethod.PATCH, ORDERS + "/*/start-preparation"),
 					match(HttpMethod.PATCH, ORDERS + "/*/mark-ready"))),
@@ -44,7 +45,7 @@ final class KitchenRateLimitFilter extends OncePerRequestFilter {
 			new Route(KitchenRateLimitProperties.Operation.PRODUCT_CHANGE,
 					match(HttpMethod.PATCH, PRODUCTS + "/*/availability")),
 			new Route(KitchenRateLimitProperties.Operation.PRODUCT_READ, new OrRequestMatcher(
-					read(PRODUCTS + "/closed"), read(PRODUCTS + "/*/availability"))));
+					read(PRODUCTS), read(PRODUCTS + "/closed"), read(PRODUCTS + "/*/availability"))));
 
 	private final KitchenRateLimitProperties properties;
 	private final KitchenRateLimitStore store;

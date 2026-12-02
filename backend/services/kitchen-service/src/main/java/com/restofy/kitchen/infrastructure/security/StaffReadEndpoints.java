@@ -34,7 +34,9 @@ public final class StaffReadEndpoints {
 			"/api/v1/kitchen/orders/{orderId}",
 			"/api/v1/kitchen/orders/{orderId}/cancellation-requests",
 			"/api/v1/kitchen/orders/{orderId}/order-cancellations",
+			"/api/v1/kitchen/order-cancellations/pending",
 			"/api/v1/kitchen/products/closed",
+			"/api/v1/kitchen/products",
 			"/api/v1/kitchen/products/{productId}/availability",
 			"/api/v1/kitchen/reports/daily",
 			"/api/v1/kitchen/waste");

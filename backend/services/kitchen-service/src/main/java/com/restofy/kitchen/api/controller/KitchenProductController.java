@@ -8,6 +8,8 @@ import com.restofy.kitchen.api.dto.response.ProductAvailabilityResponse;
 import com.restofy.kitchen.api.support.IdempotencyKey;
 import com.restofy.kitchen.api.support.QueryParams;
 import com.restofy.kitchen.application.service.ClosedProductsService;
+import com.restofy.kitchen.application.service.MenuCatalogService;
+import com.restofy.kitchen.application.contract.MenuCatalogProduct;
 import com.restofy.kitchen.application.service.CurrentProductAvailabilityService;
 import com.restofy.kitchen.application.service.ProductAvailabilityService;
 import com.restofy.kitchen.domain.enums.ProductAvailabilityStatus;
@@ -27,6 +29,7 @@ import java.util.EnumSet;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import java.text.Normalizer;
 
 @RestController
 @RequestMapping("/api/v1/kitchen/products")
@@ -35,12 +38,42 @@ public class KitchenProductController {
 	private final ProductAvailabilityService availability;
 	private final ClosedProductsService closedProducts;
 	private final CurrentProductAvailabilityService current;
+	private final MenuCatalogService catalog;
 
 	public KitchenProductController(ProductAvailabilityService availability, ClosedProductsService closedProducts,
-			CurrentProductAvailabilityService current) {
+			CurrentProductAvailabilityService current, MenuCatalogService catalog) {
 		this.availability = availability;
 		this.closedProducts = closedProducts;
 		this.current = current;
+		this.catalog = catalog;
+	}
+
+	/** Current active products in Menu, including unpublished drafts with their publication flag. */
+	@GetMapping
+	public PageResponse<MenuCatalogProduct> catalog(@AuthenticationPrincipal KitchenPrincipal principal,
+			@RequestParam(required = false) String name, @RequestParam(required = false) String status,
+			@RequestParam(required = false) String page, @RequestParam(required = false) String size) {
+		ProductAvailabilityStatus parsed = null;
+		if (status != null) {
+			try {
+				parsed = ProductAvailabilityStatus.valueOf(status);
+			} catch (IllegalArgumentException _) {
+				throw QueryParams.badRequest("status must be AVAILABLE, OUT_OF_STOCK or TEMPORARILY_CLOSED");
+			}
+		}
+		if (name != null) {
+			name = Normalizer.normalize(name, Normalizer.Form.NFC).replaceAll("[\\p{Z}\\s]+", " ").strip();
+			int length = name.codePointCount(0, name.length());
+			if (length < 2 || length > 50 || name.codePoints().anyMatch(Character::isISOControl)) {
+				throw QueryParams.badRequest("name must contain 2 to 50 safe characters");
+			}
+		}
+		int requestedPage = QueryParams.parseInt("page", page, 0, 0, Integer.MAX_VALUE);
+		int requestedSize = QueryParams.parseInt("size", size, QueryParams.DEFAULT_SIZE, 1, QueryParams.MAX_SIZE);
+		if ((long) requestedPage * requestedSize > Integer.MAX_VALUE) {
+			throw QueryParams.badRequest("page is too large");
+		}
+		return catalog.list(principal.restaurantId(), name, parsed, requestedPage, requestedSize);
 	}
 
 	/**

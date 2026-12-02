@@ -32,6 +32,8 @@ public final class TestKitchenCredentials {
     public static final String CLOSED_SCOPE = "menu:closed-products-read";
     public static final String AVAILABILITY = "/api/v1/internal/menu/kitchen/product-availability";
     public static final String AVAILABILITY_SCOPE = "menu:product-availability-read";
+    public static final String CATALOG = "/api/v1/internal/menu/kitchen/catalog";
+    public static final String CATALOG_SCOPE = "menu:catalog-read";
 
     private TestKitchenCredentials() {
     }
@@ -66,6 +68,11 @@ public final class TestKitchenCredentials {
         /** A one-product availability read; {@code query} is the exact query string as it will be sent, without the {@code ?}. */
         public static Spec availability(UUID restaurant, String query) {
             return new Spec(AVAILABILITY_SCOPE, "GET", query == null || query.isEmpty() ? AVAILABILITY : AVAILABILITY + "?" + query,
+                    new byte[0], restaurant, null);
+        }
+
+        public static Spec catalog(UUID restaurant, String query) {
+            return new Spec(CATALOG_SCOPE, "GET", query == null || query.isEmpty() ? CATALOG : CATALOG + "?" + query,
                     new byte[0], restaurant, null);
         }
     }

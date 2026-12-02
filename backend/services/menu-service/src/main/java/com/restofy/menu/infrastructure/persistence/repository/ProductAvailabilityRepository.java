@@ -1,6 +1,7 @@
 package com.restofy.menu.infrastructure.persistence.repository;
 
 import com.restofy.menu.domain.entity.ProductAvailability;
+import com.restofy.menu.application.service.KitchenCatalogProduct;
 import com.restofy.menu.domain.enums.AvailabilityStatus;
 import jakarta.persistence.LockModeType;
 import org.springframework.data.domain.Page;
@@ -48,4 +49,18 @@ public interface ProductAvailabilityRepository extends JpaRepository<ProductAvai
                     + "and p.restaurantId = :restaurantId and p.id = a.productId and a.status in :statuses")
     Page<ClosedProductRow> findByStatuses(@Param("restaurantId") UUID restaurantId,
             @Param("statuses") Collection<AvailabilityStatus> statuses, Pageable pageable);
+
+    /** Active products only; drafts remain visible with their publication flag. Stable name/id ordering. */
+    @Query(value = "select new com.restofy.menu.application.service.KitchenCatalogProduct(p.id, p.name, a.status, "
+            + "a.reasonCode, a.reasonText, a.changedAt, a.version, p.published) "
+            + "from ProductAvailability a, Product p where a.restaurantId = :restaurantId "
+            + "and p.restaurantId = :restaurantId and p.id = a.productId and p.active = true "
+            + "and (:status is null or a.status = :status) "
+            + "and (:name is null or lower(p.name) like :name escape '!') order by p.name asc, p.id asc",
+            countQuery = "select count(p) from ProductAvailability a, Product p where a.restaurantId = :restaurantId "
+                    + "and p.restaurantId = :restaurantId and p.id = a.productId and p.active = true "
+                    + "and (:status is null or a.status = :status) "
+                    + "and (:name is null or lower(p.name) like :name escape '!')")
+    Page<KitchenCatalogProduct> findKitchenCatalog(@Param("restaurantId") UUID restaurantId,
+            @Param("status") AvailabilityStatus status, @Param("name") String name, Pageable pageable);
 }

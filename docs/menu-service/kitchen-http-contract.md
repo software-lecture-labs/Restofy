@@ -31,7 +31,7 @@ Bu uçlar **yalnız iç ağdadır**: Gateway bu öneki yönlendirmez (`/api/v1/i
 | Standart claim'ler | `iss=restofy-kitchen`, `sub=kitchen-service`, `aud=restofy-menu` (**tek** audience), `token_type=service`, `jti` (küçük harf UUID) |
 | Süre | `iat == nbf`, `exp - iat ≤ 30 sn`; ±5 sn saat farkı toleransı |
 | Bağlama | `restaurant_id`, `method`, `target`, `body_sha256` |
-| `scope` | Komut: `menu:availability-command` · Liste: `menu:closed-products-read` · Tek ürün okuma: `menu:product-availability-read` (rota başına tek scope) |
+| `scope` | Komut: `menu:availability-command` · Kapalı ürün listesi: `menu:closed-products-read` · Tek ürün okuma: `menu:product-availability-read` · Kitchen kataloğu: `menu:catalog-read` (rota başına tek scope) |
 | `on_behalf_of` | Komutta **zorunlu**, okumada isteğe bağlı; varsa kanonik UUID. **Yalnız denetim** (değişikliğin yazarı); hiçbir yetki vermez |
 | Anahtar → restoran | `MENU_KITCHEN_CALLER_RESTAURANTS`: anahtar başına izinli restoranlar. Girdisi olmayan anahtar **hiçbir** restoran için yetkili değildir (403). Joker yok |
 | Reddedilen istek başlıkları | `Cookie`, `Origin`, `Content-Encoding`, birden fazla `Authorization` → 401 |
@@ -171,6 +171,14 @@ isteğe bağlıdır (okuma).
 Yalnız JWT'deki restoran okunur; sorgudaki başka alanlar yetki için yok sayılır. Arşivli veya yayınsız ürün de okunur (komut onlara da
 uygulanır). 5xx kodsuzdur; Kitchen bu okumanın 200, `404 PRODUCT_NOT_FOUND` ve `409 AVAILABILITY_MISSING` dışındaki her cevabını
 "Menu'ye sorulamadı" sayar.
+
+## 4b. `GET /api/v1/internal/menu/kitchen/catalog` (Kitchen V1)
+
+Kitchen personelinin ürün seçebilmesi için Menu'nün salt okunur kataloğu. Yalnız imzalı Kitchen servis kimliği ve `menu:catalog-read` scope'u kabul edilir. JWT'nin `target` alanı sorgu dizesini içerir; başka filtre veya sayfa için aynı imza kullanılamaz. Tenant, kimlikteki restoran kimliğinden alınır.
+
+Sorgu: `page` (varsayılan 0), `size` (varsayılan 20, 1–100), isteğe bağlı `name` (normalize edilmiş 2–50 karakter) ve `status` (`AVAILABLE`, `OUT_OF_STOCK`, `TEMPORARILY_CLOSED`). Yanıt `items`, `totalElements`, `page`, `size` taşır. Her öğe `productId`, `productName`, `status`, `reasonCode`, `reasonText`, `changedAt`, `version`, `published` içerir. Katalog yalnız aktif ürünleri listeler; yayında olmayan aktif ürünleri `published=false` ile ayrıca gösterir. Sıra `productName ASC, productId ASC` ve sayfa toplamı aynı `REPEATABLE_READ` görünümünden gelir. Önbellek yoktur (`Cache-Control: no-store`).
+
+Geçersiz filtre/sayfa `400 INVALID_QUERY`, geçersiz servis kimliği veya scope `401/403 CALLER_REFUSED` döndürür. Kitchen 200 dışındaki yanıtları ve bozuk yanıt gövdesini 503 olarak ele alır; gerçek liste alınamadığında boş liste üretmez. Bu uç ürün durumunu değiştirmez ve Kitchen'a Menu veritabanı erişimi vermez.
 
 ## 5. Nisa'nın PR #85 kodu ile karşılaştırma (tahmin yok)
 

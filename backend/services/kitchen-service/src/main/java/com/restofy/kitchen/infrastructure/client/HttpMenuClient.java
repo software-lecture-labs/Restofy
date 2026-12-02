@@ -5,9 +5,12 @@ import com.restofy.kitchen.application.contract.ClosedProductsPage;
 import com.restofy.kitchen.application.contract.ClosedProductsQuery;
 import com.restofy.kitchen.application.contract.MenuAvailabilityCommand;
 import com.restofy.kitchen.application.contract.MenuAvailabilityReceipt;
+import com.restofy.kitchen.application.contract.MenuCatalogPage;
+import com.restofy.kitchen.application.contract.MenuCatalogProduct;
 import com.restofy.kitchen.application.contract.MenuCommandOutcome;
 import com.restofy.kitchen.application.contract.MenuProductAvailability;
 import com.restofy.kitchen.application.port.MenuAvailabilityPort;
+import com.restofy.kitchen.application.port.MenuCatalogPort;
 import com.restofy.kitchen.application.port.MenuAvailabilityPort.Kind;
 import com.restofy.kitchen.application.port.MenuClosedProductsPort;
 import com.restofy.kitchen.application.port.MenuProductAvailabilityPort;
@@ -27,6 +30,7 @@ import tools.jackson.databind.json.JsonMapper;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.URI;
+import java.net.URLEncoder;
 import java.net.http.HttpClient;
 import java.net.http.HttpTimeoutException;
 import java.nio.charset.StandardCharsets;
@@ -59,12 +63,17 @@ public final class HttpMenuClient {
 	static final String COMMAND_PATH = menuPath("availability-commands");
 	static final String CLOSED_PRODUCTS_PATH = menuPath("closed-products");
 	static final String PRODUCT_AVAILABILITY_PATH = menuPath("product-availability");
+	static final String CATALOG_PATH = menuPath("catalog");
 	private static final String VERSION = "version";
 	private static final String PRODUCT_ID = "productId";
 	private static final String STATUS = "status";
+	private static final String REASON_CODE = "reasonCode";
+	private static final String REASON_TEXT = "reasonText";
+	private static final String INVALID_PAGE = "INVALID_PAGE";
 	static final String COMMAND_SCOPE = "menu:availability-command";
 	static final String CLOSED_PRODUCTS_SCOPE = "menu:closed-products-read";
 	static final String PRODUCT_AVAILABILITY_SCOPE = "menu:product-availability-read";
+	static final String CATALOG_SCOPE = "menu:catalog-read";
 	/** Menu's answers are a few hundred bytes; a closed-products page of 100 is far below this. */
 	static final int MAX_RESPONSE_BYTES = 256 * 1024;
 
@@ -152,8 +161,8 @@ public final class HttpMenuClient {
 		body.put("commandId", command.commandId().toString());
 		body.put(PRODUCT_ID, command.productId().toString());
 		body.put("targetStatus", command.targetStatus().name());
-		body.put("reasonCode", command.reasonCode());
-		body.put("reasonText", command.reasonText());
+		body.put(REASON_CODE, command.reasonCode());
+		body.put(REASON_TEXT, command.reasonText());
 		body.put("expectedVersion", command.expectedVersion());
 		return JSON.writeValueAsBytes(body);
 	}
@@ -192,7 +201,7 @@ public final class HttpMenuClient {
 		try {
 			return MenuClosedProductsPort.Result.ok(page(query, reply.body()));
 		} catch (IllegalArgumentException | DateTimeParseException | JacksonException _) {
-			return MenuClosedProductsPort.Result.unavailable("INVALID_PAGE");
+			return MenuClosedProductsPort.Result.unavailable(INVALID_PAGE);
 		}
 	}
 
@@ -210,8 +219,8 @@ public final class HttpMenuClient {
 				throw new IllegalArgumentException("not a closed product");
 			}
 			products.add(new ClosedProduct(UUID.fromString(text(item, PRODUCT_ID, true)), text(item, "productName", false),
-					ProductAvailabilityStatus.valueOf(text(item, STATUS, true)), text(item, "reasonCode", false),
-					text(item, "reasonText", false), Instant.parse(text(item, "changedAt", true)),
+					ProductAvailabilityStatus.valueOf(text(item, STATUS, true)), text(item, REASON_CODE, false),
+					text(item, REASON_TEXT, false), Instant.parse(text(item, "changedAt", true)),
 					uuidOrNull(text(item, "changedByUserId", false)), ((Number) item.get(VERSION)).longValue(), flag(item, "published"),
 					flag(item, "active")));
 		}
@@ -242,6 +251,46 @@ public final class HttpMenuClient {
 	}
 
 	// ---- one product's current availability (MENU-06) -------------------------------------------------------------
+
+	/** The active product catalogue is a separate read scope; no command or staff credential is reused. */
+	public MenuCatalogPort.Result listCatalog(UUID restaurantId, String name, ProductAvailabilityStatus status,
+			int page, int size) {
+		String target = CATALOG_PATH + "?page=" + page + "&size=" + size
+				+ (name == null ? "" : "&name=" + URLEncoder.encode(name, StandardCharsets.UTF_8))
+				+ (status == null ? "" : "&status=" + status.name());
+		String authorization = signer.authorization(restaurantId, "GET", target, NO_BODY, CATALOG_SCOPE, null);
+		Reply reply;
+		try {
+			reply = send(HttpMethod.GET, target, null, authorization);
+		} catch (NoAnswer e) {
+			return MenuCatalogPort.Result.unavailable(e.code);
+		}
+		if (reply.status() != 200) {
+			return MenuCatalogPort.Result.unavailable(unknownAnswer(reply.status(), code(reply.body())));
+		}
+		try {
+			Map<?, ?> json = object(reply.body());
+			Object total = json.get("totalElements");
+			if (!(json.get("items") instanceof List<?> items) || !whole(total)
+					|| !Integer.valueOf(page).equals(json.get("page")) || !Integer.valueOf(size).equals(json.get("size"))) {
+				return MenuCatalogPort.Result.unavailable(INVALID_PAGE);
+			}
+			List<MenuCatalogProduct> products = new ArrayList<>();
+			for (Object element : items) {
+				if (!(element instanceof Map<?, ?> item) || !whole(item.get(VERSION))
+						|| !(item.get("published") instanceof Boolean published)) {
+					return MenuCatalogPort.Result.unavailable(INVALID_PAGE);
+				}
+				products.add(new MenuCatalogProduct(UUID.fromString(text(item, PRODUCT_ID, true)),
+						text(item, "productName", true), ProductAvailabilityStatus.valueOf(text(item, STATUS, true)),
+						text(item, REASON_CODE, false), text(item, REASON_TEXT, false),
+						Instant.parse(text(item, "changedAt", true)), ((Number) item.get(VERSION)).longValue(), published));
+			}
+			return MenuCatalogPort.Result.ok(new MenuCatalogPage(products, ((Number) total).longValue()));
+		} catch (IllegalArgumentException | DateTimeParseException | JacksonException _) {
+			return MenuCatalogPort.Result.unavailable(INVALID_PAGE);
+		}
+	}
 
 	/**
 	 * The product's current status and availability version. Only {@code 404 PRODUCT_NOT_FOUND} and

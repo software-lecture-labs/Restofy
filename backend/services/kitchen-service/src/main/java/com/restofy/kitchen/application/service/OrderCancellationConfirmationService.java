@@ -1,6 +1,7 @@
 package com.restofy.kitchen.application.service;
 
 import com.restofy.kitchen.application.contract.OrderCancellationRequestedMessage;
+import com.restofy.kitchen.api.dto.response.PendingOrderCancellationResponse;
 import com.restofy.kitchen.domain.entity.KitchenOrder;
 import com.restofy.kitchen.domain.entity.KitchenOrderItem;
 import com.restofy.kitchen.domain.entity.OrderCancellationConfirmation;
@@ -22,15 +23,19 @@ import org.slf4j.LoggerFactory;
 import org.springframework.core.NestedExceptionUtils;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.time.Clock;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import java.util.function.Function;
 
 /**
  * The kitchen's part in cancelling an order that is already being prepared: the Order service asks, a kitchen staff
@@ -180,6 +185,27 @@ public class OrderCancellationConfirmationService {
 	public List<OrderCancellationConfirmation> list(UUID restaurantId, UUID orderId) {
 		orders.findByRestaurantIdAndOrderId(restaurantId, orderId).orElseThrow(KitchenOrderNotFoundException::new);
 		return confirmations.findByRestaurantIdAndOrderIdOrderByRequestedAtDescIdDesc(restaurantId, orderId);
+	}
+
+	/** All unanswered requests of a restaurant. The join and the batch order lookup both enforce the tenant. */
+	@Transactional(readOnly = true)
+	public Page<PendingOrderCancellationResponse> pending(UUID restaurantId, String scope, int page, int size) {
+		Page<OrderCancellationConfirmation> found = confirmations.findAwaiting(restaurantId, scope, PageRequest.of(page, size));
+		if (found.isEmpty()) {
+			return found.map(c -> { throw new IllegalStateException("An empty page has no content"); });
+		}
+		Map<UUID, KitchenOrder> byOrder = orders.findByRestaurantIdAndOrderIdIn(restaurantId,
+				found.getContent().stream().map(OrderCancellationConfirmation::getOrderId).distinct().toList())
+				.stream().collect(Collectors.toMap(KitchenOrder::getOrderId, Function.identity()));
+		return found.map(c -> {
+			KitchenOrder order = byOrder.get(c.getOrderId());
+			if (order == null) {
+				throw new IllegalStateException("Pending cancellation has no kitchen order");
+			}
+			return new PendingOrderCancellationResponse(c.getCancellationId(), c.getOrderId(),
+					order.getOrderNumberSnapshot(), order.getTableNumberSnapshot(), c.getScope(), items(c),
+					c.getRequestedAt(), c.getStatus());
+		});
 	}
 
 	/** What the Order service asked, read back from the stored snapshot. */

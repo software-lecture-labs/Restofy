@@ -76,6 +76,8 @@ class KitchenStaffVerificationRoutingTests extends StaffCookieTestBase {
 		ORDER_DETAIL("/orders/{orderId}", "/orders/{order}", 200),
 		CANCELLATION_HISTORY("/orders/{orderId}/cancellation-requests", "/orders/{order}/cancellation-requests", 200),
 		ORDER_CANCELLATIONS("/orders/{orderId}/order-cancellations", "/orders/{order}/order-cancellations", 200),
+		PENDING_CANCELLATIONS("/order-cancellations/pending", "/order-cancellations/pending", 200),
+		PRODUCT_CATALOG("/products", "/products", 503),
 		CLOSED_PRODUCTS("/products/closed", "/products/closed", 503),
 		PRODUCT_AVAILABILITY("/products/{productId}/availability", "/products/" + UUID.randomUUID() + "/availability", 503),
 		DAILY_REPORT("/reports/daily", "/reports/daily?date=2026-11-26&timeZone=Europe/Istanbul", 200),

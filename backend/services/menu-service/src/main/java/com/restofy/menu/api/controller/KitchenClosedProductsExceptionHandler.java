@@ -25,7 +25,8 @@ import org.springframework.web.method.annotation.MethodArgumentTypeMismatchExcep
  * with the command route: {@code 404 PRODUCT_NOT_FOUND} (unknown, or another restaurant's product) and
  * {@code 409 AVAILABILITY_MISSING}. The closed-products list never raises those, so its answers are unchanged.
  */
-@RestControllerAdvice(assignableTypes = {KitchenClosedProductsController.class, KitchenProductAvailabilityController.class})
+@RestControllerAdvice(assignableTypes = {KitchenClosedProductsController.class, KitchenProductAvailabilityController.class,
+        KitchenCatalogController.class})
 @Order(Ordered.HIGHEST_PRECEDENCE)
 class KitchenClosedProductsExceptionHandler {
 
