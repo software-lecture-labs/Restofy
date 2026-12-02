@@ -1,7 +1,7 @@
-type LineIconProps = Readonly<{ paths: readonly string[]; className?: string }>;
+type LineIconProps = Readonly<{ paths: readonly string[]; className?: string; strokeWidth?: number }>;
 
 /** A decorative line icon; the text next to it carries the meaning. */
-export function LineIcon({ paths, className }: LineIconProps) {
+export function LineIcon({ paths, className, strokeWidth = 1.7 }: LineIconProps) {
   return (
     <svg
       aria-hidden="true"
@@ -9,7 +9,7 @@ export function LineIcon({ paths, className }: LineIconProps) {
       className={className}
       fill="none"
       stroke="currentColor"
-      strokeWidth="1.7"
+      strokeWidth={strokeWidth}
       strokeLinecap="round"
       strokeLinejoin="round"
     >

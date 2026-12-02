@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { useSignOut } from "@/features/auth";
 import { ThemeToggle } from "@/shared/components/theme/theme-toggle";
-import { LineIcon } from "./line-icon";
+import { LineIcon } from "@/shared/components/ui/line-icon";
 
 const MENU_ID = "admin-account-menu";
 const ACCOUNT_ICON = ["M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8z", "M4.5 20a7.5 7.5 0 0 1 15 0"];

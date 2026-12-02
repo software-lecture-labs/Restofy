@@ -10,7 +10,7 @@ const api = vi.hoisted(() => ({ getSession: vi.fn(), refresh: vi.fn() }));
 vi.mock("next/navigation", () => ({ useRouter: () => router }));
 vi.mock("../api/auth-api", () => api);
 
-import { StaffGate } from "./staff-gate";
+import { StaffGate, useStaffRole } from "./staff-gate";
 
 const session = (status = "AUTHENTICATED") => ({
   status,
@@ -22,6 +22,27 @@ const open = () => renderWithIntl(<StaffGate>Panel</StaffGate>);
 
 beforeEach(() => {
   vi.resetAllMocks();
+});
+
+function RoleOfThePerson() {
+  return <p>Rol: {useStaffRole() ?? "yok"}</p>;
+}
+
+describe("useStaffRole", () => {
+  it("tells the screen behind the gate the role Auth confirmed", async () => {
+    api.getSession.mockResolvedValue(session());
+    renderWithIntl(
+      <StaffGate>
+        <RoleOfThePerson />
+      </StaffGate>,
+    );
+    expect(await screen.findByText("Rol: WAITER")).toBeInTheDocument();
+  });
+
+  it("knows no role outside the gate", () => {
+    renderWithIntl(<RoleOfThePerson />);
+    expect(screen.getByText("Rol: yok")).toBeInTheDocument();
+  });
 });
 
 describe("StaffGate", () => {

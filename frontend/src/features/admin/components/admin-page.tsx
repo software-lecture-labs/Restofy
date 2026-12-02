@@ -1,7 +1,7 @@
 import { useTranslations } from "next-intl";
 import type { ReactNode } from "react";
+import { LineIcon } from "@/shared/components/ui/line-icon";
 import { adminSections, type AdminSectionKey } from "../config/admin-sections";
-import { LineIcon } from "./line-icon";
 import { QrMotif } from "./qr-motif";
 
 type AdminPageProps = Readonly<{
