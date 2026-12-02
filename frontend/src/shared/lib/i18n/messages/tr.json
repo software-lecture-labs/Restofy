@@ -23,6 +23,11 @@
   "theme": {
     "toggle": "Açık ve koyu tema arasında geçiş yap"
   },
+  "languageSwitch": {
+    "label": "Dil: {language}",
+    "tr": "Türkçe",
+    "en": "English"
+  },
   "auth": {
     "roles": {
       "label": "Giriş rolü",
@@ -352,6 +357,252 @@
       "occupied": "{table} silinemedi: masada açık oturum var.",
       "cleaning": "{table} temizlik bitmeden silinemez.",
       "changed": "{table} bu sırada değişti, silinmedi. Güncel hâline bakıp tekrar deneyin."
+    }
+  },
+  "order": {
+    "nav": {
+      "label": "Müşteri menüsü",
+      "skip": "İçeriğe geç",
+      "menu": "Menü",
+      "cart": "Sepet",
+      "cartWithCount": "Sepet, {count} ürün",
+      "orders": "Siparişlerim"
+    },
+    "add": {
+      "quantity": "Ürün adedi",
+      "note": "Ürün notu",
+      "removeIngredient": "{name} çıkar",
+      "extraQuantity": "{name} adedi",
+      "add": "Sepete ekle",
+      "adding": "Ekleniyor…",
+      "label": "{name} ürününü sepete ekle",
+      "added": "{name} sepete eklendi."
+    },
+    "session": {
+      "endedHeading": "Masa oturumun sona erdi",
+      "endedHint": "Güvenliğin için oturum kapandı. Masandaki QR kodu yeniden okutarak devam edebilirsin."
+    },
+    "problems": {
+      "offline": "Sunucuya ulaşılamıyor. Bağlantını kontrol edip tekrar dene.",
+      "sessionEnded": "Masa oturumun sona erdi. Masandaki QR kodu yeniden okut.",
+      "sessionClosed": "Bu masa oturumu artık sipariş almıyor. Garsonla konuş ya da QR kodu yeniden okut.",
+      "productUnavailable": "Bu ürün şu an sipariş edilemiyor. Sepetini kontrol et.",
+      "cartChanged": "Sepetin başka bir yerden değişti. Güncel hâlini gösterdik, kontrol edip tekrar dene.",
+      "cartAlreadyOrdered": "Bu sepet zaten sipariş edildi. Siparişlerim sayfasından takip edebilirsin.",
+      "cartEmpty": "Sepetin boş. Önce menüden ürün ekle.",
+      "priceChanged": "Fiyatlar değişti. Yeni fiyatları gözden geçir.",
+      "limitExceeded": "Bir üründen ya da sepetteki ürün çeşidinden izin verilen sayıyı aştın.",
+      "cannotCancel": "Bu sipariş artık iptal edilemiyor. Gerekiyorsa garsonla konuş.",
+      "cancelPending": "Bu sipariş için zaten bekleyen bir iptal talebin var.",
+      "alreadyCancelled": "Bu sipariş zaten iptal edilmiş.",
+      "notFound": "Aradığın kayıt bulunamadı.",
+      "invalidInput": "Bilgilerini kontrol edip tekrar dene.",
+      "conflict": "İşlem başka bir istekle çakıştı. Sayfayı yenileyip tekrar dene.",
+      "rateLimited": "Çok fazla istek gönderdin. Biraz bekleyip tekrar dene.",
+      "rateLimitedAfter": "Çok fazla istek gönderdin. {seconds} saniye sonra tekrar dene.",
+      "unavailable": "Sipariş sistemi şu an yanıt vermiyor. Biraz sonra tekrar dene.",
+      "unknown": "Bir sorun oluştu. Biraz sonra tekrar dene."
+    },
+    "status": {
+      "fulfillment": {
+        "RECEIVED": "Alındı",
+        "PREPARING": "Hazırlanıyor",
+        "READY": "Hazır",
+        "SERVED": "Servis edildi",
+        "COMPLETED": "Tamamlandı",
+        "CANCELLED": "İptal edildi"
+      },
+      "fulfillmentHint": {
+        "RECEIVED": "Siparişin alındı, mutfağa iletiliyor.",
+        "PREPARING": "Siparişin mutfakta hazırlanıyor.",
+        "READY": "Siparişin hazır, birazdan masana gelecek.",
+        "SERVED": "Siparişin masana servis edildi.",
+        "COMPLETED": "Sipariş tamamlandı.",
+        "CANCELLED": "Sipariş iptal edildi."
+      },
+      "payment": {
+        "NOT_REQUESTED": "Ödeme henüz alınmadı",
+        "PENDING": "Ödeme işleniyor",
+        "PAID": "Ödendi",
+        "FAILED": "Ödeme başarısız",
+        "CANCELLED": "Ödeme iptal edildi"
+      }
+    },
+    "cart": {
+      "heading": "Sepetin",
+      "loading": "Sepetin yükleniyor…",
+      "listLabel": "Sepetindeki ürünler",
+      "empty": {
+        "heading": "Sepetin boş",
+        "hint": "Menüden ürün ekleyerek başlayabilirsin.",
+        "toMenu": "Menüye git"
+      },
+      "line": {
+        "quantityLabel": "{name} adedi",
+        "decrease": "{name} adedini azalt",
+        "increase": "{name} adedini artır",
+        "remove": "{name} ürününü sepetten çıkar",
+        "unitPrice": "Birim fiyat: {price}",
+        "removed": "Çıkarılan: {list}",
+        "extras": "Eklenen: {list}",
+        "extraWithCount": "{count} × {name}",
+        "note": "Not: {note}",
+        "unavailable": "Bu ürün şu an sipariş edilemiyor. Sipariş vermek için sepetten çıkar.",
+        "priceChanged": "Fiyatı değişti. Siparişte yeni fiyat geçerli olur.",
+        "noPrice": "Fiyat belirsiz",
+        "removeShort": "Çıkar"
+      },
+      "clear": "Sepeti boşalt",
+      "clearConfirm": "Evet, sepeti boşalt",
+      "clearKeep": "Vazgeç",
+      "summary": {
+        "heading": "Özet",
+        "total": "Toplam",
+        "vat": "Bunun KDV tutarı",
+        "estimate": "Bu tutar tahmindir. Siparişte kesin tutarı sunucu hesaplar."
+      },
+      "note": {
+        "label": "Sipariş notu (isteğe bağlı)",
+        "hint": "Tüm sipariş için, en fazla {max} karakter.",
+        "lockedHint": "Sipariş sonucu belli olana kadar not değiştirilemez."
+      },
+      "checkout": {
+        "submit": "Siparişi ver",
+        "submitting": "Sipariş gönderiliyor…",
+        "blockedUnavailable": "Sepetindeki bazı ürünler şu an sipariş edilemiyor. Önce onları sepetten çıkar.",
+        "blockedSession": "Masa oturumun aktif değil, sipariş verilemiyor.",
+        "blockedPrice": "Sepetteki bir ürünün fiyatı belirsiz, sipariş verilemiyor."
+      },
+      "review": {
+        "heading": "Fiyatlar değişti",
+        "hint": "Henüz sipariş verilmedi. Yeni fiyatları gözden geçir; kabul edersen sipariş bu fiyatlarla verilir.",
+        "changesLabel": "Değişen fiyatlar",
+        "product": "{name}: {previous} → {current}",
+        "extra": "{name} (ek): {previous} → {current}",
+        "tax": "{name} için vergi oranı değişti",
+        "other": "{name} için fiyat bilgisi değişti",
+        "unknownPrice": "belirsiz",
+        "newTotal": "Yeni toplam",
+        "accept": "Yeni fiyatları kabul ediyorum, siparişi ver",
+        "decline": "Siparişi vermekten vazgeç"
+      },
+      "placed": {
+        "heading": "Siparişin alındı",
+        "hint": "Sipariş numaran {orderNo}. Durumunu siparişlerim sayfasından takip edebilirsin.",
+        "total": "Sipariş tutarı",
+        "track": "Siparişi takip et"
+      },
+      "unknownOutcome": {
+        "heading": "Siparişin sonucunu öğrenemedik",
+        "hint": "Siparişin alınmış olabilir. Tekrar denemen güvenli: aynı sipariş ikinci kez oluşmaz. İstersen önce siparişlerim sayfasına bakabilirsin.",
+        "retry": "Tekrar dene",
+        "checkOrders": "Siparişlerime bak"
+      }
+    },
+    "orders": {
+      "heading": "Siparişlerim",
+      "views": {
+        "label": "Sipariş listesi",
+        "active": "Aktif",
+        "completed": "Tamamlanan",
+        "cancelled": "İptal edilen"
+      },
+      "loading": "Siparişlerin yükleniyor…",
+      "empty": {
+        "active": "Şu an aktif siparişin yok.",
+        "completed": "Tamamlanmış siparişin yok.",
+        "cancelled": "İptal edilmiş siparişin yok.",
+        "toMenu": "Menüye git"
+      },
+      "retry": "Tekrar dene",
+      "card": {
+        "orderNo": "Sipariş {orderNo}",
+        "placedAt": "Verilme zamanı: {time}",
+        "units": "{count} ürün",
+        "details": "{orderNo} siparişinin ayrıntıları"
+      }
+    },
+    "detail": {
+      "back": "Siparişlerime dön",
+      "heading": "Sipariş {orderNo}",
+      "loading": "Sipariş yükleniyor…",
+      "statusLabel": "Sipariş durumu",
+      "paymentLabel": "Ödeme durumu",
+      "placedAt": "Verilme zamanı",
+      "servedAt": "Servis zamanı",
+      "itemsHeading": "Ürünler",
+      "quantity": "{count} adet",
+      "cancelledQuantity": "{count} adet iptal edildi",
+      "removed": "Çıkarılan: {list}",
+      "extras": "Eklenen: {list}",
+      "note": "Not: {note}",
+      "orderNote": "Sipariş notu: {note}",
+      "amounts": {
+        "heading": "Tutarlar",
+        "original": "Sipariş tutarı",
+        "cancelled": "İptal edilen",
+        "active": "Güncel tutar",
+        "due": "Ödenecek tutar"
+      },
+      "timeline": {
+        "heading": "Durum geçmişi",
+        "fulfillment": "Sipariş: {status}",
+        "payment": "Ödeme: {status}",
+        "reason": "Gerekçe: {reason}",
+        "unavailable": "Durum geçmişi şu an alınamıyor."
+      },
+      "cancellations": {
+        "heading": "İptal talepleri",
+        "requested": "İptal talebin mutfağa iletildi. Mutfak onaylayana kadar siparişin değişmez.",
+        "applied": "İptal uygulandı.",
+        "rejected": "İptal talebi kabul edilmedi, sipariş devam ediyor.",
+        "reasonPending": "İptal gerekçesi henüz girilmedi; garson sonradan ekleyebilir.",
+        "partial": "Bazı ürünler için",
+        "full": "Tüm sipariş için"
+      }
+    },
+    "cancel": {
+      "open": "Siparişi iptal et",
+      "notPossible": "Hazır olan siparişler buradan iptal edilemez. Gerekiyorsa garsonla konuş.",
+      "heading": "Siparişi iptal et",
+      "hint": "Hazırlanmaya başlayan siparişlerde iptali mutfak onaylar; onaylayana kadar siparişin değişmez.",
+      "scope": {
+        "legend": "Neyi iptal etmek istiyorsun?",
+        "all": "Tüm siparişi",
+        "items": "Yalnız seçtiğim ürünleri"
+      },
+      "quantity": "{name} için iptal edilecek adet",
+      "noItems": "İptal edilecek en az bir ürün seç.",
+      "reasons": {
+        "legend": "Gerekçe (isteğe bağlı)",
+        "CHANGED_MIND": "Fikrimi değiştirdim",
+        "ORDERED_BY_MISTAKE": "Yanlışlıkla sipariş verdim",
+        "WAIT_TOO_LONG": "Çok bekledim",
+        "CUSTOMER_REQUEST": "Başka bir isteğim var",
+        "OTHER": "Diğer"
+      },
+      "text": {
+        "label": "Açıklama (isteğe bağlı)",
+        "hint": "En fazla {max} karakter."
+      },
+      "submit": "İptali onayla",
+      "submitting": "İptal gönderiliyor…",
+      "keep": "Vazgeç, siparişi koru",
+      "applied": "Siparişin iptal edildi.",
+      "requested": "İptal talebin mutfağa iletildi. Mutfak onaylayana kadar siparişin değişmez.",
+      "unknownOutcome": {
+        "heading": "İptalin sonucunu öğrenemedik",
+        "hint": "İptal alınmış olabilir. Tekrar denemen güvenli: aynı iptal ikinci kez uygulanmaz.",
+        "retry": "Tekrar dene"
+      },
+      "close": "Kapat"
+    },
+    "meta": {
+      "menu": "Menü",
+      "cart": "Sepet",
+      "orders": "Siparişlerim",
+      "order": "Sipariş ayrıntısı",
+      "entry": "Masa oturumu"
     }
   }
 }

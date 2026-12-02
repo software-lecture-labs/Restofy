@@ -15,7 +15,7 @@ export function MenuShell({ restaurantRef, children }: Readonly<{ restaurantRef:
       >
         {t("skipLink")}
       </a>
-      <MenuHeader homeHref={`/menu/${encodeURIComponent(restaurantRef)}`} />
+      <MenuHeader restaurantRef={restaurantRef} />
       <main id="main" className="mx-auto max-w-6xl px-4 pb-16 sm:px-6">
         {children}
       </main>

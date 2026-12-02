@@ -1,10 +1,12 @@
 import { Suspense, type ReactElement } from "react";
-import { screen } from "@testing-library/react";
+import { screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
+import { emptyCart } from "@test/order-fixtures";
 import { renderMenu } from "@/features/menu/testing/render-menu";
 
 vi.mock("@/shared/lib/theme/actions", () => ({ setTheme: vi.fn() }));
 vi.mock("@/shared/lib/i18n/actions", () => ({ setLocale: vi.fn() }));
+vi.mock("@/features/order/api/order-api", () => ({ getCart: vi.fn().mockResolvedValue(emptyCart()) }));
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ replace: vi.fn(), refresh: vi.fn() }),
   usePathname: () => "/menu/r1",
@@ -44,9 +46,13 @@ describe("customer menu pages", () => {
     expect(await screen.findByText("Menü henüz hazır değil")).toBeInTheDocument();
   });
 
-  it("renders the product page with a way back to the menu", async () => {
-    wrap(await resolveContent(ProductPage({ params: Promise.resolve({ restaurantRef: "r1", productId: "p1" }) } as never)));
+  it("puts cart and orders in the product page header and offers a way back to the menu", async () => {
+    const restaurantRef = "11111111-1111-4111-8111-111111111111";
+    wrap(await resolveContent(ProductPage({ params: Promise.resolve({ restaurantRef, productId: "p1" }) } as never)));
     const back = await screen.findByRole("link", { name: /Menüye dön/ });
-    expect(back).toHaveAttribute("href", "/menu/r1");
+    expect(back).toHaveAttribute("href", `/menu/${restaurantRef}`);
+    const header = within(screen.getByRole("banner"));
+    expect(header.getByRole("link", { name: "Sepet" })).toHaveAttribute("href", `/table/cart?menu=${restaurantRef}`);
+    expect(header.getByRole("link", { name: "Siparişlerim" })).toHaveAttribute("href", `/table/orders?menu=${restaurantRef}`);
   });
 });

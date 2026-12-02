@@ -23,6 +23,11 @@
   "theme": {
     "toggle": "Switch between light and dark theme"
   },
+  "languageSwitch": {
+    "label": "Language: {language}",
+    "tr": "Türkçe",
+    "en": "English"
+  },
   "auth": {
     "roles": {
       "label": "Sign-in role",
@@ -352,6 +357,252 @@
       "occupied": "{table} was not deleted: a session is open at the table.",
       "cleaning": "{table} can be deleted once cleaning is over.",
       "changed": "{table} changed meanwhile and was not deleted. Look at it as it is now and try again."
+    }
+  },
+  "order": {
+    "nav": {
+      "label": "Customer menu",
+      "skip": "Skip to content",
+      "menu": "Menu",
+      "cart": "Cart",
+      "cartWithCount": "Cart, {count} items",
+      "orders": "My orders"
+    },
+    "add": {
+      "quantity": "Product quantity",
+      "note": "Item note",
+      "removeIngredient": "Remove {name}",
+      "extraQuantity": "{name} quantity",
+      "add": "Add to cart",
+      "adding": "Adding…",
+      "label": "Add {name} to the cart",
+      "added": "{name} was added to the cart."
+    },
+    "session": {
+      "endedHeading": "Your table session has ended",
+      "endedHint": "The session was closed for your security. Scan the QR code at your table again to continue."
+    },
+    "problems": {
+      "offline": "The server cannot be reached. Check your connection and try again.",
+      "sessionEnded": "Your table session has ended. Scan the QR code at your table again.",
+      "sessionClosed": "This table session no longer takes orders. Talk to the waiter or scan the QR code again.",
+      "productUnavailable": "This product cannot be ordered right now. Check your cart.",
+      "cartChanged": "Your cart was changed elsewhere. We show its current state, please check it and try again.",
+      "cartAlreadyOrdered": "This cart has already been ordered. You can follow it under My orders.",
+      "cartEmpty": "Your cart is empty. Add a product from the menu first.",
+      "priceChanged": "Prices have changed. Please review the new prices.",
+      "limitExceeded": "You exceeded the allowed amount of one product or of different products in the cart.",
+      "cannotCancel": "This order can no longer be cancelled. Talk to the waiter if needed.",
+      "cancelPending": "There is already a pending cancellation request for this order.",
+      "alreadyCancelled": "This order has already been cancelled.",
+      "notFound": "The record you are looking for was not found.",
+      "invalidInput": "Check your details and try again.",
+      "conflict": "The action clashed with another request. Refresh the page and try again.",
+      "rateLimited": "You sent too many requests. Wait a moment and try again.",
+      "rateLimitedAfter": "You sent too many requests. Try again in {seconds} seconds.",
+      "unavailable": "The ordering system is not responding right now. Try again shortly.",
+      "unknown": "Something went wrong. Try again shortly."
+    },
+    "status": {
+      "fulfillment": {
+        "RECEIVED": "Received",
+        "PREPARING": "Being prepared",
+        "READY": "Ready",
+        "SERVED": "Served",
+        "COMPLETED": "Completed",
+        "CANCELLED": "Cancelled"
+      },
+      "fulfillmentHint": {
+        "RECEIVED": "Your order was received and is being sent to the kitchen.",
+        "PREPARING": "Your order is being prepared in the kitchen.",
+        "READY": "Your order is ready and will reach your table shortly.",
+        "SERVED": "Your order was served at your table.",
+        "COMPLETED": "The order is completed.",
+        "CANCELLED": "The order was cancelled."
+      },
+      "payment": {
+        "NOT_REQUESTED": "Not paid yet",
+        "PENDING": "Payment in progress",
+        "PAID": "Paid",
+        "FAILED": "Payment failed",
+        "CANCELLED": "Payment cancelled"
+      }
+    },
+    "cart": {
+      "heading": "Your cart",
+      "loading": "Loading your cart…",
+      "listLabel": "Products in your cart",
+      "empty": {
+        "heading": "Your cart is empty",
+        "hint": "Start by adding a product from the menu.",
+        "toMenu": "Go to the menu"
+      },
+      "line": {
+        "quantityLabel": "Quantity of {name}",
+        "decrease": "Decrease the quantity of {name}",
+        "increase": "Increase the quantity of {name}",
+        "remove": "Remove {name} from the cart",
+        "unitPrice": "Unit price: {price}",
+        "removed": "Removed: {list}",
+        "extras": "Added: {list}",
+        "extraWithCount": "{count} × {name}",
+        "note": "Note: {note}",
+        "unavailable": "This product cannot be ordered right now. Remove it from the cart to order.",
+        "priceChanged": "The price changed. The new price applies when you order.",
+        "noPrice": "Price unknown",
+        "removeShort": "Remove"
+      },
+      "clear": "Empty the cart",
+      "clearConfirm": "Yes, empty the cart",
+      "clearKeep": "Keep it",
+      "summary": {
+        "heading": "Summary",
+        "total": "Total",
+        "vat": "Of which VAT",
+        "estimate": "This amount is an estimate. The server calculates the exact amount when you order."
+      },
+      "note": {
+        "label": "Order note (optional)",
+        "hint": "For the whole order, at most {max} characters.",
+        "lockedHint": "The note cannot be changed until the order result is known."
+      },
+      "checkout": {
+        "submit": "Place order",
+        "submitting": "Sending your order…",
+        "blockedUnavailable": "Some products in your cart cannot be ordered right now. Remove them first.",
+        "blockedSession": "Your table session is not active, so you cannot order.",
+        "blockedPrice": "The price of a product in your cart is unknown, so you cannot order."
+      },
+      "review": {
+        "heading": "Prices have changed",
+        "hint": "Nothing has been ordered yet. Review the new prices; if you accept, the order is placed with them.",
+        "changesLabel": "Changed prices",
+        "product": "{name}: {previous} → {current}",
+        "extra": "{name} (extra): {previous} → {current}",
+        "tax": "The tax rate of {name} changed",
+        "other": "The price information of {name} changed",
+        "unknownPrice": "unknown",
+        "newTotal": "New total",
+        "accept": "I accept the new prices, place the order",
+        "decline": "Do not place the order"
+      },
+      "placed": {
+        "heading": "Your order was received",
+        "hint": "Your order number is {orderNo}. You can follow its status under My orders.",
+        "total": "Order total",
+        "track": "Follow the order"
+      },
+      "unknownOutcome": {
+        "heading": "We could not learn the result of your order",
+        "hint": "Your order may have been received. Trying again is safe: the same order is never created twice. You can also check My orders first.",
+        "retry": "Try again",
+        "checkOrders": "Check my orders"
+      }
+    },
+    "orders": {
+      "heading": "My orders",
+      "views": {
+        "label": "Order list",
+        "active": "Active",
+        "completed": "Completed",
+        "cancelled": "Cancelled"
+      },
+      "loading": "Loading your orders…",
+      "empty": {
+        "active": "You have no active orders right now.",
+        "completed": "You have no completed orders.",
+        "cancelled": "You have no cancelled orders.",
+        "toMenu": "Go to the menu"
+      },
+      "retry": "Try again",
+      "card": {
+        "orderNo": "Order {orderNo}",
+        "placedAt": "Placed at: {time}",
+        "units": "{count, plural, one {# item} other {# items}}",
+        "details": "Details of order {orderNo}"
+      }
+    },
+    "detail": {
+      "back": "Back to my orders",
+      "heading": "Order {orderNo}",
+      "loading": "Loading the order…",
+      "statusLabel": "Order status",
+      "paymentLabel": "Payment status",
+      "placedAt": "Placed at",
+      "servedAt": "Served at",
+      "itemsHeading": "Products",
+      "quantity": "{count, plural, one {# piece} other {# pieces}}",
+      "cancelledQuantity": "{count, plural, one {# piece cancelled} other {# pieces cancelled}}",
+      "removed": "Removed: {list}",
+      "extras": "Added: {list}",
+      "note": "Note: {note}",
+      "orderNote": "Order note: {note}",
+      "amounts": {
+        "heading": "Amounts",
+        "original": "Order amount",
+        "cancelled": "Cancelled",
+        "active": "Current amount",
+        "due": "Amount due"
+      },
+      "timeline": {
+        "heading": "Status history",
+        "fulfillment": "Order: {status}",
+        "payment": "Payment: {status}",
+        "reason": "Reason: {reason}",
+        "unavailable": "The status history cannot be loaded right now."
+      },
+      "cancellations": {
+        "heading": "Cancellation requests",
+        "requested": "Your cancellation request was sent to the kitchen. Your order does not change until the kitchen confirms.",
+        "applied": "The cancellation was applied.",
+        "rejected": "The cancellation request was not accepted, the order continues.",
+        "reasonPending": "No cancellation reason was entered yet; the waiter may add it later.",
+        "partial": "For some products",
+        "full": "For the whole order"
+      }
+    },
+    "cancel": {
+      "open": "Cancel the order",
+      "notPossible": "Orders that are ready cannot be cancelled here. Talk to the waiter if needed.",
+      "heading": "Cancel the order",
+      "hint": "Once preparation has started the kitchen confirms the cancellation; your order does not change until it does.",
+      "scope": {
+        "legend": "What do you want to cancel?",
+        "all": "The whole order",
+        "items": "Only the products I choose"
+      },
+      "quantity": "Quantity of {name} to cancel",
+      "noItems": "Choose at least one product to cancel.",
+      "reasons": {
+        "legend": "Reason (optional)",
+        "CHANGED_MIND": "I changed my mind",
+        "ORDERED_BY_MISTAKE": "I ordered by mistake",
+        "WAIT_TOO_LONG": "I waited too long",
+        "CUSTOMER_REQUEST": "I have another request",
+        "OTHER": "Other"
+      },
+      "text": {
+        "label": "Explanation (optional)",
+        "hint": "At most {max} characters."
+      },
+      "submit": "Confirm the cancellation",
+      "submitting": "Sending the cancellation…",
+      "keep": "Keep the order",
+      "applied": "Your order was cancelled.",
+      "requested": "Your cancellation request was sent to the kitchen. Your order does not change until the kitchen confirms.",
+      "unknownOutcome": {
+        "heading": "We could not learn the result of the cancellation",
+        "hint": "The cancellation may have been received. Trying again is safe: the same cancellation is never applied twice.",
+        "retry": "Try again"
+      },
+      "close": "Close"
+    },
+    "meta": {
+      "menu": "Menu",
+      "cart": "Cart",
+      "orders": "My orders",
+      "order": "Order details",
+      "entry": "Table session"
     }
   }
 }

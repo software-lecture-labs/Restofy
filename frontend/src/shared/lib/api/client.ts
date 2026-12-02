@@ -16,17 +16,27 @@ function withoutTrailingSlashes(value: string): string {
   return value.slice(0, end);
 }
 
+type ApiErrorOptions = Readonly<{
+  code?: string;
+  details?: Record<string, unknown>;
+  retryAfterSeconds?: number;
+}>;
+
 /**
- * status 0 means the request never got an answer (offline, gateway down, blocked by CORS). retryAfter is the number of
- * seconds the service asked to wait, when it said so.
+ * Status 0 means the request never got an answer (offline, gateway down, blocked by CORS, timeout).
+ * Both clients can read Retry-After; the guest client also reads the error code and structured details.
  */
 export class ApiError extends Error {
-  constructor(
-    readonly status: number,
-    readonly retryAfter?: number,
-  ) {
+  readonly code?: string;
+  readonly details?: Record<string, unknown>;
+  readonly retryAfterSeconds?: number;
+
+  constructor(readonly status: number, { code, details, retryAfterSeconds }: ApiErrorOptions = {}) {
     super(`API request failed (${status})`);
     this.name = "ApiError";
+    this.code = code;
+    this.details = details;
+    this.retryAfterSeconds = retryAfterSeconds;
   }
 }
 
@@ -98,7 +108,7 @@ async function accepted(path: string, response: Response): Promise<Response> {
   if (!response.ok) {
     // The body of an error is never read; closing it lets the connection finish, so the page can settle.
     await response.body?.cancel().catch(() => undefined);
-    throw new ApiError(response.status, retryAfterOf(response));
+    throw new ApiError(response.status, { retryAfterSeconds: retryAfterOf(response) });
   }
   if (CSRF_ROTATING_PATHS.some((prefix) => path.startsWith(prefix))) csrfToken = null;
   return response;

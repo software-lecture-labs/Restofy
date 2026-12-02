@@ -157,7 +157,7 @@ describe("api client", () => {
     fetchMock.mockResolvedValueOnce(new Response(null, { status: 429, headers }));
     const { apiRequest } = await load();
 
-    await expect(apiRequest("/api/v1/qr/tables")).rejects.toMatchObject({ status: 429, retryAfter: seconds });
+    await expect(apiRequest("/api/v1/qr/tables")).rejects.toMatchObject({ status: 429, retryAfterSeconds: seconds });
   });
 
   it("closes the refused first answer before it retries with a new token", async () => {
@@ -258,6 +258,6 @@ describe("apiFile", () => {
     fetchMock.mockResolvedValueOnce(new Response(null, { status: 503, headers: { "Retry-After": "5" } }));
     const { apiFile } = await load();
 
-    await expect(apiFile("/x")).rejects.toMatchObject({ status: 503, retryAfter: 5 });
+    await expect(apiFile("/x")).rejects.toMatchObject({ status: 503, retryAfterSeconds: 5 });
   });
 });
