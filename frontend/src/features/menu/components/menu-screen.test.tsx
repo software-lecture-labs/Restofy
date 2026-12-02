@@ -51,7 +51,7 @@ beforeEach(() => {
 describe("MenuScreen", () => {
   it("shows a loading state, then the products and the count", async () => {
     show();
-    expect(screen.getByRole("status", { name: "Menü yükleniyor" })).toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent("Menü yükleniyor");
     expect(await screen.findByRole("heading", { level: 3, name: "Izgara Köfte" })).toBeInTheDocument();
     expect(screen.getByText("1 ürün")).toBeInTheDocument();
     expect(screen.getByRole("heading", { level: 1, name: "Menü" })).toBeInTheDocument();
