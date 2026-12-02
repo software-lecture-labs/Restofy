@@ -19,6 +19,7 @@ export interface Seat {
 
 /** One visible surface. The class decides its material and how much light it gets. */
 export interface Face {
+  key: string;
   className: string;
   d: string;
 }
@@ -78,8 +79,10 @@ const project = (x: number, y: number, z: number): Point => [
   (x * sinTurn + y * cosTurn) * sinTilt - z * cosTilt,
 ];
 const depthOf = ([x, y]: Point) => x * sinTurn + y * cosTurn;
-const farthestFirst = (points: Point[], place: (point: Point) => Point = (point) => point) =>
+const farthestFirst = (points: Point[], place: (point: Point) => Point = (point) => point) => {
   points.sort((a, b) => depthOf(place(a)) - depthOf(place(b)));
+  return points;
+};
 
 const rectangle = (x: number, y: number, width: number, depth: number): Point[] => [
   [x - width / 2, y - depth / 2],
@@ -150,7 +153,7 @@ export function drawTable(
     return at(point);
   };
   /** The sides of a box that face the viewer, and its top. */
-  const box = (points: Point[], bottom: number, top: number, material: string): Face[] => {
+  const box = (key: string, points: Point[], bottom: number, top: number, material: string): Face[] => {
     const faces: Face[] = [];
     points.forEach((a, index) => {
       const b = points[(index + 1) % points.length];
@@ -163,16 +166,16 @@ export function drawTable(
         project(b[0], b[1], top),
         project(a[0], a[1], top),
       ];
-      faces.push({ className: `${material}${light > 0.6 ? 1 : 2}`, d: `M${corners.map(seen).join("L")}z` });
+      faces.push({ key: `${key}:side:${index}`, className: `${material}${light > 0.6 ? 1 : 2}`, d: `M${corners.map(seen).join("L")}z` });
     });
-    faces.push({ className: `${material}0`, d: `M${points.map(([x, y]) => seen(project(x, y, top))).join("L")}z` });
+    faces.push({ key: `${key}:top`, className: `${material}0`, d: `M${points.map(([x, y]) => seen(project(x, y, top))).join("L")}z` });
     return faces;
   };
   const chair = ({ side, x, y, lift = 0 }: Seat): Face[] => {
     const [cos, sin] = [Math.cos(rotations[side]), Math.sin(rotations[side])];
     const place = ([px, py]: Point): Point => [x + px * cos - py * sin, y + px * sin + py * cos];
     const part = (px: number, py: number, w: number, d: number, bottom: number, top: number, material: string) =>
-      box(rectangle(px, py, w, d).map(place), bottom + lift, top + lift, material);
+      box(`${px}:${py}:${bottom}`, rectangle(px, py, w, d).map(place), bottom + lift, top + lift, material);
     const legs = farthestFirst([[-0.17, -0.17], [0.17, -0.17], [-0.17, 0.17], [0.17, 0.17]], place).flatMap(
       ([px, py]) => part(px, py, 0.05, 0.05, 0, 0.43, "f"),
     );
@@ -216,10 +219,10 @@ export function drawTable(
     behind: drawSeats((side) => side === "B" || side === "L"),
     faces: [
       ...farthestFirst(rectangle(0, 0, length - 0.2, tableDepth - 0.2)).flatMap(([x, y]) =>
-        box(rectangle(x, y, 0.08, 0.08), 0, 0.66, "w"),
+          box(`leg:${Math.sign(x)}:${Math.sign(y)}`, rectangle(x, y, 0.08, 0.08), 0, 0.66, "w"),
       ),
-      ...box(rectangle(0, 0, length - 0.14, tableDepth - 0.14), 0.6, 0.69, "w"),
-      ...box(roundedRectangle(length, tableDepth, 0.1), 0.69, tableTop, "w"),
+      ...box("apron", rectangle(0, 0, length - 0.14, tableDepth - 0.14), 0.6, 0.69, "w"),
+      ...box("top", roundedRectangle(length, tableDepth, 0.1), 0.69, tableTop, "w"),
     ],
     grain: [grain(-tableDepth / 6), grain(tableDepth / 6)],
     plates: occupied ? seats.filter(({ opacity = 1 }) => opacity > 0.5).map(plate) : [],

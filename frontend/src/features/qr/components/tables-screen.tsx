@@ -1,7 +1,7 @@
 "use client";
 
 import { useLocale, useTranslations } from "next-intl";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ComponentProps } from "react";
 import { useStaffRole } from "@/features/auth";
 import { ActionButton } from "@/shared/components/ui/action-button";
 import { ConfirmDialog } from "@/shared/components/ui/confirm-dialog";
@@ -20,10 +20,10 @@ import { Toast } from "@/shared/components/ui/toast";
 import { useBrowserSetting } from "@/shared/hooks/use-browser-setting";
 import { useReducedMotion } from "@/shared/hooks/use-reduced-motion";
 import { useToast } from "@/shared/hooks/use-toast";
-import { useQrChanges } from "../hooks/use-qr-changes";
-import { useQrCodes } from "../hooks/use-qr-codes";
+import { useQrChanges, type QrChanges } from "../hooks/use-qr-changes";
+import { useQrCodes, type KnownQrCode } from "../hooks/use-qr-codes";
 import { useStageMotion } from "../hooks/use-stage-motion";
-import { useTableActions } from "../hooks/use-table-actions";
+import { useTableActions, type TableActions } from "../hooks/use-table-actions";
 import { useTableChanges } from "../hooks/use-table-changes";
 import { useTables } from "../hooks/use-tables";
 import type { QrCode } from "../model/qr-code";
@@ -39,6 +39,9 @@ const perPage = 12;
 /** The last chair of a full page has arrived by then. */
 const openingTime = 1900;
 const planGrid = "grid grid-cols-[repeat(auto-fill,minmax(min(100%,232px),1fr))] gap-3";
+type TableWindow =
+  | { work: "preview" | "rotate"; table: Table; code: QrCode }
+  | { work: "archive"; table: Table };
 
 const icons = {
   add: ["M12 5v14", "M5 12h14"],
@@ -80,21 +83,16 @@ function TablesBoard({ isAdmin }: Readonly<{ isAdmin: boolean }>) {
   const moves = animated && !reduced;
   const [editing, setEditing] = useState<{ table: Table | null } | null>(null);
   const staged = editing !== null && animated;
-  /** The table whose page is to be shown as soon as the list is settled. */
-  const [goTo, setGoTo] = useState<string | null>(null);
   const host = useRef<HTMLDivElement>(null);
   const layer = useRef<HTMLDivElement>(null);
   const motion = useStageMotion(host, layer, { staged, moves });
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<TableFilter>("all");
-  const [wantedPage, setWantedPage] = useState(0);
   const searchField = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLDivElement>(null);
   const opened = useOpened(tables !== null);
   /** The window that is open over the tables. */
-  const [asked, setAsked] = useState<
-    { work: "preview" | "rotate"; table: Table; code: QrCode } | { work: "archive"; table: Table } | null
-  >(null);
+  const [asked, setAsked] = useState<TableWindow | null>(null);
   /** The button that opened the last window went with its table. */
   const lostFocus = useRef(false);
   useLayoutEffect(() => {
@@ -107,14 +105,7 @@ function TablesBoard({ isAdmin }: Readonly<{ isAdmin: boolean }>) {
 
   const titleOf = ({ name, number }: Table) => name || (/^\d/.test(number) ? t("title", { number }) : number);
   const found = findTables(sortTables(tables ?? [], locale), { query, filter, locale, titleOf });
-  if (goTo !== null) {
-    setGoTo(null);
-    const place = found.findIndex(({ id }) => id === goTo);
-    if (place >= 0) setWantedPage(Math.floor(place / perPage));
-  }
-  const pages = Math.max(1, Math.ceil(found.length / perPage));
-  const page = Math.min(wantedPage, pages - 1);
-  const shown = found.slice(page * perPage, (page + 1) * perPage);
+  const { page, pages, shown, setWantedPage, setGoTo } = useTablePage(found);
   const codes = useQrCodes(
     shown.map(({ id }) => id),
     { enabled: isAdmin, revision },
@@ -154,6 +145,9 @@ function TablesBoard({ isAdmin }: Readonly<{ isAdmin: boolean }>) {
     confirmArchive: (table) => setAsked({ work: "archive", table }),
     show,
   });
+  const archiveAndRestoreFocus = async (table: Table) => {
+    if (await archive(table)) lostFocus.current = true;
+  };
 
   const search = (value: string) => {
     setQuery(value);
@@ -172,8 +166,8 @@ function TablesBoard({ isAdmin }: Readonly<{ isAdmin: boolean }>) {
     setWantedPage(target);
     list.current?.scrollIntoView?.({ block: "start", behavior: moves ? "smooth" : "auto" });
   };
-  const announcement = tables ? t("found", { count: found.length }) : busy ? t("loading") : "";
-  const Item = view === "plan" ? TableCard : TableRow;
+  const emptyAnnouncement = busy ? t("loading") : "";
+  const announcement = tables === null ? emptyAnnouncement : t("found", { count: found.length });
   const formProps = {
     table: editing?.table ?? null,
     save: changes.save,
@@ -184,9 +178,9 @@ function TablesBoard({ isAdmin }: Readonly<{ isAdmin: boolean }>) {
   return (
     <>
       <div ref={host} className="relative flex flex-col gap-4">
-        <p role="status" className="sr-only">
+        <output className="sr-only">
           {announcement}
-        </p>
+        </output>
         {problem && <ProblemNotice problem={problem} onRetry={reload} />}
         {tables === null ? (
           !problem && <Loading />
@@ -255,30 +249,18 @@ function TablesBoard({ isAdmin }: Readonly<{ isAdmin: boolean }>) {
               </div>
             </div>
             <div ref={list} data-list="" tabIndex={-1} className="flex scroll-mt-24 flex-col gap-4 focus:outline-none">
-              {tables.length === 0 ? (
-                <EmptyState text={t("empty")} />
-              ) : found.length === 0 ? (
-                <EmptyState text={t("noMatch")}>
-                  <ActionButton onClick={clear}>{t("clear")}</ActionButton>
-                </EmptyState>
-              ) : (
-                <ul
-                  role="list"
-                  className={`${view === "plan" ? planGrid : "rounded-[20px] border border-line"} ${moves && !opened ? "enter" : ""}`}
-                >
-                  {shown.map((table, order) => (
-                    <Item
-                      key={table.id}
-                      table={table}
-                      title={titleOf(table)}
-                      code={isAdmin ? codes.codeOf(table.id) : undefined}
-                      actions={isAdmin ? actionsOf(table) : undefined}
-                      woken={moves && woken === table.id}
-                      order={order}
-                    />
-                  ))}
-                </ul>
-              )}
+              <TableResults
+                empty={tables.length === 0}
+                shown={shown}
+                view={view}
+                motion={moves}
+                woken={woken}
+                titleOf={titleOf}
+                codeOf={isAdmin ? codes.codeOf : undefined}
+                actionsOf={isAdmin ? actionsOf : undefined}
+                onClear={clear}
+                opened={opened}
+              />
               {pages > 1 && (
                 <Pagination
                   page={page}
@@ -294,50 +276,139 @@ function TablesBoard({ isAdmin }: Readonly<{ isAdmin: boolean }>) {
             </div>
           </div>
         )}
-        {editing &&
-          (animated ? (
-            <TableStage {...formProps} title={editing.table ? titleOf(editing.table) : t("form.new")} moves={moves} />
-          ) : (
-            <TableDialog {...formProps} />
-          ))}
+        {editing && <TableEditor form={formProps} animated={animated} moves={moves} titleOf={titleOf} />}
         <div ref={layer} aria-hidden="true" className="pointer-events-none absolute inset-0 z-4 overflow-clip" />
       </div>
-      {asked?.work === "preview" && (
-        <QrPreview
-          title={titleOf(asked.table)}
-          code={asked.code}
-          fileName={fileOf(asked.table)}
-          read={() => qr.readImage(asked.table.id, asked.code)}
-          onClose={() => setAsked(null)}
-        />
-      )}
-      {asked?.work === "rotate" && (
-        <ConfirmDialog
-          title={t("qrDialog.rotateTitle")}
-          text={t("qrDialog.rotateText")}
-          confirmLabel={t("qrDialog.rotate")}
-          cancelLabel={t("qrDialog.cancel")}
-          onConfirm={async () => {
-            await rotate(asked.table, asked.code);
-          }}
-          onClose={() => setAsked(null)}
-        />
-      )}
-      {asked?.work === "archive" && (
-        <ConfirmDialog
-          look="danger"
-          title={t("archiveDialog.title", { table: titleOf(asked.table) })}
-          text={t("archiveDialog.text")}
-          confirmLabel={t("archiveDialog.confirm")}
-          cancelLabel={t("qrDialog.cancel")}
-          onConfirm={async () => {
-            if (await archive(asked.table)) lostFocus.current = true;
-          }}
+      {asked && (
+        <TableActionDialog
+          asked={asked}
+          titleOf={titleOf}
+          fileOf={fileOf}
+          read={qr.readImage}
+          rotate={rotate}
+          archive={archiveAndRestoreFocus}
           onClose={() => setAsked(null)}
         />
       )}
       <Toast message={message} />
     </>
+  );
+}
+
+function TableEditor({ form, animated, moves, titleOf }: Readonly<{
+  form: ComponentProps<typeof TableDialog>;
+  animated: boolean;
+  moves: boolean;
+  titleOf: (table: Table) => string;
+}>) {
+  const t = useTranslations("tables");
+  if (!animated) return <TableDialog {...form} />;
+  return <TableStage {...form} title={form.table ? titleOf(form.table) : t("form.new")} moves={moves} />;
+}
+
+function useTablePage(found: readonly Table[]) {
+  const [wantedPage, setWantedPage] = useState(0);
+  const [goTo, setGoTo] = useState<string | null>(null);
+  if (goTo !== null) {
+    setGoTo(null);
+    const place = found.findIndex(({ id }) => id === goTo);
+    if (place >= 0) setWantedPage(Math.floor(place / perPage));
+  }
+  const pages = Math.max(1, Math.ceil(found.length / perPage));
+  const page = Math.min(wantedPage, pages - 1);
+  const shown = found.slice(page * perPage, (page + 1) * perPage);
+  return { page, pages, shown, setWantedPage, setGoTo };
+}
+
+function TableResults({
+  empty, shown, view, motion, opened, woken, titleOf, codeOf, actionsOf, onClear,
+}: Readonly<{
+  empty: boolean;
+  shown: readonly Table[];
+  view: "plan" | "list";
+  motion: boolean;
+  opened: boolean;
+  woken: string | null;
+  titleOf: (table: Table) => string;
+  codeOf?: (id: string) => KnownQrCode;
+  actionsOf?: (table: Table) => TableActions;
+  onClear: () => void;
+}>) {
+  const t = useTranslations("tables");
+  if (empty) return <EmptyState text={t("empty")} />;
+  if (shown.length === 0) {
+    return (
+      <EmptyState text={t("noMatch")}>
+        <ActionButton onClick={onClear}>{t("clear")}</ActionButton>
+      </EmptyState>
+    );
+  }
+  const Item = view === "plan" ? TableCard : TableRow;
+  const layout = view === "plan" ? planGrid : "rounded-[20px] border border-line";
+  return (
+    <ul className={`list-disc marker:text-transparent ${layout} ${motion && !opened ? "enter" : ""}`}>
+      {shown.map((table, order) => (
+        <Item
+          key={table.id}
+          table={table}
+          title={titleOf(table)}
+          code={codeOf?.(table.id)}
+          actions={actionsOf?.(table)}
+          woken={motion && woken === table.id}
+          order={order}
+        />
+      ))}
+    </ul>
+  );
+}
+
+function TableActionDialog({
+  asked, titleOf, fileOf, read, rotate, archive, onClose,
+}: Readonly<{
+  asked: TableWindow;
+  titleOf: (table: Table) => string;
+  fileOf: (table: Table) => string;
+  read: QrChanges["readImage"];
+  rotate: (table: Table, code: QrCode) => Promise<unknown>;
+  archive: (table: Table) => Promise<void>;
+  onClose: () => void;
+}>) {
+  const t = useTranslations("tables");
+  if (asked.work === "preview") {
+    return (
+      <QrPreview
+        title={titleOf(asked.table)}
+        code={asked.code}
+        fileName={fileOf(asked.table)}
+        read={() => read(asked.table.id, asked.code)}
+        onClose={onClose}
+      />
+    );
+  }
+  if (asked.work === "rotate") {
+    return (
+      <ConfirmDialog
+        title={t("qrDialog.rotateTitle")}
+        text={t("qrDialog.rotateText")}
+        confirmLabel={t("qrDialog.rotate")}
+        cancelLabel={t("qrDialog.cancel")}
+        onConfirm={async () => {
+          await rotate(asked.table, asked.code);
+        }}
+        onClose={onClose}
+      />
+    );
+  }
+  return (
+    <ConfirmDialog
+      look="danger"
+      title={t("archiveDialog.title", { table: titleOf(asked.table) })}
+      text={t("archiveDialog.text")}
+      confirmLabel={t("archiveDialog.confirm")}
+      cancelLabel={t("qrDialog.cancel")}
+      onConfirm={() => archive(asked.table)}
+      onClose={onClose}
+    />
   );
 }
 

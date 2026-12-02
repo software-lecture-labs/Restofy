@@ -30,7 +30,7 @@ export function TableState({ status, className = "" }: Readonly<{ status: TableS
 /** Says whether the table has a working QR code. */
 export function QrState({ code, className = "" }: Readonly<{ code: KnownQrCode; className?: string }>) {
   const t = useTranslations("tables.qr");
-  const state = code === null ? "none" : typeof code === "string" ? code : code.status;
+  const state = typeof code === "string" ? code : (code?.status ?? "none");
   if (state === "loading") {
     return (
       <span className={`inline-flex items-center ${className}`}>

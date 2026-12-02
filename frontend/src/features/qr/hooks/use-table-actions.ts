@@ -89,6 +89,7 @@ export function useTableActions(options: Options) {
     const withCode = (act: (code: QrCode) => void) => () => {
       if (code) act(code);
     };
+    const activationMessage = code === null ? "activatedWithQr" : "activated";
     return {
       busy: working.get(table.id),
       code,
@@ -118,7 +119,7 @@ export function useTableActions(options: Options) {
             if (code === null) return qr.create(table.id);
             if (code?.status === "inactive") return qr.setActive(table.id, code, true);
           },
-          t(!active ? "deactivated" : code === null ? "activatedWithQr" : "activated"),
+          t(active ? activationMessage : "deactivated"),
         ),
       createQr: () => void run(table.id, "qr", () => qr.create(table.id), t("qrCreated")),
       previewQr: withCode((code) => preview(table, code)),

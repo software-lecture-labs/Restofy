@@ -45,8 +45,8 @@ export function DrawnTable({ drawing }: Readonly<{ drawing: Drawing }>) {
     <>
       <path className="shade" d={drawing.shadow} />
       <Seats seats={drawing.behind} />
-      {drawing.faces.map((face, index) => (
-        <path key={index} className={face.className} d={face.d} />
+      {drawing.faces.map((face) => (
+        <path key={face.key} className={face.className} d={face.d} />
       ))}
       {drawing.grain.map((d) => (
         <path key={d} className="grain" d={d} />
@@ -85,8 +85,8 @@ function Seats({ seats }: Readonly<{ seats: readonly DrawnSeat[] }>) {
         } as CSSProperties
       }
     >
-      {faces.map((face, position) => (
-        <path key={position} className={face.className} d={face.d} />
+      {faces.map((face) => (
+        <path key={face.key} className={face.className} d={face.d} />
       ))}
     </g>
   ));
