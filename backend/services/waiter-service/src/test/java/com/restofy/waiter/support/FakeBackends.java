@@ -5,7 +5,6 @@ import com.restofy.waiter.support.DownstreamStub.Response;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
-import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.ArrayDeque;
 import java.util.Comparator;
@@ -274,7 +273,7 @@ public final class FakeBackends {
                     .requireIssuer("restofy-waiter").requireSubject("waiter-service").requireAudience("restofy-order")
                     .require("token_type", "service").require("scope", scope).build()
                     .parseSignedClaims(authorization.substring("Service ".length()).trim()).getPayload();
-        } catch (io.jsonwebtoken.JwtException | IllegalArgumentException invalid) {
+        } catch (io.jsonwebtoken.JwtException | IllegalArgumentException _) {
             return Response.json(401, "{\"status\":401,\"code\":\"UNAUTHENTICATED\"}");
         }
         String query = request.rawQuery();

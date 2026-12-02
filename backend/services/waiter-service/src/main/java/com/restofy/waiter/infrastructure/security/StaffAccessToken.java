@@ -20,8 +20,8 @@ public record StaffAccessToken(String value) {
     /** The token of the staff request being served on this thread, if there is one. */
     public static Optional<String> current() {
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
-        return authentication != null && authentication.getDetails() instanceof StaffAccessToken token
-                ? Optional.of(token.value()) : Optional.empty();
+        return authentication != null && authentication.getDetails() instanceof StaffAccessToken(String value)
+                ? Optional.of(value) : Optional.empty();
     }
 
     @Override
