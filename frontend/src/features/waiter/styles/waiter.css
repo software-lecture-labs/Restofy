@@ -1,0 +1,224 @@
+/*
+ * The state colours of the waiter panel. The theme has one accent (brand) and one danger colour; serving and cleaning
+ * need two more that stay apart from both in lightness as well as hue. Every tag also says its state in words, so the
+ * colour is never the only sign. Contrast of text on its tag is at least 4.5:1 in both themes.
+ */
+
+:root {
+  --w-free-fg: #5d5043;
+  --w-busy-bg: #e8d4b4;
+  --w-busy-fg: #6b3a10;
+  --w-ready-bg: #2a6b43;
+  --w-ready-fg: #f5ebd8;
+  --w-ready-line: #2a6b43;
+  --w-clean-bg: #d6e0ec;
+  --w-clean-fg: #244c78;
+  --w-danger-bg: #f3d1cc;
+  --w-danger-fg: #9e1f15;
+  --w-call-tint: #f9e3cf;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --w-free-fg: #b3a595;
+    --w-busy-bg: #2e2219;
+    --w-busy-fg: #ebbd8f;
+    --w-ready-bg: #6fcf97;
+    --w-ready-fg: #0e1a12;
+    --w-ready-line: #6fcf97;
+    --w-clean-bg: #1c2838;
+    --w-clean-fg: #a9c9ee;
+    --w-danger-bg: #3a1714;
+    --w-danger-fg: #ffb0a5;
+    --w-call-tint: #2a1a10;
+  }
+}
+
+:root[data-theme="dark"] {
+  --w-free-fg: #b3a595;
+  --w-busy-bg: #2e2219;
+  --w-busy-fg: #ebbd8f;
+  --w-ready-bg: #6fcf97;
+  --w-ready-fg: #0e1a12;
+  --w-ready-line: #6fcf97;
+  --w-clean-bg: #1c2838;
+  --w-clean-fg: #a9c9ee;
+  --w-danger-bg: #3a1714;
+  --w-danger-fg: #ffb0a5;
+  --w-call-tint: #2a1a10;
+}
+
+.w-tone-free {
+  background: var(--surface-muted);
+  color: var(--w-free-fg);
+}
+
+.w-tone-busy {
+  background: var(--w-busy-bg);
+  color: var(--w-busy-fg);
+}
+
+.w-tone-call {
+  background: var(--brand);
+  color: var(--brand-fg);
+}
+
+.w-tone-ready {
+  background: var(--w-ready-bg);
+  color: var(--w-ready-fg);
+}
+
+.w-tone-clean {
+  background: var(--w-clean-bg);
+  color: var(--w-clean-fg);
+}
+
+.w-tone-danger {
+  background: var(--w-danger-bg);
+  color: var(--w-danger-fg);
+}
+
+.w-tone-info {
+  background: transparent;
+  color: var(--fg-muted);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+
+/* Cards that ask for attention: a call is outlined in the accent, ready food in green. */
+.w-card-call {
+  border-color: var(--brand);
+  border-width: 2px;
+  background: var(--w-call-tint);
+}
+
+.w-card-ready {
+  border-color: var(--w-ready-line);
+  border-width: 2px;
+}
+
+/* Large numbers and headings: the app's font, with figures of one width so counts do not jump. */
+.w-display {
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+}
+
+/* The table window comes up from slightly below; never for people who asked for less motion. */
+@media (prefers-reduced-motion: no-preference) {
+  .w-pop[open] {
+    animation: w-pop 180ms ease-out;
+  }
+}
+
+@keyframes w-pop {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.98);
+  }
+}
+
+/* An order reads like the kitchen's ticket: a perforated line between its head and its items. */
+.w-ticket-rule {
+  height: 0;
+  border-top: 2px dashed var(--line);
+  margin-inline: -14px;
+  position: relative;
+}
+
+.w-ticket-rule::before,
+.w-ticket-rule::after {
+  content: "";
+  position: absolute;
+  top: -8px;
+  width: 14px;
+  height: 14px;
+  border-radius: 999px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+}
+
+.w-ticket-rule::before {
+  left: -8px;
+  clip-path: inset(0 0 0 50%);
+}
+
+.w-ticket-rule::after {
+  right: -8px;
+  clip-path: inset(0 50% 0 0);
+}
+
+/* A call that has waited too long breathes, so the eye finds it; never for people who asked for less motion. */
+@media (prefers-reduced-motion: no-preference) {
+  .w-pulse {
+    animation: w-pulse 1.8s ease-out infinite;
+  }
+}
+
+@keyframes w-pulse {
+  0% {
+    box-shadow: 0 0 0 0 rgb(var(--glow) / 0.55);
+  }
+  70% {
+    box-shadow: 0 0 0 10px rgb(var(--glow) / 0);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgb(var(--glow) / 0);
+  }
+}
+
+/*
+ * Scrollbars of the waiter panel: thin, rounded, in the muted ink of the theme on a track that lets the ground show,
+ * without arrow buttons. The page's own scrollbar follows while the panel is open. Chromium and Safari are styled
+ * through the WebKit pseudo-elements (they ignore those once scrollbar-color is set, so that is left to Firefox).
+ */
+:root {
+  --w-scroll-thumb: color-mix(in oklab, var(--fg-muted) 45%, transparent);
+  --w-scroll-thumb-hover: color-mix(in oklab, var(--fg-muted) 75%, transparent);
+}
+
+@supports (-moz-appearance: none) {
+  :root:has(.w-panel),
+  .w-panel,
+  .w-panel * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--w-scroll-thumb) transparent;
+  }
+}
+
+:root:has(.w-panel)::-webkit-scrollbar,
+.w-panel ::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+:root:has(.w-panel)::-webkit-scrollbar-track,
+.w-panel ::-webkit-scrollbar-track,
+:root:has(.w-panel)::-webkit-scrollbar-corner,
+.w-panel ::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+:root:has(.w-panel)::-webkit-scrollbar-button,
+.w-panel ::-webkit-scrollbar-button {
+  display: none;
+}
+
+:root:has(.w-panel)::-webkit-scrollbar-thumb,
+.w-panel ::-webkit-scrollbar-thumb {
+  border: 3px solid transparent;
+  border-radius: 999px;
+  background: var(--w-scroll-thumb) padding-box;
+}
+
+:root:has(.w-panel)::-webkit-scrollbar-thumb:hover,
+.w-panel ::-webkit-scrollbar-thumb:hover {
+  background: var(--w-scroll-thumb-hover) padding-box;
+}
+
+/* Everything that reacts to a click shows the hand; a control that waits or cannot be used says so instead. */
+.w-panel :is(button, a[href], select, summary, label[for], [role="button"]) {
+  cursor: pointer;
+}
+
+.w-panel :is(button, [role="button"]):is(:disabled, [aria-disabled="true"]) {
+  cursor: not-allowed;
+}
