@@ -66,6 +66,10 @@ Doğrulayan testler:
 
 Sonuç: çerezle kimlik doğrulanan her yazma yolunda CSRF kanıtı aranır. CSRF aranmayan yöntemlerde kimlik, tarayıcının kendiliğinden eklemediği açık bir başlıktan gelir. İncelemede, çerezle kimlik doğrulanıp CSRF denetiminden geçmeyen bir yazma yolu bulunmadı.
 
+#### SonarQube’da S4502 incelemesi
+
+[#86](https://github.com/software-lecture-labs/Restofy/issues/86) yeniden açıldıktan sonra `@SuppressWarnings("java:S4502")` yalnız `SecurityConfiguration.apiSecurity` metoduna eklendi. Gerekçe yukarıdaki kimlik doğrulama tablosuna ve regresyon testlerine dayanır. Bu açıklama Sonar Java analizini etkiler. Spring’in personel CSRF eşleştiricisi, misafir filtresinin Origin ve CSRF kontrolleri ve iç servislerin yetkilendirmesi aynı şekilde çalışır.
+
 ## 3. Uç noktalar
 
 Gateway yalnızca `/api/v1/orders` ve `/api/v1/carts` yollarını yönlendirir. `/api/v1/internal/**` ve `/api/v1/admin/**` Gateway'den yönlendirilmez; ağ erişim kontrolü ayrıca doğrulanmalıdır (D-02, **DOĞRULANMADI**).
