@@ -10,6 +10,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.util.List;
+import java.util.Objects;
 
 /**
  * Fixed-window counters in Waiter's own database (V106), shared by every instance. A counter row is locked by
@@ -71,7 +72,8 @@ class RateLimitStore implements AutoCloseable {
      * too many scopes at once only makes its own new scopes wait, never those of another restaurant.
      */
     long hit(String operation, String tenant, String key, int limit, int windowSeconds, int maxBucketsPerTenant) {
-        Long result = transactions.execute(status -> {
+        // The callback never returns null, so execute() always answers; requireNonNull states that.
+        return Objects.requireNonNull(transactions.execute(status -> {
             Long retryAfter = update(operation, key, limit, windowSeconds);
             if (retryAfter != null) return retryAfter;
             // Only the creation of a bucket is serialized, per operation and restaurant; existing buckets use their
@@ -87,8 +89,7 @@ class RateLimitStore implements AutoCloseable {
             }
             jdbc.update(INSERT, operation, key, tenant, windowSeconds);
             return 0L;
-        });
-        return result == null ? 0L : result;
+        }));
     }
 
     private Long update(String operation, String key, int limit, int windowSeconds) {
