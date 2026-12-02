@@ -63,6 +63,25 @@ describe("useKitchenResource", () => {
     expect(result.current.value).toBe("latest");
   });
 
+  it("shows the current filter's list when a reload held from before a filter change runs afterwards", async () => {
+    const read = vi.fn<(filter: string) => Promise<string>>((filter) => Promise.resolve(`${filter} list`));
+    const { result, rerender } = renderHook(({ filter }) => useKitchenResource(filter, () => read(filter)), {
+      initialProps: { filter: "1 December" },
+    });
+    await waitFor(() => expect(result.current.value).toBe("1 December list"));
+    // A waste entry is sent with this reload; while it is on its way the person picks another day.
+    const heldByTheCommand = result.current.reload;
+    rerender({ filter: "2 December" });
+    await waitFor(() => expect(result.current.value).toBe("2 December list"));
+
+    read.mockImplementation((filter) => Promise.resolve(`${filter} list with the new entry`));
+    await act(() => heldByTheCommand());
+
+    expect(read).toHaveBeenLastCalledWith("2 December");
+    expect(result.current.value).toBe("2 December list with the new entry");
+    expect(result.current.busy).toBe(false);
+  });
+
   it("drops the answer of other filters and does not repeat their read", async () => {
     const pending = deferred<string>();
     const read = vi.fn<() => Promise<string>>().mockReturnValueOnce(pending.promise).mockResolvedValue("ready list");
