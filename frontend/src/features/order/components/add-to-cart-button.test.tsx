@@ -25,6 +25,8 @@ beforeEach(() => {
 describe("AddToCartButton", () => {
   it("sends the product id and a quantity only, under an idempotency key", async () => {
     renderButton();
+    const announcement = screen.getByRole("status");
+    expect(announcement).toBeEmptyDOMElement();
 
     fireEvent.click(button());
 
@@ -32,7 +34,7 @@ describe("AddToCartButton", () => {
     const [input, key] = api.addCartItem.mock.calls[0];
     expect(input).toEqual({ productId: "product-1", quantity: 1 });
     expect(key).toMatch(/^[0-9a-f-]{36}$/);
-    expect(await screen.findByText("Izgara Köfte sepete eklendi.")).toBeInTheDocument();
+    expect(await screen.findByText("Izgara Köfte sepete eklendi.")).toBe(announcement);
   });
 
   it("passes the customer's choices (ids, never prices) and a quantity along", async () => {

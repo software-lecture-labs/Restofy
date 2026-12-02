@@ -47,14 +47,14 @@ export function CartLine({ item, currency, disabled, onQuantity, onRemove }: Car
       {extras ? <p className="text-sm text-fg-muted [overflow-wrap:anywhere]">{t("extras", { list: extras })}</p> : null}
       {item.note ? <p className="text-sm text-fg-muted [overflow-wrap:anywhere]">{t("note", { note: item.note })}</p> : null}
       {item.available ? null : (
-        <p role="status" className="text-sm font-medium text-danger">
+        <output className="text-sm font-medium text-danger">
           {t("unavailable")}
-        </p>
+        </output>
       )}
       {item.available && item.priceChanged ? (
-        <p role="status" className="text-sm font-medium text-brand-text">
+        <output className="text-sm font-medium text-brand-text">
           {t("priceChanged")}
-        </p>
+        </output>
       ) : null}
 
       <div className="flex items-center justify-between gap-3">

@@ -63,9 +63,9 @@ export function CancelOrderPanel({ order, onDone }: CancelOrderPanelProps) {
 
   if (state.kind === "done") {
     return (
-      <p role="status" className="rounded-2xl border border-brand bg-surface px-4 py-3 text-fg">
+      <output className="rounded-2xl border border-brand bg-surface px-4 py-3 text-fg">
         {state.cancellation.status === "APPLIED" ? t("applied") : t("requested")}
-      </p>
+      </output>
     );
   }
 

@@ -241,7 +241,8 @@ describe("CartScreen — placing the order", () => {
       expectedPriceFingerprint: "a".repeat(64),
     });
     expect(key).toMatch(/^[0-9a-f-]{36}$/);
-    expect(await screen.findByText("Siparişin alındı")).toBeInTheDocument();
+    const confirmation = await screen.findByRole("heading", { name: "Siparişin alındı" });
+    expect(within(confirmation).getByRole("status")).toHaveTextContent("Siparişin alındı");
     expect(screen.getByText(/ORD-000007/)).toBeInTheDocument();
     expect(plain(screen.getByText("Sipariş tutarı").nextSibling?.textContent ?? "")).toBe("₺26,00");
     expect(screen.getByRole("link", { name: "Siparişi takip et" })).toHaveAttribute(

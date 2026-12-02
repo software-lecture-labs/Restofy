@@ -6,7 +6,7 @@ import { Button } from "@/shared/components/ui/button";
 import { useCustomerRoutes } from "./customer-route-scope";
 import { useMoney } from "../hooks/use-money";
 import { useOrderDetail } from "../hooks/use-order-detail";
-import type { OrderDetail, OrderItem } from "../model/types";
+import type { CancellationStatus, OrderDetail, OrderItem } from "../model/types";
 import { CancelOrderPanel } from "./cancel-order-panel";
 import { CustomerShell } from "./customer-shell";
 import { OrderTimeline } from "./order-timeline";
@@ -16,6 +16,12 @@ import { FulfillmentBadge, PaymentBadge } from "./status-badge";
 
 const BACK_LINK =
   "inline-flex min-h-11 items-center self-start text-base font-medium text-brand-text underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand";
+
+function cancellationLabel(status: CancellationStatus) {
+  if (status === "REQUESTED") return "requested";
+  if (status === "APPLIED") return "applied";
+  return "rejected";
+}
 
 function Item({ item, currency }: Readonly<{ item: OrderItem; currency?: string }>) {
   const t = useTranslations("order.detail");
@@ -91,9 +97,9 @@ export function OrderDetailScreen({ orderId }: Readonly<{ orderId: string }>) {
   function body() {
     if (state.kind === "loading") {
       return (
-        <p role="status" className="text-fg-muted">
+        <output className="text-fg-muted">
           {t("loading")}
-        </p>
+        </output>
       );
     }
     if (state.kind === "failed") {
@@ -152,7 +158,7 @@ export function OrderDetailScreen({ orderId }: Readonly<{ orderId: string }>) {
                 <li key={cancellation.cancellationId} className="flex flex-col gap-1 rounded-2xl border border-line bg-surface p-4">
                   <span className="font-medium text-fg">
                     {tCancellations(cancellation.scope === "FULL" ? "full" : "partial")} ·{" "}
-                    {tCancellations(cancellation.status === "REQUESTED" ? "requested" : cancellation.status === "APPLIED" ? "applied" : "rejected")}
+                    {tCancellations(cancellationLabel(cancellation.status))}
                   </span>
                   {cancellation.reasonPending ? (
                     <span className="text-sm text-fg-muted">{tCancellations("reasonPending")}</span>
