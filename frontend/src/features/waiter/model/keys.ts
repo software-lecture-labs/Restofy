@@ -1,5 +1,5 @@
 /**
- * A fresh Idempotency-Key: 8–120 characters of letters, digits and `. _ : -` (docs/waiter/api.md §5.2).
+ * A fresh Idempotency-Key: 8–120 characters of letters, digits and `. _ : -` (`IdempotencyKeys` of the Waiter service).
  * `getRandomValues` also works on a plain-HTTP address in the restaurant's network, where `randomUUID` does not.
  */
 export function newIdempotencyKey(): string {

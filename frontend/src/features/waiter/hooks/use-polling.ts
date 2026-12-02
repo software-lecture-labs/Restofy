@@ -3,7 +3,7 @@ import { useEffect } from "react";
 /**
  * Runs `load` now, then again every `interval` milliseconds while the page is visible, and at once when it becomes
  * visible again. A hidden tab asks nothing, so it does not use up the request budget of the person
- * (docs/waiter/api.md §2.1). A new `load` (another query) starts over; an interval of 0 reads only once.
+ * (the `restofy.rate-limit.limits.*` of the Waiter service). A new `load` (another query) starts over; an interval of 0 reads only once.
  */
 export function usePolling(load: () => unknown, interval: number, enabled = true): void {
   useEffect(() => {

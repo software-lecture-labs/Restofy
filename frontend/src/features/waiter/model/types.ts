@@ -1,6 +1,6 @@
 /**
- * The answers of the Waiter API (`/api/v1/waiters`), field by field as docs/waiter/api.md and the service's response
- * records define them. Instants are ISO-8601 strings, money amounts are numbers in `currency`.
+ * The answers of the Waiter API (`/api/v1/waiters`), field by field as the response records of the Waiter service
+ * (`backend/services/waiter-service`) define them. Instants are ISO-8601 strings, money amounts are numbers in `currency`.
  */
 
 export type Page<T> = Readonly<{ items: readonly T[]; page: number; size: number; totalElements: number; totalPages: number }>;

@@ -102,6 +102,19 @@ describe("arrival alerts", () => {
     expect(localStorage.getItem("waiter.sound")).toBe("off");
   });
 
+  it("let a remembered sound choice play again after the first touch of a reloaded page", async () => {
+    localStorage.setItem("waiter.sound", "on");
+    renderWaiter(<p>screen</p>);
+    await settle();
+    expect(screen.getByRole("button", { name: "Sesli uyarı" })).toHaveAttribute("aria-pressed", "true");
+    expect(chime.unlockChime).not.toHaveBeenCalled();
+
+    fireEvent.pointerDown(document.body);
+    expect(chime.unlockChime).toHaveBeenCalledOnce();
+    fireEvent.pointerDown(document.body);
+    expect(chime.unlockChime).toHaveBeenCalledOnce();
+  });
+
   it("name a table the board does not know", async () => {
     renderWaiter(<p>screen</p>);
     await settle();

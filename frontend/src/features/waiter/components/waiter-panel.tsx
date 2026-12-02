@@ -109,6 +109,18 @@ function useArrivalSignals(board: ReturnType<typeof useWaiterBoard>, sound: bool
     };
   }, [waiting, pathname]);
 
+  // After a reload the choice is remembered but the browser has not yet allowed sound: the first touch or key press
+  // of the person does that, so the chime works without switching sound off and on again.
+  useEffect(() => {
+    if (!sound) return;
+    const unlock = () => unlockChime();
+    const events = ["pointerdown", "keydown"] as const;
+    for (const event of events) window.addEventListener(event, unlock, { once: true, capture: true });
+    return () => {
+      for (const event of events) window.removeEventListener(event, unlock, { capture: true });
+    };
+  }, [sound]);
+
   const chimed = useRef<string | null>(null);
   const latest = board.arrivals.at(-1)?.key ?? null;
   useEffect(() => {

@@ -1,6 +1,7 @@
 /**
  * A short two-note chime made by the browser itself, so no sound file is needed. Browsers only let a page play sound
- * after the person has interacted with it; `unlockChime` is therefore called from the click that switches sound on.
+ * after the person has interacted with it; `unlockChime` is therefore called from the click that switches sound on,
+ * and, when the choice was remembered from an earlier visit, from the first touch or key press after the page opens.
  */
 let context: AudioContext | null = null;
 

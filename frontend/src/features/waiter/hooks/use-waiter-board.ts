@@ -7,7 +7,7 @@ import { usePolling } from "./use-polling";
 
 /**
  * How often the board asks again. Each round costs two Order reads (tables, queue) of the 60 a waiter may make per
- * minute and 300 per restaurant (docs/waiter/api.md §2.1), which leaves room for the open table and the orders page.
+ * minute and 300 per restaurant (`waiter-order-read` and `restaurant-downstream-read` in `restofy.rate-limit.limits.*` of the Waiter service), which leaves room for the open table and the orders page.
  */
 export const BOARD_INTERVAL = 15_000;
 
