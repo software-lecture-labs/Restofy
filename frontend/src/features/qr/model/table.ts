@@ -30,9 +30,15 @@ export function sameValues(one: TableValues, other: TableValues): boolean {
 
 export const largestCapacity = 999;
 
-/** A capacity as it is typed: only digits count, and none of them or a zero means that there is none. */
-export function capacityOf(text: string): number | null {
-  return Number(text.replace(/\D/g, "").slice(0, String(largestCapacity).length)) || null;
+/**
+ * A capacity as it is typed: nothing or a zero means that there is none. Anything but a whole number up to the largest
+ * is refused, never changed into one.
+ */
+export function capacityOf(text: string): number | null | "invalid" {
+  const typed = text.trim();
+  if (!/^\d*$/.test(typed)) return "invalid";
+  const capacity = Number(typed);
+  return capacity > largestCapacity ? "invalid" : capacity || null;
 }
 
 export type TableFilter = "all" | "active" | "passive";

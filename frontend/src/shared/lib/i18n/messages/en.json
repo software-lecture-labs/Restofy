@@ -257,6 +257,7 @@
     "range": "{from}–{to} of {total} tables",
     "found": "{count, plural, one {# table} other {# tables}} shown",
     "empty": "There are no tables yet.",
+    "notAllowed": "Only administrators and waiters can see the tables.",
     "noMatch": "No table matches the search or filter.",
     "clear": "Clear filter",
     "loading": "Loading tables",
@@ -298,7 +299,8 @@
       "save": "Save",
       "create": "Create table",
       "numberMissing": "Enter a table number.",
-      "numberTaken": "This table number is already used."
+      "numberTaken": "This table number is already used.",
+      "capacityInvalid": "Capacity must be a whole number from 1 to {largest}."
     },
     "stage": {
       "addSeat": "Add chair",
@@ -322,6 +324,11 @@
       "qrRotated": "QR renewed",
       "activatedWithQr": "QR created, table active",
       "archived": "Table deleted"
+    },
+    "refreshFailed": {
+      "table": "{table} could not be refreshed. {reason}",
+      "qr": "{table} was refreshed, but its QR code could not be read. Try again.",
+      "both": "Neither {table} nor its QR code could be refreshed. {reason}"
     },
     "qrDialog": {
       "active": "QR active.",

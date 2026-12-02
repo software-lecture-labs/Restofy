@@ -83,9 +83,17 @@ describe("useQrCodes", () => {
     const { result } = open({ ids: ["1"] });
     await waitFor(() => expect(result.current.codeOf("1")).toEqual(code("active")));
 
-    await act(() => result.current.refresh("1"));
+    await act(async () => expect(await result.current.refresh("1")).toBe(true));
     expect(result.current.codeOf("1")).toEqual(code("inactive"));
     expect(readQrCode).toHaveBeenCalledTimes(2);
+  });
+
+  it("says when a code could not be read again", async () => {
+    readQrCode.mockResolvedValueOnce(code("active")).mockRejectedValueOnce(new Error("503"));
+    const { result } = open({ ids: ["1"] });
+    await waitFor(() => expect(result.current.codeOf("1")).toEqual(code("active")));
+    await act(async () => expect(await result.current.refresh("1")).toBe(false));
+    expect(result.current.codeOf("1")).toBe("unknown");
   });
 
   it("keeps the newest answer when an older one comes later", async () => {
@@ -101,7 +109,7 @@ describe("useQrCodes", () => {
 
   it("never asks on demand for a person who may not see the codes", async () => {
     const { result } = open({ ids: ["1"], enabled: false });
-    await act(() => result.current.refresh("1"));
+    await act(async () => expect(await result.current.refresh("1")).toBe(true));
     expect(readQrCode).not.toHaveBeenCalled();
   });
 

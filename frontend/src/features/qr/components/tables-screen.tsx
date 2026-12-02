@@ -55,11 +55,20 @@ const icons = {
   list: ["M4 6h16", "M4 12h16", "M4 18h16"],
 };
 
-/** The tables of the restaurant with the state of each and of its QR code. */
+/**
+ * The tables of the restaurant with the state of each and of its QR code. Administrators change them and waiters only
+ * look; the kitchen is not let in, as the backend would refuse it the list anyway.
+ */
 export function TablesScreen() {
   const t = useTranslations("tables");
+  const role = useStaffRole();
+  if (role !== "ADMIN" && role !== "WAITER") return <EmptyState text={t("notAllowed")} />;
+  return <TablesBoard isAdmin={role === "ADMIN"} />;
+}
+
+function TablesBoard({ isAdmin }: Readonly<{ isAdmin: boolean }>) {
+  const t = useTranslations("tables");
   const locale = useLocale();
-  const isAdmin = useStaffRole() === "ADMIN";
   const store = useTables();
   const { tables, problem, busy, revision, reload } = store;
   const changes = useTableChanges(store);

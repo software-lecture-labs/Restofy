@@ -22,6 +22,7 @@ interface TablePage {
 
 interface QrCodePage {
   items: QrCodeResponse[];
+  totalPages: number;
 }
 
 /** Reads all tables of the restaurant, one page after the other. */
@@ -61,11 +62,21 @@ export async function setTableActive({ id, version }: Table, isActive: boolean):
   return toTable(await withStaffSession(() => apiRequest<TableResponse>(path, { method: "PATCH", body })));
 }
 
-/** Reads the QR code a table shows. Only an administrator may ask. */
+/**
+ * Reads the QR code a table shows. Its codes come newest first and the one in use may be behind any number of revoked
+ * ones, so the pages are read until it is found or there are no more. Only an administrator may ask.
+ */
 export async function readQrCode(tableId: string): Promise<QrCode | null> {
-  const path = `${codesOf(tableId)}?page=0&size=20`;
-  const { items } = await withStaffSession(() => apiRequest<QrCodePage>(path));
-  return shownQrCode(items);
+  const codes: QrCodeResponse[] = [];
+  let page = 0;
+  let answer: QrCodePage;
+  do {
+    const path = `${codesOf(tableId)}?page=${page}&size=100`;
+    answer = await withStaffSession(() => apiRequest<QrCodePage>(path));
+    codes.push(...answer.items);
+    page += 1;
+  } while (page < answer.totalPages && !codes.some(({ status }) => status === "ACTIVE"));
+  return shownQrCode(codes);
 }
 
 /** Gives a table a new code. The service refuses while the table is passive or already has one in use. */

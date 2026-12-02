@@ -122,7 +122,7 @@ describe("the stage", () => {
     expect(button("Sandalye çıkar")).toBeDisabled();
     expect(screen.getByText("sandalye yok")).toBeInTheDocument();
     type("Masa no", "14");
-    type("Sandalye sayısı", "2x");
+    type("Sandalye sayısı", "2");
     expect(seats(container)).toBe(2);
     expect(container.querySelector("[data-stage] svg")).toHaveTextContent("14");
 
@@ -133,6 +133,24 @@ describe("the stage", () => {
     expect(titles()).toEqual(["Masa 13", "Masa 14"]);
     expect(screen.getByRole("searchbox")).toHaveValue("");
     expect(button("Masa 14: Düzenle")).toHaveFocus();
+  });
+
+  it("refuses a capacity it cannot save as it was typed", async () => {
+    await open([table("4")]);
+    press("Masa 4: Düzenle");
+    type("Sandalye sayısı", "1000");
+    const field = screen.getByLabelText("Sandalye sayısı");
+    expect(field).toHaveValue("1000");
+    expect(field).toHaveAccessibleDescription("Kapasite 1 ile 999 arasında bir tam sayı olmalı.");
+    expect(field).toBeInvalid();
+    press("Kaydet");
+    expect(field).toHaveFocus();
+    expect(api.updateTable).not.toHaveBeenCalled();
+
+    press("Sandalye ekle");
+    expect(field).toHaveValue("5");
+    expect(field).toBeValid();
+    expect(screen.queryByText(/1 ile 999/)).not.toBeInTheDocument();
   });
 
   it("says how many chairs it draws of a large table", async () => {
@@ -258,6 +276,12 @@ describe("without animations", () => {
     press("Masa 4: Düzenle");
     const dialog = within(screen.getByRole("dialog", { name: "Masayı düzenle" }));
     expect(dialog.getByLabelText("Kapasite (isteğe bağlı)")).toHaveValue("4");
+    type("Kapasite (isteğe bağlı)", "2.5");
+    expect(dialog.getByLabelText("Kapasite (isteğe bağlı)")).toHaveValue("2.5");
+    expect(dialog.getByText("Kapasite 1 ile 999 arasında bir tam sayı olmalı.")).toBeInTheDocument();
+    press("Kaydet");
+    expect(dialog.getByLabelText("Kapasite (isteğe bağlı)")).toHaveFocus();
+    expect(api.updateTable).not.toHaveBeenCalled();
     type("Kapasite (isteğe bağlı)", "");
     api.updateTable.mockResolvedValue(table("4", { capacity: null, version: 1 }));
     press("Kaydet");
@@ -297,6 +321,32 @@ describe("a table", () => {
     expect(api.readTable).toHaveBeenCalledTimes(1);
     expect(card("Masa 4").getByText("Dolu")).toBeInTheDocument();
     expect(await card("Masa 4").findByText("QR kapalı")).toBeInTheDocument();
+  });
+
+  it("says when its code could not be read again", async () => {
+    await open([table("4")]);
+    await card("Masa 4").findByText("QR aktif");
+    api.readTable.mockResolvedValue(table("4", { status: "occupied", version: 1 }));
+    api.readQrCode.mockRejectedValue(new ApiError(503));
+    press("Masa 4: Masayı yenile");
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Masa 4 güncellendi ama QR bilgisi okunamadı. Tekrar deneyin.",
+    );
+    expect(screen.queryByText("Masa 4 güncellendi")).not.toBeInTheDocument();
+    expect(card("Masa 4").getByText("Dolu")).toBeInTheDocument();
+  });
+
+  it.each([
+    [{ id: "qr", status: "active", version: 0 }, "Masa 4 yenilenemedi. Sunucuya ulaşılamadı."],
+    [new ApiError(503), "Masa 4 ve QR bilgisi yenilenemedi. Sunucuya ulaşılamadı."],
+  ])("names what could not be read again", async (code, text) => {
+    await open([table("4")]);
+    await card("Masa 4").findByText("QR aktif");
+    api.readTable.mockRejectedValue(new ApiError(0));
+    if (code instanceof ApiError) api.readQrCode.mockRejectedValue(code);
+    else api.readQrCode.mockResolvedValue(code);
+    press("Masa 4: Masayı yenile");
+    expect(await screen.findByRole("alert")).toHaveTextContent(text);
   });
 
   it("says why it could not be read again", async () => {

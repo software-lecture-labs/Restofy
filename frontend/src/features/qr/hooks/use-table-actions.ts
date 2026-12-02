@@ -55,6 +55,7 @@ export function useTableActions(options: Options) {
   const { tables, codes, changes, qr, titleOf, edit, preview, confirmRotate, confirmArchive, show } = options;
   const t = useTranslations("tables.done");
   const refused = useTranslations("tables.archiveRefused");
+  const notRefreshed = useTranslations("tables.refreshFailed");
   const qrText = useTranslations("tables.qrDialog");
   const problemText = useProblemText();
   const [working, setWorking] = useState<ReadonlyMap<string, Work>>(new Map());
@@ -96,7 +97,14 @@ export function useTableActions(options: Options) {
         void run(
           table.id,
           "refresh",
-          async () => (await Promise.all([tables.refresh(table.id), codes.refresh(table.id)]))[0].problem,
+          async () => {
+            const [{ problem }, codeRead] = await Promise.all([tables.refresh(table.id), codes.refresh(table.id)]);
+            // A table that is gone has no code to speak of.
+            if (problem?.kind === "notFound") return problem;
+            const named = { table: titleOf(table) };
+            if (problem) return notRefreshed(codeRead ? "table" : "both", { ...named, reason: problemText(problem) });
+            if (!codeRead) return notRefreshed("qr", named);
+          },
           t("refreshed", { table: titleOf(table) }),
         ),
       setActive: (active) =>

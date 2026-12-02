@@ -257,6 +257,7 @@
     "range": "{total} masadan {from}–{to}",
     "found": "{count, plural, other {# masa}} gösteriliyor",
     "empty": "Henüz masa yok.",
+    "notAllowed": "Masalar ekranını yalnızca yöneticiler ve garsonlar görebilir.",
     "noMatch": "Aramaya veya filtreye uyan masa yok.",
     "clear": "Filtreyi temizle",
     "loading": "Masalar yükleniyor",
@@ -298,7 +299,8 @@
       "save": "Kaydet",
       "create": "Masa oluştur",
       "numberMissing": "Masa no yaz.",
-      "numberTaken": "Bu masa numarası kullanılıyor."
+      "numberTaken": "Bu masa numarası kullanılıyor.",
+      "capacityInvalid": "Kapasite 1 ile {largest} arasında bir tam sayı olmalı."
     },
     "stage": {
       "addSeat": "Sandalye ekle",
@@ -322,6 +324,11 @@
       "qrRotated": "QR yenilendi",
       "activatedWithQr": "QR oluşturuldu, masa aktif",
       "archived": "Masa silindi"
+    },
+    "refreshFailed": {
+      "table": "{table} yenilenemedi. {reason}",
+      "qr": "{table} güncellendi ama QR bilgisi okunamadı. Tekrar deneyin.",
+      "both": "{table} ve QR bilgisi yenilenemedi. {reason}"
     },
     "qrDialog": {
       "active": "QR aktif.",

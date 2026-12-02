@@ -112,6 +112,15 @@ describe("TablesScreen", () => {
     expect(api.readQrCode).not.toHaveBeenCalled();
   });
 
+  it("tells kitchen staff that the tables are not theirs to see, without asking for them", async () => {
+    role.current = "KITCHEN";
+    renderWithIntl(<TablesScreen />);
+    expect(screen.getByText("Masalar ekranını yalnızca yöneticiler ve garsonlar görebilir.")).toBeInTheDocument();
+    expect(screen.queryByRole("searchbox")).not.toBeInTheDocument();
+    expect(api.listTables).not.toHaveBeenCalled();
+    expect(api.readQrCode).not.toHaveBeenCalled();
+  });
+
   it("searches and filters, and leads back when nothing is left", async () => {
     await open([table("1", { name: "Balkon" }), table("2"), table("3", { status: "passive" })]);
 

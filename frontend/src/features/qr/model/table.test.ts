@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { countTables, findTables, sortTables, toTable, type Table, type TableResponse } from "./table";
+import { capacityOf, countTables, findTables, sortTables, toTable, type Table, type TableResponse } from "./table";
 
 const response = (change: Partial<TableResponse> = {}): TableResponse => ({
   id: "t1",
@@ -96,5 +96,22 @@ describe("countTables", () => {
   it("counts every state", () => {
     const tables = [table("1"), table("2"), table("3", { status: "occupied" }), table("4", { status: "passive" })];
     expect(countTables(tables)).toEqual({ total: 4, free: 2, occupied: 1, cleaning: 0, passive: 1 });
+  });
+});
+
+describe("capacityOf", () => {
+  it.each([
+    ["", null],
+    ["  ", null],
+    ["0", null],
+    [" 12 ", 12],
+    ["1", 1],
+    ["999", 999],
+  ])("reads %j as %j", (text, capacity) => {
+    expect(capacityOf(text)).toBe(capacity);
+  });
+
+  it.each(["1000", "2.5", "2,5", "2x", "-3", "1e2", "٣"])("refuses %j instead of changing it", (text) => {
+    expect(capacityOf(text)).toBe("invalid");
   });
 });

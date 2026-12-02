@@ -1,7 +1,7 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useRef, type ReactNode, type RefObject } from "react";
 import { ActionButton } from "@/shared/components/ui/action-button";
 import { InputField } from "@/shared/components/ui/input-field";
 import { useProblemText } from "@/shared/hooks/use-problem-text";
@@ -13,12 +13,15 @@ type TableFormProps = Readonly<{
   onCancel: () => void;
   /** The capacity, where the person does not set it by the chairs. */
   children?: ReactNode;
+  /** The capacity field, wherever it is shown; it is focused when what it holds cannot be saved. */
+  capacityField: RefObject<HTMLInputElement | null>;
   fieldClassName: string;
   buttonsClassName: string;
 }>;
 
 /** The fields of a table, the same on the stage and in the window. */
-export function TableForm({ form, isNew, onCancel, children, fieldClassName, buttonsClassName }: TableFormProps) {
+export function TableForm(props: TableFormProps) {
+  const { form, isNew, onCancel, children, capacityField, fieldClassName, buttonsClassName } = props;
   const t = useTranslations("tables.form");
   const problemText = useProblemText();
   const number = useRef<HTMLInputElement>(null);
@@ -26,7 +29,8 @@ export function TableForm({ form, isNew, onCancel, children, fieldClassName, but
 
   useEffect(() => {
     if (isNumberProblem(problem)) number.current?.focus();
-  }, [problem]);
+    if (problem?.kind === "capacityInvalid") capacityField.current?.focus();
+  }, [problem, capacityField]);
 
   const numberError =
     problem?.kind === "numberMissing" || problem?.kind === "numberTaken" ? t(problem.kind) : undefined;
@@ -58,7 +62,10 @@ export function TableForm({ form, isNew, onCancel, children, fieldClassName, but
         className={fieldClassName}
       />
       {children}
-      {problem && problem.kind !== "numberMissing" && problem.kind !== "numberTaken" && (
+      {problem &&
+        problem.kind !== "numberMissing" &&
+        problem.kind !== "numberTaken" &&
+        problem.kind !== "capacityInvalid" && (
         <p role="alert" className="text-sm text-danger">
           {problemText(problem)}
         </p>

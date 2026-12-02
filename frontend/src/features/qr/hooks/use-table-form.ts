@@ -1,16 +1,20 @@
 import { useState } from "react";
-import { sameValues, type Table, type TableValues } from "../model/table";
+import { capacityOf, sameValues, type Table, type TableValues } from "../model/table";
 import type { Outcome, SaveProblem } from "./use-table-changes";
 
-export type TableFormProblem = SaveProblem | Readonly<{ kind: "numberMissing" }>;
+export type TableFormProblem = SaveProblem | Readonly<{ kind: "numberMissing" }> | Readonly<{ kind: "capacityInvalid" }>;
 
 export type SaveTable = (table: Table | null, values: TableValues) => Promise<Outcome<SaveProblem>>;
 
 export interface TableFormState {
   values: TableValues;
+  /** The capacity as it is shown: what the person typed stays there when it cannot be saved. */
+  capacityText: string;
+  capacityInvalid: boolean;
   problem: TableFormProblem | null;
   busy: boolean;
   change: (values: Partial<TableValues>) => void;
+  typeCapacity: (text: string) => void;
   submit: () => Promise<void>;
 }
 
@@ -29,10 +33,21 @@ export function useTableForm(
   const [values, setValues] = useState(() => valuesOf(table ?? { number: "", name: "", capacity: null }));
   const [problem, setProblem] = useState<TableFormProblem | null>(null);
   const [busy, setBusy] = useState(false);
+  /** A capacity that was typed but cannot be saved; it is neither saved nor changed into one that can. */
+  const [refused, setRefused] = useState<string | null>(null);
 
   const change = (changed: Partial<TableValues>) => {
     setValues((before) => ({ ...before, ...changed }));
     if (changed.number !== undefined && isNumberProblem(problem)) setProblem(null);
+    if (changed.capacity === undefined) return;
+    setRefused(null);
+    if (problem?.kind === "capacityInvalid") setProblem(null);
+  };
+
+  const typeCapacity = (text: string) => {
+    const capacity = capacityOf(text);
+    if (capacity === "invalid") setRefused(text);
+    else change({ capacity });
   };
 
   async function submit() {
@@ -40,6 +55,10 @@ export function useTableForm(
     const entered = { ...values, number: values.number.trim(), name: values.name.trim() };
     if (entered.number === "") {
       setProblem({ kind: "numberMissing" });
+      return;
+    }
+    if (refused !== null) {
+      setProblem({ kind: "capacityInvalid" });
       return;
     }
     setBusy(true);
@@ -57,5 +76,6 @@ export function useTableForm(
     setBase(now);
   }
 
-  return { values, problem, busy, change, submit };
+  const capacityText = refused ?? String(values.capacity ?? "");
+  return { values, capacityText, capacityInvalid: refused !== null, problem, busy, change, typeCapacity, submit };
 }

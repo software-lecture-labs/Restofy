@@ -7,7 +7,8 @@ export type KnownQrCode = QrCode | null | "loading" | "unknown";
 
 export type QrCodes = Readonly<{
   codeOf: (tableId: string) => KnownQrCode;
-  refresh: (tableId: string) => Promise<void>;
+  /** Says whether the code could be read; there is nothing to read for a person who may not see the codes. */
+  refresh: (tableId: string) => Promise<boolean>;
   /** Shows the code the service answered a change with; a reading still on its way is ignored. */
   put: (tableId: string, code: QrCode | null) => void;
 }>;
@@ -30,6 +31,7 @@ export function useQrCodes(
     turns.current.set(id, turn);
     const code = await readQrCode(id).catch(() => "unknown" as const);
     if (turns.current.get(id) === turn) setCodes((known) => new Map(known).set(id, code));
+    return code !== "unknown";
   }, []);
 
   useEffect(() => {
@@ -48,5 +50,5 @@ export function useQrCodes(
     turns.current.set(tableId, (turns.current.get(tableId) ?? 0) + 1);
     setCodes((known) => new Map(known).set(tableId, code));
   };
-  return { codeOf, refresh: async (tableId) => (enabled ? ask(tableId) : undefined), put };
+  return { codeOf, refresh: async (tableId) => (enabled ? ask(tableId) : true), put };
 }

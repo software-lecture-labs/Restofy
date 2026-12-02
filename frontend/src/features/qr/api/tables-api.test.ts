@@ -118,11 +118,38 @@ describe("a single table", () => {
 });
 
 describe("readQrCode", () => {
-  it("reads the codes of one table", async () => {
-    apiRequest.mockResolvedValueOnce({ items: [{ id: "q1", status: "ACTIVE", version: 2 }] });
+  const codes = (totalPages: number, ...items: { id: string; status: string }[]) => ({
+    items: items.map((item) => ({ ...item, version: 2 })),
+    totalPages,
+  });
+
+  it("reads the codes of one table and stops once the one in use is found", async () => {
+    apiRequest.mockResolvedValueOnce(codes(3, { id: "q1", status: "ACTIVE" }));
     expect(await readQrCode("t/1")).toEqual({ id: "q1", status: "active", version: 2 });
-    expect(apiRequest).toHaveBeenCalledWith("/api/v1/qr/tables/t%2F1/qr-codes?page=0&size=20");
+    expect(apiRequest).toHaveBeenCalledTimes(1);
+    expect(apiRequest).toHaveBeenCalledWith("/api/v1/qr/tables/t%2F1/qr-codes?page=0&size=100");
     expect(withStaffSession).toHaveBeenCalledTimes(1);
+  });
+
+  it("looks through every page for the code in use, past revoked and switched-off ones", async () => {
+    apiRequest
+      .mockResolvedValueOnce(codes(3, { id: "q9", status: "INACTIVE" }, { id: "q8", status: "REVOKED" }))
+      .mockResolvedValueOnce(codes(3, { id: "q7", status: "REVOKED" }))
+      .mockResolvedValueOnce(codes(3, { id: "q6", status: "ACTIVE" }));
+    expect(await readQrCode("t1")).toEqual({ id: "q6", status: "active", version: 2 });
+    expect(apiRequest).toHaveBeenLastCalledWith("/api/v1/qr/tables/t1/qr-codes?page=2&size=100");
+    expect(withStaffSession).toHaveBeenCalledTimes(3);
+  });
+
+  it("shows the newest switched-off code when none is in use, and nothing when all are revoked", async () => {
+    apiRequest
+      .mockResolvedValueOnce(codes(2, { id: "q8", status: "REVOKED" }, { id: "q7", status: "INACTIVE" }))
+      .mockResolvedValueOnce(codes(2, { id: "q6", status: "INACTIVE" }));
+    expect(await readQrCode("t1")).toEqual({ id: "q7", status: "inactive", version: 2 });
+    apiRequest.mockResolvedValueOnce(codes(1, { id: "q5", status: "REVOKED" }));
+    expect(await readQrCode("t1")).toBeNull();
+    apiRequest.mockResolvedValueOnce(codes(0));
+    expect(await readQrCode("t1")).toBeNull();
   });
 });
 
