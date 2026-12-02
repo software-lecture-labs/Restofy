@@ -479,6 +479,29 @@ describe("KitchenScreen", () => {
     expect(await screen.findByText("Bekleyen talep yok")).toBeInTheDocument();
   });
 
+  it("loads the last valid page after answering its only cancellation", async () => {
+    const first = { ...question({ cancellationId: "c-first" }), orderNumber: "A-11", tableNumber: "5" };
+    const last = { ...question(), orderNumber: "A-12", tableNumber: "5" };
+    api.listPendingCancellations
+      .mockResolvedValueOnce({ ...pageOf([first]), totalElements: 21, totalPages: 2 })
+      .mockResolvedValueOnce({ ...pageOf([last]), page: 1, totalElements: 21, totalPages: 2 })
+      .mockResolvedValueOnce({ ...pageOf([]), page: 1, totalElements: 20 })
+      .mockResolvedValue({ ...pageOf([first]), totalElements: 20 });
+    api.listOrderCancellations.mockResolvedValue([question()]);
+    api.answerOrderCancellation.mockResolvedValue(question({ status: "REJECTED" }));
+    await open();
+    press("Bekleyen iptaller");
+    await screen.findByRole("heading", { name: /A-11/ });
+    press("Sonraki");
+    await screen.findByRole("heading", { name: /A-12/ });
+    press("Siparişi ve talebi aç");
+    await screen.findByText(/Order servisi siparişin tamamını iptal etmek/);
+    press("Reddet");
+    press("Reddet", dialog());
+    expect(await screen.findByRole("heading", { name: /A-11/ })).toBeInTheDocument();
+    expect(api.listPendingCancellations.mock.calls.map(([page]) => page)).toEqual([0, 1, 1, 0]);
+  });
+
   it("filters products using the signed catalog read without altering availability", async () => {
     api.listCatalog.mockResolvedValue(pageOf([{
       productId: PRODUCT, productName: "Ayran", status: "AVAILABLE", reasonCode: null,
@@ -528,6 +551,18 @@ describe("KitchenScreen", () => {
     expect(screen.getByText(/1 sipariş hazır oldu/)).toBeInTheDocument();
     expect(screen.getByText("Bozulma")).toBeInTheDocument();
     expect(api.readDailyReport).toHaveBeenCalledWith(expect.any(String), "Europe/Istanbul");
+
+    fireEvent.change(screen.getByRole("textbox", { name: "Restoran saat dilimi" }), {
+      target: { value: "Europe/Berlin" },
+    });
+    press("Raporu göster");
+    await waitFor(() => expect(api.readDailyReport).toHaveBeenLastCalledWith(expect.any(String), "Europe/Berlin"));
+    press("Fire kayıtları");
+    fireEvent.change(screen.getByLabelText("Tarih"), { target: { value: "2026-10-25" } });
+    press("Filtrele");
+    await waitFor(() => expect(api.listWaste).toHaveBeenLastCalledWith(
+      0, undefined, "2026-10-24T22:00:00.000Z", "2026-10-25T23:00:00.000Z",
+    ));
   });
 
   it("lets an administrator read but leaves out every kitchen action", async () => {

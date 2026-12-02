@@ -9,20 +9,33 @@ import { Skeleton } from "@/shared/components/ui/skeleton";
 import { readDailyReport } from "../api/kitchen-api";
 import { useKitchenResource } from "../hooks/use-kitchen-resource";
 
-const initialZone = "Europe/Istanbul";
-const today = () => new Intl.DateTimeFormat("en-CA", { timeZone: initialZone, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
-
-export function DailyReport() {
+export function DailyReport({ timeZone, onTimeZoneChange }: Readonly<{
+  timeZone: string;
+  onTimeZoneChange: (zone: string) => void;
+}>) {
   const t = useTranslations("kitchen.report");
   const format = useFormatter();
-  const [date, setDate] = useState(today);
-  const [zone, setZone] = useState(initialZone);
-  const [chosen, setChosen] = useState({ date, zone });
+  const [date, setDate] = useState(() => new Intl.DateTimeFormat("en-CA", {
+    timeZone, year: "numeric", month: "2-digit", day: "2-digit",
+  }).format(new Date()));
+  const [zone, setZone] = useState(timeZone);
+  const [chosen, setChosen] = useState({ date, zone: timeZone });
   const report = useKitchenResource(`${chosen.date}:${chosen.zone}`, () => readDailyReport(chosen.date, chosen.zone));
   const data = report.value;
 
   return <section className="flex flex-col gap-4" aria-label={t("title")}>
-    <form className="flex flex-wrap items-end gap-3" onSubmit={(event) => { event.preventDefault(); setChosen({ date, zone: zone.trim() }); }}>
+    <form className="flex flex-wrap items-end gap-3" onSubmit={(event) => {
+      event.preventDefault();
+      const requestedZone = zone.trim();
+      setChosen({ date, zone: requestedZone });
+      try {
+        const supportedZone = new Intl.DateTimeFormat("en", { timeZone: requestedZone }).resolvedOptions().timeZone;
+        onTimeZoneChange(supportedZone);
+      } catch (error) {
+        if (!(error instanceof RangeError)) throw error;
+        // The report can still show the API's error for an invalid zone.
+      }
+    }}>
       <label className="text-sm font-semibold">{t("date")}<input required type="date" value={date} onChange={(event) => setDate(event.target.value)} className="mt-1 block h-11 rounded-xl border border-line bg-surface px-3 text-base text-fg focus:outline-2 focus:outline-brand-text" /></label>
       <label className="text-sm font-semibold">{t("zone")}<input required value={zone} onChange={(event) => setZone(event.target.value)} className="mt-1 block h-11 rounded-xl border border-line bg-surface px-3 text-base text-fg focus:outline-2 focus:outline-brand-text" /></label>
       <ActionButton type="submit" look="primary">{t("show")}</ActionButton>

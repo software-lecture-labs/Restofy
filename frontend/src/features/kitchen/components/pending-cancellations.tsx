@@ -22,6 +22,11 @@ export function PendingCancellations() {
   const [opened, setOpened] = useState<string | null>(null);
   const pending = useKitchenResource(`${scope}:${page}`, () => listPendingCancellations(page, scope === "ALL" ? undefined : scope));
   const list = pending.value;
+  const lastPage = list ? Math.max(0, list.totalPages - 1) : page;
+  if (page > lastPage) {
+    setPage(lastPage);
+    setOpened(null);
+  }
 
   return <section className="flex flex-col gap-4" aria-label={t("title")}>
     <div className="flex flex-wrap items-center justify-between gap-3">

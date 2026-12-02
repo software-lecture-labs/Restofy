@@ -29,10 +29,16 @@ describe("command keys", () => {
     expect(keys.keyFor("start:1")).toBe(first);
 
     keys.settle("start:1", new ApiError(429));
-    const second = keys.keyFor("start:1");
-    expect(second).not.toBe(first);
+    expect(keys.keyFor("start:1")).toBe(first);
 
     keys.settle("start:1");
-    expect(keys.keyFor("start:1")).not.toBe(second);
+    expect(keys.keyFor("start:1")).not.toBe(first);
+  });
+
+  it("releases the key when the first attempt receives a refusal", () => {
+    const keys = new CommandKeys();
+    const first = keys.keyFor("waste:1");
+    keys.settle("waste:1", new ApiError(429));
+    expect(keys.keyFor("waste:1")).not.toBe(first);
   });
 });

@@ -16,7 +16,7 @@ export function newCommandKey(): string {
 /**
  * Whether the service may have carried out the command although no answer said so: no answer at all, a timeout or a
  * server failure. Then the same key must be used again, so that the service recognises a repeat instead of applying it
- * a second time. A 429 or any other refusal says that nothing happened.
+ * a second time. A refusal only describes the attempt that received it.
  */
 export function outcomeUnknown(error: unknown): boolean {
   return error instanceof ApiError && (error.status === 0 || error.status === 408 || error.status >= 500);
@@ -27,18 +27,24 @@ export function outcomeUnknown(error: unknown): boolean {
  * its key; a known outcome releases it, so the next decision is a new command.
  */
 export class CommandKeys {
-  private readonly pending = new Map<string, string>();
+  private readonly pending = new Map<string, { key: string; uncertain: boolean }>();
 
   keyFor(command: string): string {
-    let key = this.pending.get(command);
-    if (!key) {
-      key = newCommandKey();
-      this.pending.set(command, key);
+    let entry = this.pending.get(command);
+    if (!entry) {
+      entry = { key: newCommandKey(), uncertain: false };
+      this.pending.set(command, entry);
     }
-    return key;
+    return entry.key;
   }
 
   settle(command: string, error?: unknown): void {
-    if (error === undefined || !outcomeUnknown(error)) this.pending.delete(command);
+    const entry = this.pending.get(command);
+    if (!entry) return;
+    if (outcomeUnknown(error)) {
+      entry.uncertain = true;
+    } else if (error === undefined || !entry.uncertain) {
+      this.pending.delete(command);
+    }
   }
 }

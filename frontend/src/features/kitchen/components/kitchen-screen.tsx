@@ -1,6 +1,6 @@
 "use client";
 
-import { useTranslations } from "next-intl";
+import { useTimeZone, useTranslations } from "next-intl";
 import { useMemo, useState } from "react";
 import { useStaffRole } from "@/features/auth";
 import { EmptyState } from "@/shared/components/ui/empty-state";
@@ -32,6 +32,8 @@ export function KitchenScreen() {
 function KitchenBoard({ canAct }: Readonly<{ canAct: boolean }>) {
   const t = useTranslations("kitchen");
   const [view, setView] = useState<View>("orders");
+  const defaultZone = useTimeZone() ?? "Europe/Istanbul";
+  const [reportZone, setReportZone] = useState(defaultZone);
   const [message, show] = useToast();
   const commands = useKitchenCommands();
   const tools = useMemo<KitchenTools>(() => ({ canAct, commands, notify: show }), [canAct, commands, show]);
@@ -65,8 +67,8 @@ function KitchenBoard({ canAct }: Readonly<{ canAct: boolean }>) {
         {view === "orders" && <OrderBoard />}
         {view === "cancellations" && <PendingCancellations />}
         {view === "products" && <ProductCatalog />}
-        {view === "waste" && <WasteManagement />}
-        {view === "report" && <DailyReport />}
+        {view === "waste" && <WasteManagement timeZone={reportZone} />}
+        {view === "report" && <DailyReport timeZone={reportZone} onTimeZoneChange={setReportZone} />}
       </div>
       <Toast message={message} />
     </KitchenProvider>

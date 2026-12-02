@@ -9,13 +9,14 @@ import { ProblemNotice } from "@/shared/components/ui/problem-notice";
 import { Skeleton } from "@/shared/components/ui/skeleton";
 import { listCatalog, listWaste, recordWaste } from "../api/kitchen-api";
 import { useKitchenResource } from "../hooks/use-kitchen-resource";
+import { businessDayRange } from "../model/business-day";
 import type { CatalogProduct, WasteReason } from "../model/types";
 import { useCommandProblemText, useKitchen } from "./kitchen-context";
 
 const reasons: readonly WasteReason[] = ["WRONG_PREPARATION", "SPOILAGE", "DAMAGE", "CANCELLATION_WASTE", "OTHER"];
 
 /** Manual portions only. A waste record never changes Menu availability or a stock balance. */
-export function WasteManagement() {
+export function WasteManagement({ timeZone }: Readonly<{ timeZone: string }>) {
   const t = useTranslations("kitchen.waste");
   const format = useFormatter();
   const { canAct, commands, notify } = useKitchen();
@@ -31,9 +32,10 @@ export function WasteManagement() {
   const [filterDate, setFilterDate] = useState("");
   const [page, setPage] = useState(0);
   const catalog = useKitchenResource(`catalog:${productQuery}:${catalogPage}`, () => listCatalog(catalogPage, undefined, productQuery || undefined));
-  const from = filterDate ? new Date(`${filterDate}T00:00:00`).toISOString() : undefined;
-  const to = filterDate ? new Date(new Date(`${filterDate}T00:00:00`).getTime() + 86_400_000).toISOString() : undefined;
-  const records = useKitchenResource(`waste:${selected?.productId ?? "all"}:${filterDate}:${page}`, () => listWaste(page, selected?.productId, from, to));
+  const records = useKitchenResource(`waste:${selected?.productId ?? "all"}:${timeZone}:${filterDate}:${page}`, () => {
+    const range = filterDate ? businessDayRange(filterDate, timeZone) : undefined;
+    return listWaste(page, selected?.productId, range?.from, range?.to);
+  });
   const command = selected ? `waste:${selected.productId}:${quantity}:${reason}:${description.trim()}` : "";
   const busy = selected !== null && commands.running(command);
 

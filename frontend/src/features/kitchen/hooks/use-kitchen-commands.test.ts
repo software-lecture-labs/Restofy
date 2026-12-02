@@ -48,13 +48,20 @@ describe("useKitchenCommands", () => {
       await result.current.run("ready:1", lost);
     });
     await act(async () => {
+      await result.current.run("ready:1", (key) => {
+        keys.push(key);
+        return Promise.reject(new ApiError(429, { retryAfterSeconds: 0 }));
+      });
+    });
+    await act(async () => {
       expect(await result.current.run("ready:1", accepted)).toEqual({ ok: true, value: "ok" });
     });
     await act(async () => {
       await result.current.run("ready:1", accepted);
     });
     expect(keys[1]).toBe(keys[0]);
-    expect(keys[2]).not.toBe(keys[1]);
+    expect(keys[2]).toBe(keys[0]);
+    expect(keys[3]).not.toBe(keys[0]);
   });
 
   it("holds every command back for the Retry-After of a rate limit and never repeats one by itself", async () => {
