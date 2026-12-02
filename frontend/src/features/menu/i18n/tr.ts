@@ -15,9 +15,6 @@ export const tr = {
   skipLink: "İçeriğe geç",
   header: {
     menu: "Menü",
-    languageLabel: "Dil",
-    languageTr: "Türkçe",
-    languageEn: "English",
   },
   search: {
     label: "Menüde ara",

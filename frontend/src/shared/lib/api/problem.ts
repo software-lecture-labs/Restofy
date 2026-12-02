@@ -28,5 +28,5 @@ const KINDS: Readonly<Record<number, ProblemKind>> = {
 export function problemOf(error: unknown): Problem {
   if (!(error instanceof ApiError)) return { kind: "unexpected" };
   const kind = KINDS[error.status] ?? "unexpected";
-  return error.retryAfter === undefined ? { kind } : { kind, retryAfter: error.retryAfter };
+  return error.retryAfterSeconds === undefined ? { kind } : { kind, retryAfter: error.retryAfterSeconds };
 }

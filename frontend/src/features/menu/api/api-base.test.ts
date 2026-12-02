@@ -14,11 +14,12 @@ describe("API base URL", () => {
     vi.stubGlobal("fetch", fetchMock);
     const { fetchCategories } = await import("./menu-api");
     const { openQrSession } = await import("./qr-entry");
-    const { noteGuestActivity, rememberGuestProof } = await import("./guest-session");
+    const { noteGuestActivity } = await import("./guest-session");
+    const { rememberGuestCsrfToken } = await import("@/shared/lib/api");
 
     await fetchCategories("r");
     await openQrSession("a".repeat(43)).catch(() => undefined);
-    rememberGuestProof("p".repeat(43));
+    rememberGuestCsrfToken("p".repeat(43));
     noteGuestActivity(0);
     await new Promise((resolve) => setTimeout(resolve, 0));
 
