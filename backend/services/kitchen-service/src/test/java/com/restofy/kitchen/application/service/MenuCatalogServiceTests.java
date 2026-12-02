@@ -27,8 +27,9 @@ class MenuCatalogServiceTests {
 	@MethodSource("contradictoryPages")
 	void rejectsContradictoryMenuData(String scenario, MenuCatalogPage page) {
 		var service = new MenuCatalogService((restaurant, name, status, pageNumber, size) -> MenuCatalogPort.Result.ok(page));
+		var restaurantId = UUID.randomUUID();
 		var failure = assertThrows(ProductAvailabilityException.class,
-				() -> service.list(UUID.randomUUID(), null, AVAILABLE, 0, 2), scenario);
+				() -> service.list(restaurantId, null, AVAILABLE, 0, 2), scenario);
 		assertEquals(ProductAvailabilityService.INCONSISTENT_RESPONSE, failure.getCode());
 	}
 
