@@ -37,11 +37,14 @@ class WaiterRateLimitPropertiesTests {
 
     @Test
     void limitsWindowsAndBucketCapsOutsideTheirRangeAreRefused() {
-        assertThrows(IllegalArgumentException.class, () -> new WaiterRateLimitProperties(0, 100, every(10)));
-        assertThrows(IllegalArgumentException.class, () -> new WaiterRateLimitProperties(3601, 100, every(10)));
-        assertThrows(IllegalArgumentException.class, () -> new WaiterRateLimitProperties(60, 0, every(10)));
-        assertThrows(IllegalArgumentException.class, () -> new WaiterRateLimitProperties(60, 50_001, every(10)));
-        assertThrows(IllegalArgumentException.class, () -> new WaiterRateLimitProperties(60, 100, every(0)));
-        assertThrows(IllegalArgumentException.class, () -> new WaiterRateLimitProperties(60, 100, every(100_001)));
+        var limitsOk = every(10);
+        var limitsZero = every(0);
+        var limitsHuge = every(100_001);
+        assertThrows(IllegalArgumentException.class, () -> new WaiterRateLimitProperties(0, 100, limitsOk));
+        assertThrows(IllegalArgumentException.class, () -> new WaiterRateLimitProperties(3601, 100, limitsOk));
+        assertThrows(IllegalArgumentException.class, () -> new WaiterRateLimitProperties(60, 0, limitsOk));
+        assertThrows(IllegalArgumentException.class, () -> new WaiterRateLimitProperties(60, 50_001, limitsOk));
+        assertThrows(IllegalArgumentException.class, () -> new WaiterRateLimitProperties(60, 100, limitsZero));
+        assertThrows(IllegalArgumentException.class, () -> new WaiterRateLimitProperties(60, 100, limitsHuge));
     }
 }

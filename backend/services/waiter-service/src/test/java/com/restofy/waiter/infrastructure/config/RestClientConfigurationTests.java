@@ -173,10 +173,11 @@ class RestClientConfigurationTests {
         Instant at = Instant.parse("2026-11-25T10:00:00Z");
         asStaff(staff, "staff.access.token", () -> runner(env).run(qr -> {
             QrClient client = qr.getBean(QrClient.class);
-            var close = assertThrows(DependencyException.class, () -> client.closeSession(new QrCloseRequestDto(
-                    UUID.randomUUID(), restaurant, table, UUID.randomUUID(), 3L, staff, null, at)));
-            var clean = assertThrows(DependencyException.class, () -> client.markCleaned(
-                    new QrCleanRequestDto(UUID.randomUUID(), restaurant, table, 4L, staff, at)));
+            var closeRequest = new QrCloseRequestDto(
+                    UUID.randomUUID(), restaurant, table, UUID.randomUUID(), 3L, staff, null, at);
+            var cleanRequest = new QrCleanRequestDto(UUID.randomUUID(), restaurant, table, 4L, staff, at);
+            var close = assertThrows(DependencyException.class, () -> client.closeSession(closeRequest));
+            var clean = assertThrows(DependencyException.class, () -> client.markCleaned(cleanRequest));
             for (DependencyException refusal : List.of(close, clean)) {
                 assertEquals(DependencyFailure.REJECTED, refusal.failure());
                 assertEquals("QR's staff connection requires HTTPS", refusal.getMessage());
@@ -229,11 +230,12 @@ class RestClientConfigurationTests {
         FakeBackends backends = new FakeBackends().installOn(peer);
         UUID restaurant = UUID.randomUUID();
         runner(environment()).run(context -> {
+            OrderClient orders = context.getBean(OrderClient.class);
+            UUID orderId = UUID.randomUUID();
             assertTrue(context.getBean(QrClient.class).listAllTables(restaurant).isEmpty());
             assertTrue(context.getBean(QrClient.class).findTable(restaurant, UUID.randomUUID()).isEmpty());
-            assertThrows(DependencyException.class,
-                    () -> context.getBean(OrderClient.class).findOrder(restaurant, UUID.randomUUID()));
-            assertTrue(context.getBean(OrderClient.class).activeOrderCounts(restaurant, List.of()).isEmpty());
+            assertThrows(DependencyException.class, () -> orders.findOrder(restaurant, orderId));
+            assertTrue(orders.activeOrderCounts(restaurant, List.of()).isEmpty());
         });
         assertNotNull(backends);
         assertEquals(3, peer.requests().size(), "An empty session list must not produce a request");
@@ -259,8 +261,9 @@ class RestClientConfigurationTests {
             runner(env).run(application -> {
                 OrderClient orders = application.getBean(OrderClient.class);
                 UUID restaurant = UUID.randomUUID();
+                List<UUID> tables = List.of(UUID.randomUUID());
                 var failure = assertThrows(DependencyException.class,
-                        () -> orders.activeOrderCounts(restaurant, List.of(UUID.randomUUID())));
+                        () -> orders.activeOrderCounts(restaurant, tables));
                 assertEquals(DependencyFailure.UNAVAILABLE, failure.failure());
                 assertEquals("Order's staff connection requires HTTPS", failure.getMessage());
             });

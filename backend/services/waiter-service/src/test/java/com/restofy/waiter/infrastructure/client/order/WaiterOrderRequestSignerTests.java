@@ -64,17 +64,18 @@ class WaiterOrderRequestSignerTests {
         assertThat(claims.getIssuer()).isEqualTo("restofy-waiter");
         assertThat(claims.getSubject()).isEqualTo("waiter-service");
         assertThat(claims.getAudience()).containsExactly("restofy-order");
-        assertThat(claims.get("token_type")).isEqualTo("service");
-        assertThat(claims.get("scope")).isEqualTo("order:serve");
-        assertThat(claims.get("restaurant_id")).isEqualTo(RESTAURANT.toString());
-        assertThat(claims.get("method")).isEqualTo("POST");
-        assertThat(claims.get("target")).isEqualTo(TARGET);
-        assertThat(claims.get("body_sha256")).isEqualTo(sha256(body));
-        assertThat(claims.get("staff_sha256")).isEqualTo(sha256(STAFF.getBytes(StandardCharsets.UTF_8)));
+        assertThat(claims)
+                .containsEntry("token_type", "service")
+                .containsEntry("scope", "order:serve")
+                .containsEntry("restaurant_id", RESTAURANT.toString())
+                .containsEntry("method", "POST")
+                .containsEntry("target", TARGET)
+                .containsEntry("body_sha256", sha256(body))
+                .containsEntry("staff_sha256", sha256(STAFF.getBytes(StandardCharsets.UTF_8)));
         assertThat(claims.getIssuedAt()).isEqualTo(claims.getNotBefore());
         assertThat(claims.getIssuedAt().toInstant()).isEqualTo(CLOCK.instant());
         assertThat(claims.getExpiration().toInstant()).isEqualTo(CLOCK.instant().plusSeconds(30));
-        assertThat(UUID.fromString(claims.getId()).toString()).isEqualTo(claims.getId());
+        assertThat(UUID.fromString(claims.getId())).hasToString(claims.getId());
     }
 
     @Test
@@ -88,9 +89,10 @@ class WaiterOrderRequestSignerTests {
         Claims claims = Jwts.parser().verifyWith((RSAPublicKey) pair.getPublic())
                 .clock(() -> java.util.Date.from(CLOCK.instant())).build()
                 .parseSignedClaims(header.substring("Service ".length())).getPayload();
-        assertThat(claims.get("method")).isEqualTo("GET");
-        assertThat(claims.get("target")).isEqualTo(target);
-        assertThat(claims.get("body_sha256")).isEqualTo(sha256(new byte[0]));
+        assertThat(claims)
+                .containsEntry("method", "GET")
+                .containsEntry("target", target)
+                .containsEntry("body_sha256", sha256(new byte[0]));
     }
 
     @Test

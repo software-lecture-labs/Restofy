@@ -20,7 +20,6 @@ import org.springframework.web.client.RestClientException;
 import java.net.URI;
 import java.time.Clock;
 import java.time.Instant;
-import java.util.Date;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.regex.Pattern;
@@ -61,14 +60,13 @@ public class StaffSessionVerifier {
     private final Clock clock;
     private final long accessTtlSeconds;
 
-    @SuppressWarnings("java:S2143") // jjwt's Clock contract returns java.util.Date; the time itself comes from the injected java.time Clock.
     public StaffSessionVerifier(AuthProperties properties, RestClient.Builder builder, Clock clock) {
         this.clock = clock;
         this.accessTtlSeconds = properties.accessTtlSeconds();
         if (properties.staffAuthenticationEnabled()) {
             this.parser = Jwts.parser().verifyWith(properties.rsaPublicKey())
                     .sig().clear().add(Jwts.SIG.RS256).and()
-                    .clock(() -> Date.from(clock.instant()))
+                    .clock(new JwtClock(clock))
                     .clockSkewSeconds(START_CLOCK_SKEW_SECONDS)
                     .requireIssuer(properties.issuer()).requireAudience("restofy-staff-api")
                     .require("token_type", "access").require("auth_state", AUTHENTICATED)

@@ -62,16 +62,17 @@ class WaiterQrRequestSignerTests {
         assertThat(claims.getIssuer()).isEqualTo("restofy-waiter");
         assertThat(claims.getSubject()).isEqualTo("waiter-service");
         assertThat(claims.getAudience()).containsExactly("restofy-qr");
-        assertThat(claims.get("token_type")).isEqualTo("service");
-        assertThat(claims.get("scope")).isEqualTo("qr:guest-validate");
-        assertThat(claims.get("restaurant_id")).isEqualTo(RESTAURANT.toString());
-        assertThat(claims.get("method")).isEqualTo("POST");
-        assertThat(claims.get("target")).isEqualTo(TARGET);
-        assertThat(claims.get("body_sha256")).isEqualTo(sha256(body));
+        assertThat(claims)
+                .containsEntry("token_type", "service")
+                .containsEntry("scope", "qr:guest-validate")
+                .containsEntry("restaurant_id", RESTAURANT.toString())
+                .containsEntry("method", "POST")
+                .containsEntry("target", TARGET)
+                .containsEntry("body_sha256", sha256(body));
         assertThat(claims.getIssuedAt()).isEqualTo(claims.getNotBefore());
         assertThat(claims.getIssuedAt().toInstant()).isEqualTo(CLOCK.instant());
         assertThat(claims.getExpiration().toInstant()).isEqualTo(CLOCK.instant().plusSeconds(30));
-        assertThat(UUID.fromString(claims.getId()).toString()).isEqualTo(claims.getId());
+        assertThat(UUID.fromString(claims.getId())).hasToString(claims.getId());
     }
 
     @Test
@@ -84,11 +85,12 @@ class WaiterQrRequestSignerTests {
 
     @Test
     void aPartlyFilledConfigurationStopsTheStartUpWithoutEchoingValues() {
-        assertThatThrownBy(() -> new WaiterQrRequestSigner(CLOCK, "waiter-key-1", "", RESTAURANT.toString()))
+        String restaurant = RESTAURANT.toString();
+        assertThatThrownBy(() -> new WaiterQrRequestSigner(CLOCK, "waiter-key-1", "", restaurant))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("WAITER_QR_CALLER_PRIVATE_KEY")
                 .hasMessageNotContaining("waiter-key-1");
-        assertThatThrownBy(() -> new WaiterQrRequestSigner(CLOCK, "", encodedPrivateKey, RESTAURANT.toString()))
+        assertThatThrownBy(() -> new WaiterQrRequestSigner(CLOCK, "", encodedPrivateKey, restaurant))
                 .isInstanceOf(IllegalStateException.class).hasMessageContaining("WAITER_QR_CALLER_KEY_ID");
         assertThatThrownBy(() -> new WaiterQrRequestSigner(CLOCK, "waiter-key-1", encodedPrivateKey, ""))
                 .isInstanceOf(IllegalStateException.class).hasMessageContaining("WAITER_QR_CALLER_RESTAURANT_ID");
@@ -96,9 +98,10 @@ class WaiterQrRequestSignerTests {
 
     @Test
     void rejectsMalformedValues() {
-        assertThatThrownBy(() -> new WaiterQrRequestSigner(CLOCK, "bad key!", encodedPrivateKey, RESTAURANT.toString()))
+        String restaurant = RESTAURANT.toString();
+        assertThatThrownBy(() -> new WaiterQrRequestSigner(CLOCK, "bad key!", encodedPrivateKey, restaurant))
                 .isInstanceOf(IllegalStateException.class).hasMessageContaining("WAITER_QR_CALLER_KEY_ID");
-        assertThatThrownBy(() -> new WaiterQrRequestSigner(CLOCK, "k", "not-base64!!", RESTAURANT.toString()))
+        assertThatThrownBy(() -> new WaiterQrRequestSigner(CLOCK, "k", "not-base64!!", restaurant))
                 .isInstanceOf(IllegalStateException.class).hasMessageNotContaining("not-base64");
         assertThatThrownBy(() -> new WaiterQrRequestSigner(CLOCK, "k", encodedPrivateKey, "not-a-uuid"))
                 .isInstanceOf(IllegalStateException.class).hasMessageNotContaining("not-a-uuid");
