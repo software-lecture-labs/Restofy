@@ -1,7 +1,6 @@
 package com.restofy.kitchen.infrastructure.config;
 
 import org.springframework.boot.context.properties.ConfigurationProperties;
-import org.springframework.core.env.Environment;
 import org.springframework.web.util.UriComponentsBuilder;
 
 import java.net.URI;
@@ -19,7 +18,7 @@ import java.util.List;
  * <p>{@code staffPublicKey} (Base64 X.509 RSA public key of Auth's staff JWTs) switches staff authentication on.
  * While it is blank nothing authenticates and every staff request is a 401: no key is guessed or built in. Once it
  * is set, every other value must be usable or the application does not start. {@code serviceUrl} must then be an
- * HTTPS origin except for the restricted internal development HTTP policy. Startup messages name
+ * HTTPS origin, because the staff cookie is sent to Auth for the session check of state changes. Startup messages name
  * the setting, never its value.
  */
 @ConfigurationProperties("restofy.auth")
@@ -33,7 +32,6 @@ public record KitchenAuthProperties(String serviceUrl, String staffPublicKey, St
 	 */
 	public static final long MAX_ACCESS_TTL_SECONDS = 300;
 	private static final int MIN_RSA_BITS = 2048;
-	private static final String HTTPS = "https";
 
 	public KitchenAuthProperties {
 		serviceUrl = strip(serviceUrl);
@@ -52,7 +50,7 @@ public record KitchenAuthProperties(String serviceUrl, String staffPublicKey, St
 			require(connectTimeoutMs > 0 && readTimeoutMs > 0,
 					"REST_CLIENT_CONNECT_TIMEOUT_MS and REST_CLIENT_READ_TIMEOUT_MS must be positive");
 			parseKey(staffPublicKey);
-			validateSessionOrigin(serviceUrl);
+			parseSessionUri(serviceUrl);
 		}
 	}
 
@@ -68,12 +66,6 @@ public record KitchenAuthProperties(String serviceUrl, String staffPublicKey, St
 	/** Auth's session endpoint on the configured HTTPS origin; only meaningful while staff authentication is on. */
 	public URI sessionUri() {
 		return parseSessionUri(serviceUrl);
-	}
-
-	/** ADR-ORTAK-001: allow plain HTTP only for an explicitly enabled development internal origin. */
-	public URI sessionUri(Environment environment) {
-		URI origin = InternalHttpPolicy.serviceOrigin(environment, serviceUrl, "Auth service");
-		return UriComponentsBuilder.fromUri(origin).pathSegment("api", "v1", "auth", "session").build().toUri();
 	}
 
 	public Duration connectTimeout() {
@@ -97,7 +89,7 @@ public record KitchenAuthProperties(String serviceUrl, String staffPublicKey, St
 	private static URI parseSessionUri(String base) {
 		try {
 			URI uri = URI.create(base);
-			if (HTTPS.equalsIgnoreCase(uri.getScheme()) && isBareAuthority(uri, "/")) {
+			if ("https".equalsIgnoreCase(uri.getScheme()) && isBareAuthority(uri, "/")) {
 				// Auth's existing session endpoint; only the origin is configurable.
 				return UriComponentsBuilder.fromUri(uri).replacePath(null)
 						.pathSegment("api", "v1", "auth", "session").build().toUri();
@@ -108,23 +100,10 @@ public record KitchenAuthProperties(String serviceUrl, String staffPublicKey, St
 		throw new IllegalStateException("AUTH_SERVICE_URL must be an HTTPS origin while staff authentication is on");
 	}
 
-	private static void validateSessionOrigin(String base) {
-		try {
-			URI uri = URI.create(base);
-			if ((HTTPS.equalsIgnoreCase(uri.getScheme()) || "http".equalsIgnoreCase(uri.getScheme()))
-					&& isBareAuthority(uri, "/")) {
-				return;
-			}
-		} catch (IllegalArgumentException _) {
-			// Do not reveal the configuration value.
-		}
-		throw new IllegalStateException("AUTH_SERVICE_URL must be a bare http(s) origin while staff authentication is on");
-	}
-
 	private static boolean validOrigin(String origin) {
 		try {
 			URI uri = URI.create(origin);
-			return ("http".equals(uri.getScheme()) || HTTPS.equals(uri.getScheme())) && isBareAuthority(uri, "");
+			return ("http".equals(uri.getScheme()) || "https".equals(uri.getScheme())) && isBareAuthority(uri, "");
 		} catch (IllegalArgumentException _) {
 			return false;
 		}

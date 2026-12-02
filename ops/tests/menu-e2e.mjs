@@ -407,7 +407,7 @@ try {
       const orderId = placed.json()?.orderId;
       check(/^[0-9a-f-]{36}$/.test(orderId), 'checkout orderId');
       await waitFor('Order → Kitchen accepted', () =>
-        sql('e2e_kitchen', `SELECT status FROM kitchen_orders WHERE id='${orderId}'`) === 'WAITING', 60000);
+        sql('e2e_kitchen', `SELECT status FROM kitchen_orders WHERE order_id='${orderId}'`) === 'WAITING', 60000);
       return orderId;
     };
     const prepare = async (orderId) => {
@@ -451,7 +451,7 @@ try {
       check(answered.status === 202, `answer ${answered.status} ${answered.text.slice(0, 160)}`);
       await waitFor('Kitchen → Order decision → Kitchen final cancellation', () =>
         sql('e2e_order', `SELECT fulfillment_status FROM orders WHERE id='${orderId}'`) === 'CANCELLED'
-        && sql('e2e_kitchen', `SELECT status FROM kitchen_orders WHERE id='${orderId}'`) === 'CANCELLED', 60000);
+        && sql('e2e_kitchen', `SELECT status FROM kitchen_orders WHERE order_id='${orderId}'`) === 'CANCELLED', 60000);
       const pending = await call(url('kitchen'), '/api/v1/kitchen/order-cancellations/pending',
         { jar: cook.api, headers: { Origin: ORIGIN } });
       check(pending.status === 200 && !pending.json()?.content?.some(x => x.cancellationId === cancellationId),

@@ -4,7 +4,6 @@ import com.restofy.kitchen.support.StaffTokens;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.springframework.mock.env.MockEnvironment;
 
 import java.net.URI;
 import java.security.KeyPairGenerator;
@@ -53,29 +52,14 @@ class KitchenAuthPropertiesTests {
 	}
 
 	@ParameterizedTest
-	@ValueSource(strings = { "", "auth-service:8080",
+	@ValueSource(strings = { "", "http://auth-service:8080", "http://localhost:5051", "auth-service:8080",
 			"https://", "https://user:pw@auth.example.test", "https://auth.example.test/api",
 			"https://auth.example.test?x=1", "https://auth.example.test#f", "https://auth.example.test:99999",
 			"ftp://auth.example.test", "https://exa mple" })
-	void malformedServiceOriginsAreRefusedBeforeStartup(String url) {
+	void theStaffCookieIsOnlyEverSentToABareHttpsOrigin(String url) {
 		var failure = assertThrows(IllegalStateException.class, () -> withUrl(url));
 
-		assertEquals("AUTH_SERVICE_URL must be a bare http(s) origin while staff authentication is on", failure.getMessage());
-	}
-
-	@Test
-	void internalHttpNeedsTheExplicitDevelopmentExceptionAndNeverWorksInProduction() {
-		var auth = withUrl("http://auth-service:8080");
-		var off = new MockEnvironment().withProperty("restofy.app-env", "dev");
-		assertThrows(IllegalStateException.class, () -> auth.sessionUri(off));
-		var on = new MockEnvironment().withProperty("restofy.app-env", "dev")
-				.withProperty("restofy.internal-http-allowed", "true");
-		assertEquals(URI.create("http://auth-service:8080/api/v1/auth/session"), auth.sessionUri(on));
-		var prod = new MockEnvironment().withProperty("restofy.app-env", "prod")
-				.withProperty("restofy.internal-http-allowed", "true");
-		assertThrows(IllegalStateException.class, () -> auth.sessionUri(prod));
-		var remote = withUrl("http://auth.example.test");
-		assertThrows(IllegalStateException.class, () -> remote.sessionUri(on));
+		assertEquals("AUTH_SERVICE_URL must be an HTTPS origin while staff authentication is on", failure.getMessage());
 	}
 
 	@Test
