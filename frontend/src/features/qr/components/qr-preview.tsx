@@ -46,25 +46,30 @@ export function QrPreview({ title, code, fileName, read, onClose }: QrPreviewPro
     };
   }, []);
 
+  let preview;
+  if (image === null) {
+    preview = (
+      <>
+        <Skeleton className={imageBox} />
+        <output className="sr-only">{t("loading")}</output>
+      </>
+    );
+  } else if ("problem" in image) {
+    preview = (
+      <p role="alert" className="my-3.5 rounded-2xl bg-surface-muted p-3.5">
+        {problemText(image.problem)}
+      </p>
+    );
+  } else {
+    // A file read with the session cannot go through the image optimiser of the framework.
+    // eslint-disable-next-line @next/next/no-img-element
+    preview = <img src={image.url} alt={t("image", { table: title })} className={`${imageBox} bg-white p-4`} />;
+  }
+
   return (
     <Dialog title={title} onClose={onClose}>
       <p className="text-fg-muted">{t(code.status)}</p>
-      {image === null ? (
-        <>
-          <Skeleton className={imageBox} />
-          <span role="status" className="sr-only">
-            {t("loading")}
-          </span>
-        </>
-      ) : "problem" in image ? (
-        <p role="alert" className="my-3.5 rounded-2xl bg-surface-muted p-3.5">
-          {problemText(image.problem)}
-        </p>
-      ) : (
-        // A file read with the session cannot go through the image optimiser of the framework.
-        // eslint-disable-next-line @next/next/no-img-element
-        <img src={image.url} alt={t("image", { table: title })} className={`${imageBox} bg-white p-4`} />
-      )}
+      {preview}
       <div className="mt-2 flex gap-2 *:min-h-12 *:flex-1">
         <ActionButton onClick={onClose}>{t("close")}</ActionButton>
         {image !== null && "file" in image && (

@@ -34,7 +34,9 @@ export function qrChanges({ codes, tables }: Sources) {
       change(tableId, () => setQrCodeActive(tableId, code, active)),
     readImage: async (tableId: string, code: QrCode): Promise<Readonly<{ file: Blob } | { problem: Problem }>> => {
       const reading = readQrImage(tableId, code, "image");
-      const problem = await attempt(tableId, async () => void (await reading));
+      const problem = await attempt(tableId, async () => {
+        await reading;
+      });
       return problem ? { problem } : { file: await reading };
     },
     download: (tableId: string, code: QrCode, name: string) =>

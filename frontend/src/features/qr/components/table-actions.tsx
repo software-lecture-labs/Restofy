@@ -90,7 +90,8 @@ function Wake({ title, actions, className }: Omit<Props, "table"> & Readonly<{ c
   const t = useTranslations("tables.actions");
   const labelOf = useLabel(title);
   const { code } = actions;
-  const label = t(code === null ? "activateWithNewQr" : code?.status === "inactive" ? "activateWithQr" : "activate");
+  const activation = code?.status === "inactive" ? "activateWithQr" : "activate";
+  const label = t(code === null ? "activateWithNewQr" : activation);
   return (
     <ActionButton
       look="primary"
@@ -145,23 +146,7 @@ function useItems(table: Table, actions: TableActions, { onCard }: Readonly<{ on
   const t = useTranslations("tables.actions");
   const archive = useArchiveItem(table, actions);
   const { status } = table;
-  const { code } = actions;
-  const qr: MenuItem[] =
-    code === undefined
-      ? []
-      : code === null
-        ? [{ key: "create", label: t("createQr"), icon: icons.add, onSelect: actions.createQr }]
-        : [
-            ...(code.status === "active"
-              ? [{ key: "rotate", label: t("rotateQr"), icon: icons.rotate, onSelect: actions.rotateQr }]
-              : []),
-            {
-              key: "qr",
-              label: t(code.status === "active" ? "qrOff" : "qrOn"),
-              icon: icons.qr,
-              onSelect: () => actions.setQrActive(code.status !== "active"),
-            },
-          ];
+  const qr = qrItems(actions, t);
   if (!onCard || status === "passive") return [...qr, archive];
   return [
     ...qr,
@@ -174,6 +159,24 @@ function useItems(table: Table, actions: TableActions, { onCard }: Readonly<{ on
     },
     archive,
   ];
+}
+
+function qrItems(actions: TableActions, t: ReturnType<typeof useTranslations<"tables.actions">>): MenuItem[] {
+  const { code } = actions;
+  if (code === undefined) return [];
+  if (code === null) {
+    return [{ key: "create", label: t("createQr"), icon: icons.add, onSelect: actions.createQr }];
+  }
+  const active = code.status === "active";
+  const toggle = {
+    key: "qr",
+    label: t(active ? "qrOff" : "qrOn"),
+    icon: icons.qr,
+    onSelect: () => actions.setQrActive(!active),
+  };
+  return active
+    ? [{ key: "rotate", label: t("rotateQr"), icon: icons.rotate, onSelect: actions.rotateQr }, toggle]
+    : [toggle];
 }
 
 /** The actions on the card of a table. */
