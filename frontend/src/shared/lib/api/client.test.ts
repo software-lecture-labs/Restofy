@@ -65,6 +65,23 @@ describe("api client", () => {
     expect(fetchMock.mock.calls[1][1].body).toBeUndefined();
   });
 
+  it("sends the given Idempotency-Key, also when a stale CSRF token makes it ask again", async () => {
+    fetchMock
+      .mockResolvedValueOnce(csrf("tok-1"))
+      .mockResolvedValueOnce(json({}, 403))
+      .mockResolvedValueOnce(csrf("tok-2"))
+      .mockResolvedValueOnce(json({ ok: true }));
+    const { apiRequest } = await load();
+
+    await apiRequest("/api/v1/kitchen/orders/1/mark-ready", { method: "PATCH", idempotencyKey: "key-1" });
+
+    const sent = fetchMock.mock.calls.filter(([url]) => url === "/api/v1/kitchen/orders/1/mark-ready");
+    expect(sent.map(([, init]) => init.headers)).toEqual([
+      { "Content-Type": "application/json", "X-CSRF-TOKEN": "tok-1", "Idempotency-Key": "key-1" },
+      { "Content-Type": "application/json", "X-CSRF-TOKEN": "tok-2", "Idempotency-Key": "key-1" },
+    ]);
+  });
+
   it("reuses the cached token for further requests", async () => {
     fetchMock
       .mockResolvedValueOnce(csrf("tok-1"))

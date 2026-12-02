@@ -605,5 +605,208 @@
       "order": "Order details",
       "entry": "Table session"
     }
+  },
+  "kitchen": {
+    "notAllowed": "Only kitchen staff and administrators can see the kitchen screen.",
+    "readOnly": "As an administrator you can view orders and closed products. Only kitchen staff can carry out kitchen actions.",
+    "views": {
+      "label": "Kitchen sections",
+      "orders": "Orders",
+      "products": "Closed products"
+    },
+    "problems": {
+      "waitCommands": "Too many actions in a short time. Try again in {seconds, plural, one {# second} other {# seconds}}.",
+      "changed": "This changed in the meantime. The current state is shown; check it and try again.",
+      "gone": "The record could not be found. The list is being refreshed.",
+      "forbidden": "Only kitchen staff can do this.",
+      "refused": "The action was not accepted. Check the details and try again."
+    },
+    "filters": {
+      "label": "Order status",
+      "ACTIVE": "Active",
+      "WAITING": "Waiting",
+      "PREPARING": "Preparing",
+      "READY": "Ready",
+      "CANCELLED": "Cancelled"
+    },
+    "status": {
+      "WAITING": "Waiting",
+      "PREPARING": "Preparing",
+      "READY": "Ready",
+      "CANCELLED": "Cancelled"
+    },
+    "reasons": {
+      "OUT_OF_STOCK": "Out of stock",
+      "CUSTOMER_REQUEST": "Customer request",
+      "KITCHEN_ERROR": "Kitchen error",
+      "OTHER": "Other"
+    },
+    "queue": {
+      "auto": "The list refreshes every {seconds} seconds.",
+      "refresh": "Refresh",
+      "refreshing": "Refreshing…",
+      "loading": "Loading orders…",
+      "summary": "{count, plural, =0 {No orders} one {# order} other {# orders}}",
+      "empty": {
+        "ACTIVE": "No waiting or preparing orders. New orders appear here as they arrive.",
+        "WAITING": "No waiting orders.",
+        "PREPARING": "No orders being prepared.",
+        "READY": "No ready orders.",
+        "CANCELLED": "No cancelled orders."
+      }
+    },
+    "card": {
+      "table": "Table {table}",
+      "order": "Order {number}",
+      "items": "{count, plural, one {# item} other {# items}}",
+      "new": "New",
+      "received": "{time} · {ago}",
+      "show": "Details",
+      "hide": "Hide details"
+    },
+    "actions": {
+      "start": "Start preparing",
+      "ready": "Ready",
+      "working": "Sending…"
+    },
+    "done": {
+      "started": "Table {table}, order {number} is being prepared.",
+      "ready": "Table {table}, order {number} is ready."
+    },
+    "detail": {
+      "loading": "Loading order details",
+      "refresh": "Refresh details",
+      "refreshing": "Refreshing…",
+      "times": {
+        "received": "Received",
+        "started": "Preparation started",
+        "ready": "Prepared",
+        "cancelled": "Cancelled"
+      },
+      "cancellationReason": "Cancellation reason",
+      "items": "Items",
+      "quantity": "{count}×",
+      "closeProduct": "Close product",
+      "without": "Without",
+      "with": "Add",
+      "note": "Note",
+      "optionQuantity": "{count}× {name}",
+      "optionNote": "{option} ({note})"
+    },
+    "cancellation": {
+      "title": "Cancellation",
+      "none": "There is no cancellation request for this order.",
+      "request": "Request cancellation",
+      "blocked": {
+        "finished": "A ready or cancelled order cannot be asked to be cancelled.",
+        "pending": "The previous cancellation request is waiting for the Order service's decision.",
+        "question": "First answer the Order service's cancellation question."
+      },
+      "kitchenRequest": "Kitchen's cancellation request: {reason}",
+      "requestStatus": {
+        "REQUESTED": "Waiting for the Order service's decision; the order is not cancelled yet",
+        "APPROVED": "Approved by the Order service; the order is cancelled",
+        "REJECTED": "Rejected by the Order service; the order goes on"
+      },
+      "orderQuestion": {
+        "FULL": "The Order service asks the kitchen to agree to cancelling the whole order",
+        "PARTIAL": "The Order service asks the kitchen to agree to cancelling these items"
+      },
+      "partialItem": "{count}× {name}",
+      "unknownItem": "Unknown item",
+      "answer": {
+        "AWAITING_KITCHEN": "Waiting for the kitchen's answer",
+        "APPROVED": "Kitchen agreed",
+        "REJECTED": "Kitchen refused"
+      },
+      "outcome": {
+        "pending": "Waiting for the Order service's decision",
+        "APPLIED": "Cancelled by the Order service",
+        "REJECTED": "Not cancelled by the Order service",
+        "SUPERSEDED": "Closed by another decision of the Order service"
+      },
+      "approve": "Agree to cancel",
+      "reject": "Refuse",
+      "readyCannotApprove": "A ready or cancelled order cannot be agreed to be cancelled; it can only be refused.",
+      "answered": {
+        "APPROVED": "Agreement sent. The Order service will decide.",
+        "REJECTED": "Refusal sent. The order goes on."
+      },
+      "confirm": {
+        "APPROVED": {
+          "title": "Agree to this cancellation?",
+          "text": "The kitchen agrees to this cancellation. The Order service cancels the order; the answer cannot be taken back."
+        },
+        "REJECTED": {
+          "title": "Refuse this cancellation?",
+          "text": "The kitchen does not accept this cancellation and the order goes on. The answer cannot be taken back."
+        },
+        "cancel": "Go back"
+      }
+    },
+    "requestDialog": {
+      "title": "Cancellation request for table {table}",
+      "close": "Close",
+      "text": "This request does not cancel the order. The order stays as it is until the Order service decides.",
+      "reason": "Reason",
+      "stockItem": "Item that ran out (optional)",
+      "stockItemNone": "Do not specify",
+      "explanation": "Explanation",
+      "note": "Kitchen note (optional)",
+      "explanationHint": "Required, at most {max} characters. The guest can read this explanation too; do not write personal details or internal kitchen notes.",
+      "noteHint": "At most {max} characters. The note stays in the kitchen and is not sent to the Order service.",
+      "reasonMissing": "Choose a reason.",
+      "explanationMissing": "Write an explanation of 1 to 300 characters for the reason Other.",
+      "sent": "Cancellation request sent. The Order service will decide.",
+      "cancel": "Go back",
+      "submit": "Send request",
+      "sending": "Sending…"
+    },
+    "availability": {
+      "title": "{name} · sale status",
+      "dismiss": "Close",
+      "reading": "Reading the product's current state…",
+      "now": "Current state: {status}.",
+      "status": {
+        "AVAILABLE": "On sale",
+        "OUT_OF_STOCK": "Out of stock",
+        "TEMPORARILY_CLOSED": "Temporarily closed"
+      },
+      "kind": "How should it be closed?",
+      "explanation": "Explanation (optional)",
+      "explanationHint": "At most 500 characters, one line.",
+      "reopenText": "The product goes back on sale. Whether it is published on the menu does not change.",
+      "cancel": "Go back",
+      "closeSubmit": "Take off sale",
+      "reopen": "Put on sale",
+      "sending": "Sending…",
+      "unchanged": "{name} was already in this state.",
+      "changed": {
+        "AVAILABLE": "{name} is on sale again.",
+        "OUT_OF_STOCK": "{name} was closed as out of stock.",
+        "TEMPORARILY_CLOSED": "{name} was closed temporarily."
+      }
+    },
+    "products": {
+      "filter": "Kind of closed product",
+      "filters": {
+        "ALL": "All",
+        "OUT_OF_STOCK": "Out of stock",
+        "TEMPORARILY_CLOSED": "Temporarily closed"
+      },
+      "refresh": "Refresh",
+      "refreshing": "Refreshing…",
+      "loading": "Loading closed products…",
+      "summary": "{count, plural, =0 {No closed products} one {# closed product} other {# closed products}}",
+      "empty": "No products are off sale. You can close a product from an order's details.",
+      "unnamed": "Product without a name",
+      "closedAt": "Closed: {time}",
+      "unpublished": "This product is not published on the menu; guests cannot see it even when it is on sale.",
+      "reopen": "Put on sale",
+      "reopening": "Opening…",
+      "reopenTitle": "Put {name} on sale?",
+      "reopenText": "The product can be ordered again.",
+      "cancel": "Go back"
+    }
   }
 }

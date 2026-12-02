@@ -13,6 +13,7 @@ vi.mock("@/features/auth", () => ({
   StaffGate: ({ children }: { children: ReactNode }) => <div data-testid="gate">{children}</div>,
 }));
 vi.mock("@/features/qr", () => ({ TablesScreen: () => <p>tables screen</p> }));
+vi.mock("@/features/kitchen", () => ({ KitchenScreen: () => <p>kitchen screen</p> }));
 vi.mock("next-intl/server", () => ({ getTranslations: async (scope: string) => (key: string) => `${scope}.${key}` }));
 vi.mock("@/shared/lib/theme/actions", () => ({ setTheme: vi.fn() }));
 
@@ -51,5 +52,10 @@ describe("admin routes", () => {
   it("shows the tables on their page", () => {
     renderWithIntl(<tables.default />);
     expect(screen.getByText("tables screen")).toBeInTheDocument();
+  });
+
+  it("shows the kitchen on its page", () => {
+    renderWithIntl(<kitchen.default />);
+    expect(screen.getByText("kitchen screen")).toBeInTheDocument();
   });
 });

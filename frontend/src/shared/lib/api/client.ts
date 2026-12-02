@@ -50,6 +50,8 @@ type ChangingMethod = "POST" | "PUT" | "PATCH" | "DELETE";
 type RequestOptions = {
   method?: "GET" | ChangingMethod;
   body?: unknown;
+  /** Sent as the Idempotency-Key header of a changing request; the caller decides when a new key is due. */
+  idempotencyKey?: string;
 };
 
 const CSRF_PATH = "/api/v1/auth/csrf";
@@ -87,11 +89,15 @@ function loadCsrfToken(): Promise<string> {
   return csrfToken;
 }
 
-async function change(method: ChangingMethod, path: string, body: unknown): Promise<Response> {
+async function change(method: ChangingMethod, path: string, body: unknown, idempotencyKey?: string): Promise<Response> {
   const attempt = async () =>
     send(path, {
       method,
-      headers: { "Content-Type": "application/json", "X-CSRF-TOKEN": await loadCsrfToken() },
+      headers: {
+        "Content-Type": "application/json",
+        "X-CSRF-TOKEN": await loadCsrfToken(),
+        ...(idempotencyKey ? { "Idempotency-Key": idempotencyKey } : {}),
+      },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
 
@@ -114,10 +120,13 @@ async function accepted(path: string, response: Response): Promise<Response> {
   return response;
 }
 
-export async function apiRequest<T = void>(path: string, { method = "GET", body }: RequestOptions = {}): Promise<T> {
+export async function apiRequest<T = void>(
+  path: string,
+  { method = "GET", body, idempotencyKey }: RequestOptions = {},
+): Promise<T> {
   const response = await accepted(
     path,
-    method === "GET" ? await send(path, { method }) : await change(method, path, body),
+    method === "GET" ? await send(path, { method }) : await change(method, path, body, idempotencyKey),
   );
   if (response.status === 204) return undefined as T;
   return (await response.json()) as T;
