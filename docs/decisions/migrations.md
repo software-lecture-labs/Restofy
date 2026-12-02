@@ -93,3 +93,11 @@ V134        - KITCHEN-SERVICE (EK SÜRÜM) - NISA
 eklemek için kullanıldı. K-2 öncesi kayıtlarda değer NULL kalır (sürümsüz gönderilmişlerdir; değer uydurulmaz).
 Numara, `dev`'de ve uzak dallarda kullanılan en yüksek sürümden (V133) sonraki ilk boş numaradır.
 Onaylayan: Alper, 2 Aralık 2026 (PR #85 incelemesi). Kitchen zinciri V81–V90 ve V134.
+
+V135        - KITCHEN-SERVICE (EK SÜRÜM) - NISA
+
+2 Aralık 2026: KITCHEN-INT-05 için kullanıcı V135'i Kitchen Service'e açıkça ayırdı.
+Bu sürüm yalnız Kitchen veritabanındaki çoklu instance hız sınırı sayaç tablosunu
+oluşturur. Güncel `origin/dev` (`7cd35338`) ve yerel Kitchen migration dosyalarında
+V135 yoktu. Mevcut V81–V90 ve V134 dosyaları değiştirilmedi. Kitchen zinciri
+V81–V90, V134–V135; test ve canlı Flyway geçmişi doğrulaması henüz yapılmadı.

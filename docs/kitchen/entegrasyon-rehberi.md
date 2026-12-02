@@ -1,6 +1,6 @@
 # Kitchen entegrasyon rehberi
 
-Kitchen'ı çağıracak veya Kitchen'dan veri bekleyecek ekipler için. **Güncelleme:** 2 Aralık 2026 (KITCHEN-INT-01 personel doğrulaması; KITCHEN-INT-02 Order olay alımı, [§11](#11-order--kitchen-olay-alımı-ve-order-talepleri); KITCHEN-INT-03 Order'a olay teslimatı, [§12](#12-kitchen--order-olay-teslimatı-kitchen-int-03); KITCHEN-INT-04 Menu, [§13](#13-menu-entegrasyonu-kitchen-int-04)). Etiketler: **UYGULANDI**, **UYGULANMADI**, **DOĞRULANMADI**.
+Kitchen'ı çağıracak veya Kitchen'dan veri bekleyecek ekipler için. **Güncelleme:** 2 Aralık 2026 (KITCHEN-INT-01 personel doğrulaması; KITCHEN-INT-02 Order olay alımı, [§11](#11-order--kitchen-olay-alımı-ve-order-talepleri); KITCHEN-INT-03 Order'a olay teslimatı, [§12](#12-kitchen--order-olay-teslimatı-kitchen-int-03); KITCHEN-INT-04 Menu, [§13](#13-menu-entegrasyonu-kitchen-int-04); KITCHEN-INT-05 personel hız sınırı §14, internal sınır beklemede). Etiketler: **UYGULANDI**, **UYGULANMADI**, **DOĞRULANMADI**.
 
 Kimlik doğrulama konusunda [kitchen-01](../../backend/services/kitchen-service/docs/kitchen-01-contract.md) ve [kitchen-02](../../backend/services/kitchen-service/docs/kitchen-02-contract.md) sözleşme notlarındaki eski "kimlik doğrulayan bileşen yok" ifadelerinin yerine bu belge geçer. İş kuralları o notlardadır.
 
@@ -825,3 +825,25 @@ Liste öğesi: `productId, productName, status, reasonCode, reasonText, changedA
   - Yanıt kaybı: Kitchen ile Menu arasına konan ve bir yanıtı bilerek düşüren aracı.
 - **DOĞRULANMADI:** ortak ortam (anahtar dağıtımı, restoran izni, Compose ağında HTTP ya da gerçek TLS), gerçek Auth ile bu akış, mutfak ekranı.
 - **Test karşılığı olan yerler** yukarıdaki listededir; K-2 ve MENU-06 senaryolarının hepsi gerçek Menu ve Kitchen uygulamalarıyla çalıştı.
+
+## 14. KITCHEN-INT-05 — personel hız sınırları (doğrulama bekliyor)
+
+Kitchen personel istekleri mevcut cookie/JWT, rol ve gerektiğinde Auth oturum teyidinden **sonra** sayılır. Anahtar, doğrulanmış `restaurant_id` ve `sub` birleşiminin SHA-256 özetidir; istemcinin bildirdiği kimlik header'ı, query parametresi veya IP kullanılmaz. Sayaçlar yalnız Kitchen veritabanındaki `kitchen_rate_limits` tablosunda tutulur ve ayrı en çok üç bağlantılı havuzda, iş transaction'ından bağımsız olarak atomik güncellenir. Böylece iki Kitchen instance'ı aynı bütçeyi görür; bir kullanıcının veya restoranın bütçesi diğerinin bütçesini tüketmez. Her restoran ve işlem için en çok 1000 canlı kova tutulur; süresi dolan kovalar silinir. Aynı user/tenant/işlem için eski pencere bitince yeni istek kabul edilir.
+
+Varsayılan pencere 60 saniyedir. Değerler `restofy.kitchen.rate-limit.window-seconds`, `max-buckets-per-restaurant` ve `limits.*` application property'leriyle ayarlanır; yeni ENV anahtarı eklenmedi. Sorgu bütçeleri mutfak ekranının sık yenilenebilmesi, komut bütçeleri yanlışlıkla veya kötüye kullanımla oluşan yoğun yazmaları sınırlamak için ayrıldı. Sayılar üretim trafiği ölçülmediği için başlangıç değerleridir; gerçek yoğunlukta doğrulanmalıdır.
+
+| İşlem grubu | Uçlar (`/api/v1/kitchen` altında) | Kullanıcı ve restoran başına / 60 sn |
+|---|---|---:|
+| `order-list` | `GET/HEAD /orders` | 300 |
+| `order-detail` | `GET/HEAD /orders/{orderId}` | 300 |
+| `history-read` | `GET/HEAD /orders/{orderId}/cancellation-requests`, `/order-cancellations` | 120 ortak |
+| `preparation` | `PATCH /orders/{orderId}/start-preparation`, `/mark-ready` | 60 ortak |
+| `cancellation` | `POST /orders/{orderId}/cancellation-requests`, `/order-cancellations/{cancellationId}/answer` | 30 ortak |
+| `product-change` | `PATCH /products/{productId}/availability` (kapatma ve açma) | 30 ortak |
+| `product-read` | `GET/HEAD /products/closed`, `/products/{productId}/availability` | 120 ortak |
+
+Aşım, işlem çalışmadan `429 RATE_LIMITED` ve pencere sonuna kadar saniye cinsinden hesaplanan `Retry-After` döner. Sayaç deposu kullanılamıyorsa sınırsız geçişe izin verilmez: `503 RATE_LIMIT_UNAVAILABLE`, `Retry-After: 2`; işlem çalışmaz. Yanıt `application/problem+json` ve Kitchen'ın `code`/`retryable` alanlarını taşır. Aynı `Idempotency-Key` ile tekrar gönderilen komut geçici olarak 429 alabilir; pencere sonunda aynı anahtarla yeniden gönderilmesi mevcut kalıcı tekilleştirme kurallarını değiştirmez.
+
+**Internal Order olayları: UYGULANMADI.** `POST /api/v1/internal/kitchen/order-events` personel bütçesine girmez. Order'ın mevcut `KitchenOutboxDispatcher` kodu 429'u yalnız beş denemeden biri sayar, `Retry-After` değerini okumaz ve beşinci denemeden sonra teslimatı `FAILED` yapar. Böyle bir alıcı kotası gerçek olayları ve aynı siparişin sonraki olaylarını kalıcı olarak durdurabilir. Order koduna müdahale bu görevin sınırı dışındadır; güvenli bir internal kota ve teslimat uyarlaması Order ekibiyle birlikte kararlaştırılmalıdır. Kitchen'ın mevcut 204/kalıcı kayıt ve idempotent tekrar sözleşmesi değiştirilmedi.
+
+**DOĞRULANMADI:** Bu görevde kullanıcının isteğiyle test/build/pre-push/Sonar çalıştırılmadı. V135 kullanıcı kararıyla Kitchen'a ayrıldı ve migration dosyası hazırlandı; gerçek PostgreSQL/Flyway yükseltmesi ve canlı `flyway_schema_history` doğrulanmadı. Yeni kod ancak V135 başarıyla uygulandıktan sonra personel isteklerini işleyebilir; şema yoksa sayaç deposu hatasıyla 503 döner.
