@@ -1,7 +1,7 @@
 "use client";
 
 import { useLocale, useTranslations } from "next-intl";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ComponentProps } from "react";
 import { useStaffRole } from "@/features/auth";
 import { ActionButton } from "@/shared/components/ui/action-button";
 import { ConfirmDialog } from "@/shared/components/ui/confirm-dialog";
@@ -276,12 +276,7 @@ function TablesBoard({ isAdmin }: Readonly<{ isAdmin: boolean }>) {
             </div>
           </div>
         )}
-        {editing &&
-          (animated ? (
-            <TableStage {...formProps} title={editing.table ? titleOf(editing.table) : t("form.new")} moves={moves} />
-          ) : (
-            <TableDialog {...formProps} />
-          ))}
+        {editing && <TableEditor form={formProps} animated={animated} moves={moves} titleOf={titleOf} />}
         <div ref={layer} aria-hidden="true" className="pointer-events-none absolute inset-0 z-4 overflow-clip" />
       </div>
       {asked && (
@@ -298,6 +293,17 @@ function TablesBoard({ isAdmin }: Readonly<{ isAdmin: boolean }>) {
       <Toast message={message} />
     </>
   );
+}
+
+function TableEditor({ form, animated, moves, titleOf }: Readonly<{
+  form: ComponentProps<typeof TableDialog>;
+  animated: boolean;
+  moves: boolean;
+  titleOf: (table: Table) => string;
+}>) {
+  const t = useTranslations("tables");
+  if (!animated) return <TableDialog {...form} />;
+  return <TableStage {...form} title={form.table ? titleOf(form.table) : t("form.new")} moves={moves} />;
 }
 
 function useTablePage(found: readonly Table[]) {
