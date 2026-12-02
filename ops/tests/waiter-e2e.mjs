@@ -109,7 +109,7 @@ const cleanup = async () => {
   for (const j of jobs) { if (j.exitCode === null) j.kill(); }
   await sleep(1500);
   for (const s of streams) s.end();
-  if (container) { try { docker(['rm', '-f', container]); } catch {} }
+  if (container) { try { docker(['rm', '-f', '-v', container]); } catch {} }
   for (const f of [keystore, truststore]) { try { rmSync(f, { force: true }); } catch {} }
 };
 
@@ -271,7 +271,7 @@ try {
     call1 = r.json(); check(call1?.id && call1.type === 'BILL' && call1.status === 'OPEN', `body ${r.text.slice(0, 200)}`);
     check(!('version' in call1) && !('guestSessionId' in call1), 'guest response leaks staff fields'); return `status=${r.status}`; });
   await step('G3', 'Idempotency: aynı anahtar ve gövde aynı çağrıyı döner', async () => {
-    const r = await guestCall(guestA, 'BILL', { key: 'guest-a-bill-1' }); check([200, 201].includes(r.status), `status ${r.status}`);
+    const r = await guestCall(guestA, 'BILL', { key: 'guest-a-bill-1' }); check(r.status === 201, `status ${r.status}`);
     check(r.json()?.id === call1.id, 'different call'); check(sql('e2e_waiter', 'SELECT count(*) FROM service_requests') === '1', 'row count != 1'); return `status=${r.status}`; });
   await step('G4', 'Aynı misafir + aynı tür yeni anahtarla mevcut çağrıyı döner (200)', async () => {
     const r = await guestCall(guestA, 'BILL'); check(r.status === 200, `status ${r.status}`); check(r.json()?.id === call1.id, 'new call created'); return `status=${r.status}`; });
@@ -317,7 +317,7 @@ try {
     const claim = await staffPost(waiter, `/calls/${call1.id}/claim`, { expectedVersion: v2 }); check(claim.status === 409 && claim.json()?.code === 'CALL_ALREADY_RESOLVED', `claim ${claim.status} ${claim.json()?.code}`); });
   await step('S7', 'Çözülen çağrı masa göstergesinden düşer; misafir aynı türde yeniden çağırabilir (201)', async () => {
     const t = await tableRow(); check(t?.billRequested === false, `row ${JSON.stringify(t)}`);
-    const r = await guestCall(guestA, 'BILL'); check(r.status === 201 && r.json()?.id !== call1.id, `status ${r.status}`); return `status=${r.status}`; });
+    const r = await guestCall(guestA, 'BILL'); check(r.status === 201 && !!r.json()?.id && r.json().id !== call1.id, `status ${r.status} ${r.text.slice(0, 200)}`); return `status=${r.status}`; });
   await step('S8', 'Negatif: olmayan çağrı 404 CALL_NOT_FOUND, claim gövdesinde kimlik alanı 400', async () => {
     const nf = await staffPost(waiter, `/calls/${randomUUID()}/claim`, { expectedVersion: 0 }); check(nf.status === 404 && nf.json()?.code === 'CALL_NOT_FOUND', `nf ${nf.status} ${nf.json()?.code}`);
     const bad = await staffPost(waiter, `/calls/${call1.id}/resolve`, { expectedVersion: 0, resolvedByUserId: randomUUID() }); check(bad.status === 400, `bad ${bad.status}`); });
