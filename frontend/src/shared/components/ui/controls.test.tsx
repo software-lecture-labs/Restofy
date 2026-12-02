@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { useToast } from "@/shared/hooks/use-toast";
 import { ActionMenu } from "./action-menu";
@@ -77,6 +77,7 @@ describe("ActionMenu", () => {
     expect(screen.queryByText("Düzenle")).not.toBeInTheDocument();
     fireEvent.click(button());
     expect(button()).toHaveAttribute("aria-expanded", "true");
+    expect(within(screen.getByRole("list")).getAllByRole("listitem")).toHaveLength(3);
     fireEvent.click(screen.getByRole("button", { name: "Düzenle" }));
     expect(edit).toHaveBeenCalledTimes(1);
     expect(screen.queryByText("Düzenle")).not.toBeInTheDocument();

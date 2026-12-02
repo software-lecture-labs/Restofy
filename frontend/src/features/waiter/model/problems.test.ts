@@ -4,7 +4,7 @@ import { isKnownBlocker, isKnownReasonCode, isUncertain, knownCodeOf, waiterProb
 
 describe("waiterProblemOf", () => {
   it("keeps the kind, the status and the details of the service", () => {
-    const error = new ApiError(409, undefined, { code: "CLOSURE_BLOCKED", blockers: ["UNPAID_BALANCE"] });
+    const error = new ApiError(409, { code: "CLOSURE_BLOCKED", details: { blockers: ["UNPAID_BALANCE"] } });
     expect(waiterProblemOf(error)).toEqual({
       kind: "conflict",
       status: 409,
@@ -14,7 +14,7 @@ describe("waiterProblemOf", () => {
   });
 
   it("keeps the waiting time of a rate limit", () => {
-    expect(waiterProblemOf(new ApiError(429, 12, { code: "RATE_LIMITED" }))).toMatchObject({
+    expect(waiterProblemOf(new ApiError(429, { retryAfterSeconds: 12, code: "RATE_LIMITED" }))).toMatchObject({
       kind: "rateLimited",
       retryAfter: 12,
     });

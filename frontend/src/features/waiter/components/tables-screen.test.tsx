@@ -90,7 +90,7 @@ describe("WaiterTablesScreen", () => {
   });
 
   it("says when the tables could not be read", async () => {
-    api.listAllTables.mockRejectedValue(new ApiError(503, undefined, { code: "DEPENDENCY_UNAVAILABLE" }));
+    api.listAllTables.mockRejectedValue(new ApiError(503, { code: "DEPENDENCY_UNAVAILABLE" }));
     renderWaiter(<WaiterTablesScreen />);
     expect(await screen.findByRole("alert")).toHaveTextContent("Bağlı bir servis şu anda yanıt vermiyor");
   });
@@ -129,7 +129,7 @@ describe("WaiterTablesScreen", () => {
 
     it("asks before closing and shows why QR refused", async () => {
       api.closeTable.mockRejectedValue(
-        new ApiError(409, undefined, { code: "CLOSURE_BLOCKED", blockers: ["ORDER_AWAITING_SERVICE", "SOMETHING_NEW"] }),
+        new ApiError(409, { code: "CLOSURE_BLOCKED", details: { blockers: ["ORDER_AWAITING_SERVICE", "SOMETHING_NEW"] } }),
       );
       const sheet = await open(/Masa 12/);
 
@@ -199,7 +199,7 @@ describe("WaiterTablesScreen", () => {
     });
 
     it("explains when the table cannot be read", async () => {
-      api.readTable.mockRejectedValue(new ApiError(404, undefined, { code: "TABLE_NOT_FOUND" }));
+      api.readTable.mockRejectedValue(new ApiError(404, { code: "TABLE_NOT_FOUND" }));
       const sheet = await open(/Masa 12/);
       expect(await within(sheet).findByRole("alert")).toHaveTextContent("Masa bulunamadı.");
     });

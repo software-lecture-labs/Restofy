@@ -201,8 +201,9 @@ public class OrderClient {
      * rejection of the command.
      */
     public Optional<ServeStatusDto> serveStatus(UUID restaurantId, UUID orderId, UUID commandId) {
-        String path = INTERNAL_ORDERS + "/" + orderId + "/serve-commands/" + commandId + "?restaurantId=" + restaurantId;
-        URI uri = uris.expand(path);
+        URI uri = uris.builder().path(INTERNAL_ORDERS)
+                .pathSegment(orderId.toString(), "serve-commands", commandId.toString())
+                .queryParam("restaurantId", restaurantId).build();
         Optional<ServeStatusDto> status = DownstreamCalls.executeOptional(DEPENDENCY, () -> client.get()
                 .uri(uri)
                 .headers(headers -> delegated(headers, WaiterOrderRequestSigner.SERVE,

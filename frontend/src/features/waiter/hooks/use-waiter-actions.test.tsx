@@ -51,7 +51,7 @@ describe("claim and resolve", () => {
 
   it("explains a conflict by its code and forgets the key, so a later try is a new command", async () => {
     api.resolveCall
-      .mockRejectedValueOnce(new ApiError(409, undefined, { code: "CALL_ALREADY_RESOLVED" }))
+      .mockRejectedValueOnce(new ApiError(409, { code: "CALL_ALREADY_RESOLVED" }))
       .mockResolvedValueOnce(aCall({ status: "RESOLVED" }));
     const { result } = setup();
 
@@ -113,7 +113,7 @@ describe("serve", () => {
 
   it("keeps the key while the result is unknown", async () => {
     api.serveOrder
-      .mockRejectedValueOnce(new ApiError(504, undefined, { code: "SERVE_RESULT_UNKNOWN", commandId: ids.command }))
+      .mockRejectedValueOnce(new ApiError(504, { code: "SERVE_RESULT_UNKNOWN", details: { commandId: ids.command } }))
       .mockResolvedValueOnce({ status: "CONFIRMED" });
     const { result } = setup();
 
@@ -189,7 +189,7 @@ describe("table commands", () => {
 
   it("passes the blockers of a refused closure on", async () => {
     api.closeTable.mockRejectedValue(
-      new ApiError(409, undefined, { code: "CLOSURE_BLOCKED", commandId: ids.command, blockers: ["UNPAID_BALANCE"] }),
+      new ApiError(409, { code: "CLOSURE_BLOCKED", details: { commandId: ids.command, blockers: ["UNPAID_BALANCE"] } }),
     );
     const { result } = setup();
 
@@ -228,7 +228,7 @@ describe("table commands", () => {
   });
 
   it("explains a failed check without treating it as uncertain", async () => {
-    api.readTableCommand.mockRejectedValue(new ApiError(503, undefined, { code: "DEPENDENCY_UNAVAILABLE" }));
+    api.readTableCommand.mockRejectedValue(new ApiError(503, { code: "DEPENDENCY_UNAVAILABLE" }));
     const { result } = setup();
 
     const outcome = await act(() => result.current.checkTableCommand(aTable(), ids.command));

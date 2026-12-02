@@ -24,4 +24,15 @@ describe("LightOnly", () => {
     unmount();
     expect(document.documentElement.dataset.theme).toBe("dark");
   });
+
+  it("keeps the page light while switching between customer layouts", () => {
+    document.documentElement.dataset.theme = "dark";
+    const menu = render(<LightOnly />);
+    const table = render(<LightOnly />);
+
+    menu.unmount();
+    expect(document.documentElement.dataset.theme).toBe("light");
+    table.unmount();
+    expect(document.documentElement.dataset.theme).toBe("dark");
+  });
 });

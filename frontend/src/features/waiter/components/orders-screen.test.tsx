@@ -131,7 +131,7 @@ describe("WaiterOrdersScreen", () => {
   });
 
   it("offers to read an order again when it could not be opened", async () => {
-    api.readOrder.mockRejectedValueOnce(new ApiError(404, undefined, { code: "ORDER_NOT_FOUND" }));
+    api.readOrder.mockRejectedValueOnce(new ApiError(404, { code: "ORDER_NOT_FOUND" }));
     renderWaiter(<WaiterOrdersScreen />);
     const table = await screen.findByRole("table");
     fireEvent.click(within(table).getAllByRole("button", { name: "Ayrıntı" })[0]);

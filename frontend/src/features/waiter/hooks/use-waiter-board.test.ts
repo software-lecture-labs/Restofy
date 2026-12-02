@@ -45,7 +45,7 @@ describe("useWaiterBoard", () => {
     await waitFor(() => expect(result.current.loading).toBe(false));
     const updatedAt = result.current.updatedAt;
 
-    api.listOpenCalls.mockRejectedValueOnce(new ApiError(429, 20, { code: "RATE_LIMITED" }));
+    api.listOpenCalls.mockRejectedValueOnce(new ApiError(429, { retryAfterSeconds: 20, code: "RATE_LIMITED" }));
     api.listAllTables.mockResolvedValueOnce([aTable({ id: "new" })]);
     await act(() => result.current.refresh());
 

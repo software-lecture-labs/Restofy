@@ -23,7 +23,7 @@ describe("usePage", () => {
   it("says why the page could not be read and recovers", async () => {
     const load = vi
       .fn()
-      .mockRejectedValueOnce(new ApiError(503, undefined, { code: "DEPENDENCY_UNAVAILABLE" }))
+      .mockRejectedValueOnce(new ApiError(503, { code: "DEPENDENCY_UNAVAILABLE" }))
       .mockResolvedValueOnce(aPage(["x"]));
     const { result } = renderHook(() => usePage(load, "q"));
 

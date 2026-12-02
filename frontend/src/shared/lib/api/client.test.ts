@@ -157,7 +157,7 @@ describe("api client", () => {
     fetchMock.mockResolvedValueOnce(new Response(null, { status: 429, headers }));
     const { apiRequest } = await load();
 
-    await expect(apiRequest("/api/v1/qr/tables")).rejects.toMatchObject({ status: 429, retryAfter: seconds });
+    await expect(apiRequest("/api/v1/qr/tables")).rejects.toMatchObject({ status: 429, retryAfterSeconds: seconds });
   });
 
   it("closes the refused first answer before it retries with a new token", async () => {
@@ -258,7 +258,7 @@ describe("apiFile", () => {
     fetchMock.mockResolvedValueOnce(new Response(null, { status: 503, headers: { "Retry-After": "5" } }));
     const { apiFile } = await load();
 
-    await expect(apiFile("/x")).rejects.toMatchObject({ status: 503, retryAfter: 5 });
+    await expect(apiFile("/x")).rejects.toMatchObject({ status: 503, retryAfterSeconds: 5 });
   });
 });
 
@@ -275,7 +275,8 @@ describe("problem details", () => {
 
     await expect(apiRequest("/api/v1/waiters/tables")).rejects.toMatchObject({
       status: 409,
-      details: { code: "CLOSURE_BLOCKED", commandId, blockers: ["UNPAID_BALANCE"] },
+      code: "CLOSURE_BLOCKED",
+      details: { commandId, blockers: ["UNPAID_BALANCE"] },
     });
   });
 
@@ -285,7 +286,7 @@ describe("problem details", () => {
 
     const failure = await apiRequest("/x").catch((error: unknown) => error);
     expect(failure).toMatchObject({ details: { blockers: ["OK_ONE"] } });
-    expect((failure as { details: object }).details).not.toHaveProperty("code");
+    expect((failure as { code?: string }).code).toBeUndefined();
     expect((failure as { details: object }).details).not.toHaveProperty("commandId");
   });
 
@@ -295,14 +296,14 @@ describe("problem details", () => {
     );
     const { apiRequest } = await load();
 
-    await expect(apiRequest("/x")).rejects.toMatchObject({ status: 502, details: {} });
+    await expect(apiRequest("/x")).rejects.toMatchObject({ status: 502, details: undefined });
   });
 
   it("never reads a body that is not a problem document", async () => {
     fetchMock.mockResolvedValueOnce(json({ code: "SECRET_LOOKING" }, 500));
     const { apiRequest } = await load();
 
-    await expect(apiRequest("/x")).rejects.toMatchObject({ status: 500, details: {} });
+    await expect(apiRequest("/x")).rejects.toMatchObject({ status: 500, details: undefined });
   });
 
   it("sends the extra headers of an endpoint without letting them replace its own", async () => {

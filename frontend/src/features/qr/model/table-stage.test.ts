@@ -15,7 +15,7 @@ describe("the chairs on the stage", () => {
     const stage = atRest(4);
     const { length, seats } = seatLayout(4);
     expect(places(stage)).toEqual(seats);
-    expect(stage.length).toBe(length);
+    expect(stage).toHaveLength(length);
     expect(isMoving(stage)).toBe(false);
   });
 

@@ -182,8 +182,8 @@ class RateLimitStoreTests extends ApiTestBase {
                 "2 + 2 Order requests exceed the waiter's 3");
         // A colleague has an own budget; the restaurant's shared one was spent only by admitted requests (2 of 3).
         limiter.downstreamRead(new AuthenticatedStaff(UUID.randomUUID(), RESTAURANT, StaffRole.WAITER), 1);
-        assertThrows(RateLimitedException.class, () -> limiter.downstreamRead(
-                new AuthenticatedStaff(UUID.randomUUID(), RESTAURANT, StaffRole.WAITER), 1));
+        AuthenticatedStaff another = new AuthenticatedStaff(UUID.randomUUID(), RESTAURANT, StaffRole.WAITER);
+        assertThrows(RateLimitedException.class, () -> limiter.downstreamRead(another, 1));
     }
 
     @Test

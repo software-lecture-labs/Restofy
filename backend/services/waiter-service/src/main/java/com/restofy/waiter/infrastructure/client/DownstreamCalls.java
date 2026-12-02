@@ -88,8 +88,9 @@ public final class DownstreamCalls {
      * default. Waiter never resends on its own: the value only tells the waiter when to try again.
      */
     static long retryAfter(RestClientException error) {
-        if (error instanceof RestClientResponseException response && response.getResponseHeaders() != null) {
-            String value = response.getResponseHeaders().getFirst(HttpHeaders.RETRY_AFTER);
+        if (error instanceof RestClientResponseException response) {
+            HttpHeaders headers = response.getResponseHeaders();
+            String value = headers == null ? null : headers.getFirst(HttpHeaders.RETRY_AFTER);
             if (value != null && value.strip().matches("\\d{1,9}")) {
                 return Math.clamp(Long.parseLong(value.strip()), 1, MAX_RETRY_AFTER_SECONDS);
             }

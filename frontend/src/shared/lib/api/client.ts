@@ -16,25 +16,27 @@ function withoutTrailingSlashes(value: string): string {
   return value.slice(0, end);
 }
 
-/**
- * The machine-readable part of a refusal (RFC 9457 problem details) a screen may act on: the stable `code` of the
- * service, and for a command the id it was recorded under and the reasons that blocked it. Nothing else of the body
- * is kept, so no free text of a service ever reaches the screen.
- */
-export type ProblemDetails = Readonly<{ code?: string; commandId?: string; blockers?: readonly string[] }>;
+type ApiErrorOptions = Readonly<{
+  code?: string;
+  details?: Record<string, unknown>;
+  retryAfterSeconds?: number;
+}>;
 
 /**
- * status 0 means the request never got an answer (offline, gateway down, blocked by CORS). retryAfter is the number of
- * seconds the service asked to wait, when it said so.
+ * Status 0 means the request never got an answer (offline, gateway down, blocked by CORS, timeout).
+ * Both clients can read Retry-After; the guest client also reads the error code and structured details.
  */
 export class ApiError extends Error {
-  constructor(
-    readonly status: number,
-    readonly retryAfter?: number,
-    readonly details: ProblemDetails = {},
-  ) {
+  readonly code?: string;
+  readonly details?: Record<string, unknown>;
+  readonly retryAfterSeconds?: number;
+
+  constructor(readonly status: number, { code, details, retryAfterSeconds }: ApiErrorOptions = {}) {
     super(`API request failed (${status})`);
     this.name = "ApiError";
+    this.code = code;
+    this.details = details;
+    this.retryAfterSeconds = retryAfterSeconds;
   }
 }
 
@@ -46,6 +48,13 @@ function retryAfterOf(response: Response): number | undefined {
 const CODE = /^[A-Z][A-Z0-9_]{0,63}$/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const isCode = (value: unknown): value is string => typeof value === "string" && CODE.test(value);
+
+/**
+ * The machine-readable part of a refusal (RFC 9457 problem details) a screen may act on: the stable `code` of the
+ * service, and for a command the id it was recorded under and the reasons that blocked it. Nothing else of the body
+ * is kept, so no free text of a service ever reaches the screen.
+ */
+export type ProblemDetails = Readonly<{ code?: string; commandId?: string; blockers?: readonly string[] }>;
 
 /** Keeps only well-formed codes and ids of a problem body; anything unexpected is left out. */
 export function problemDetailsOf(body: unknown): ProblemDetails {
@@ -140,7 +149,12 @@ async function change(
 async function accepted(path: string, response: Response): Promise<Response> {
   if (!response.ok) {
     // Reading or closing the body lets the connection finish, so the page can settle.
-    throw new ApiError(response.status, retryAfterOf(response), await detailsOf(response));
+    const { code, ...details } = await detailsOf(response);
+    throw new ApiError(response.status, {
+      code,
+      details: Object.keys(details).length > 0 ? details : undefined,
+      retryAfterSeconds: retryAfterOf(response),
+    });
   }
   if (CSRF_ROTATING_PATHS.some((prefix) => path.startsWith(prefix))) csrfToken = null;
   return response;

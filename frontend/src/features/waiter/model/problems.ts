@@ -10,7 +10,14 @@ export type WaiterProblem = Problem &
 export function waiterProblemOf(error: unknown): WaiterProblem {
   const problem = problemOf(error);
   if (!(error instanceof ApiError)) return { ...problem, status: -1 };
-  return { ...problem, status: error.status, ...error.details };
+  const { commandId, blockers } = error.details ?? {};
+  return {
+    ...problem,
+    status: error.status,
+    ...(error.code && { code: error.code }),
+    ...(typeof commandId === "string" && { commandId }),
+    ...(Array.isArray(blockers) && { blockers: blockers.filter((blocker): blocker is string => typeof blocker === "string") }),
+  };
 }
 
 /**

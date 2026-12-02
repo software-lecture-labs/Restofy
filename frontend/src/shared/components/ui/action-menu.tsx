@@ -53,8 +53,7 @@ export function ActionMenu({ label, title, items, className = "", menuClassName 
       {open && (
         <ul
           id={id}
-          role="list"
-          className={`absolute z-5 w-[220px] max-w-[calc(100%-16px)] rounded-2xl border border-line bg-surface p-1.5 text-fg shadow-panel ${menuClassName}`}
+          className={`absolute z-5 w-[220px] max-w-[calc(100%-16px)] list-disc rounded-2xl border border-line bg-surface p-1.5 text-fg shadow-panel marker:text-transparent forced-colors:marker:content-none ${menuClassName}`}
         >
           {items.map((item) => (
             <li key={item.key}>

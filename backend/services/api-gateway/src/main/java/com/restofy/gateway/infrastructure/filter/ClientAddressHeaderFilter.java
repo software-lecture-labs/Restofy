@@ -27,19 +27,15 @@ import org.springframework.web.filter.OncePerRequestFilter;
 @Component
 @Order(Ordered.HIGHEST_PRECEDENCE)
 public class ClientAddressHeaderFilter extends OncePerRequestFilter {
-    private static final Set<String> CLIENT_CONTROLLED = Set.of("x-forwarded-for", "forwarded", "x-real-ip");
-
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws ServletException, IOException {
         chain.doFilter(new WithoutClientAddressClaims(request), response);
     }
 
-    private static boolean isClaim(String name) {
-        return name != null && CLIENT_CONTROLLED.contains(name.toLowerCase(Locale.ROOT));
-    }
-
     private static final class WithoutClientAddressClaims extends HttpServletRequestWrapper {
+        private static final Set<String> CLIENT_CONTROLLED = Set.of("x-forwarded-for", "forwarded", "x-real-ip");
+
         WithoutClientAddressClaims(HttpServletRequest request) {
             super(request);
         }
@@ -63,6 +59,10 @@ public class ClientAddressHeaderFilter extends OncePerRequestFilter {
                 }
             }
             return Collections.enumeration(names);
+        }
+
+        private static boolean isClaim(String name) {
+            return name != null && CLIENT_CONTROLLED.contains(name.toLowerCase(Locale.ROOT));
         }
     }
 }

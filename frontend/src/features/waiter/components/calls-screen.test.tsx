@@ -126,7 +126,7 @@ describe("WaiterCallsScreen", () => {
     });
 
     it("says why the history could not be read and tries again", async () => {
-      api.listCalls.mockRejectedValueOnce(new ApiError(429, 30, { code: "RATE_LIMITED" }));
+      api.listCalls.mockRejectedValueOnce(new ApiError(429, { retryAfterSeconds: 30, code: "RATE_LIMITED" }));
       await showHistory();
 
       expect(await screen.findByText(/30 saniye sonra tekrar deneyin/)).toBeInTheDocument();
