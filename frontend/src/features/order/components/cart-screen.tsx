@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { useTranslations } from "next-intl";
 import { Button } from "@/shared/components/ui/button";
-import { customerRoutes } from "../config/routes";
+import { useCustomerRoutes } from "./customer-route-scope";
 import { MAX_TEXT_LENGTH } from "../config/limits";
 import { useCart } from "../hooks/use-cart";
 import { useCheckout } from "../hooks/use-checkout";
@@ -37,6 +37,7 @@ function blockedReason(cart: Cart): "blockedSession" | "blockedUnavailable" | "b
  * on its own screen before the order goes through.
  */
 export function CartScreen() {
+  const routes = useCustomerRoutes();
   const t = useTranslations("order.cart");
   const money = useMoney();
   const cartController = useCart();
@@ -86,7 +87,7 @@ export function CartScreen() {
             <span>{t("placed.total")}</span>
             <span>{money(order.amounts.grossMinor, order.currency)}</span>
           </p>
-          <Link href={customerRoutes.order(order.orderId)} className={LINK_BUTTON}>
+          <Link href={routes.order(order.orderId)} className={LINK_BUTTON}>
             {t("placed.track")}
           </Link>
         </section>
@@ -99,7 +100,7 @@ export function CartScreen() {
         <section className="flex flex-col gap-4 rounded-2xl border border-line bg-surface p-6">
           <h2 className="text-xl font-semibold text-fg">{t("empty.heading")}</h2>
           <p className="text-fg-muted">{t("empty.hint")}</p>
-          <Link href={customerRoutes.menu} className={LINK_BUTTON}>
+          <Link href={routes.menu} className={LINK_BUTTON}>
             {t("empty.toMenu")}
           </Link>
         </section>
@@ -202,7 +203,7 @@ export function CartScreen() {
                 <h3 className="font-semibold text-fg">{t("unknownOutcome.heading")}</h3>
                 <p className="text-sm text-fg-muted">{t("unknownOutcome.hint")}</p>
                 <Button onClick={() => void checkout.retry(cart, note)}>{t("unknownOutcome.retry")}</Button>
-                <Link href={customerRoutes.orders} className={`${LINK_BUTTON} ${QUIET_LINK}`}>
+                <Link href={routes.orders} className={`${LINK_BUTTON} ${QUIET_LINK}`}>
                   {t("unknownOutcome.checkOrders")}
                 </Link>
               </div>

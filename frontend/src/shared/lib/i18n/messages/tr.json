@@ -364,6 +364,10 @@
       "orders": "Siparişlerim"
     },
     "add": {
+      "quantity": "Ürün adedi",
+      "note": "Ürün notu",
+      "removeIngredient": "{name} çıkar",
+      "extraQuantity": "{name} adedi",
       "add": "Sepete ekle",
       "adding": "Ekleniyor…",
       "label": "{name} ürününü sepete ekle",
@@ -595,28 +599,5 @@
       "order": "Sipariş ayrıntısı",
       "entry": "Masa oturumu"
     }
-  },
-  "tableEntry": {
-    "heading": "Masana bağlanıyoruz",
-    "loading": "Masa oturumun açılıyor…",
-    "missing": "Bu bağlantıda masa kodu yok. Masandaki QR kodunu yeniden okut.",
-    "failed": "Masa oturumu açılamadı. QR kodu geçersiz, kapalı ya da süresi dolmuş olabilir. Masandaki QR kodunu yeniden okut.",
-    "rateLimited": "Çok fazla deneme yapıldı ya da bu masada şu an çok fazla kişi bağlı. Biraz bekleyip tekrar dene.",
-    "unavailable": "Şu an masa oturumu açılamıyor. Biraz sonra tekrar dene.",
-    "retry": "Tekrar dene"
-  },
-  "tempMenu": {
-    "notice": "Geçici menü: gerçek menü ekranı hazır olana kadar siparişi denemek için.",
-    "heading": "Menü",
-    "loading": "Menü yükleniyor…",
-    "empty": "Menüde şu an ürün yok.",
-    "unavailable": "Şu an sipariş edilemiyor",
-    "noPrice": "Fiyat belirsiz",
-    "problems": {
-      "sessionEnded": "Masa oturumun sona erdi. Masandaki QR kodu yeniden okut.",
-      "unavailable": "Menü şu an alınamıyor. Biraz sonra tekrar dene.",
-      "noRestaurant": "Önce masandaki QR kodu okut."
-    },
-    "retry": "Tekrar dene"
   }
 }

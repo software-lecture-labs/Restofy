@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { useTranslations } from "next-intl";
 import { Button } from "@/shared/components/ui/button";
-import { customerRoutes } from "../config/routes";
+import { useCustomerRoutes } from "./customer-route-scope";
 import { useOrders } from "../hooks/use-orders";
 import type { OrderView } from "../model/types";
 import { CustomerShell } from "./customer-shell";
@@ -16,6 +16,7 @@ const VIEWS: OrderView[] = ["active", "completed", "cancelled"];
 
 /** The guest's own orders of this table session, by status group. Active orders refresh by themselves. */
 export function OrdersScreen() {
+  const routes = useCustomerRoutes();
   const t = useTranslations("order.orders");
   const [view, setView] = useState<OrderView>("active");
   const { state, reload } = useOrders(view);
@@ -44,7 +45,7 @@ export function OrdersScreen() {
           <p className="text-fg-muted">{t(`empty.${view}`)}</p>
           {view === "active" ? (
             <Link
-              href={customerRoutes.menu}
+              href={routes.menu}
               className="inline-flex h-12 w-full items-center justify-center rounded-2xl bg-brand px-6 text-base font-semibold text-brand-fg hover:bg-brand-hover focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand"
             >
               {t("empty.toMenu")}

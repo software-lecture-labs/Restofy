@@ -1,13 +1,16 @@
 import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "@/shared/lib/api";
+import { emptyCart } from "@test/order-fixtures";
 import { detail } from "../testing/fixtures";
 import { renderMenu } from "../testing/render-menu";
 
 vi.mock("../api/menu-api", () => ({ fetchProduct: vi.fn() }));
+vi.mock("@/features/order/api/order-api", () => ({ addCartItem: vi.fn(), getCart: vi.fn() }));
 vi.mock("@/shared/lib/theme/actions", () => ({ setTheme: vi.fn() }));
 
 import { fetchProduct } from "../api/menu-api";
+import { addCartItem, getCart } from "@/features/order/api/order-api";
 import { ProductDetailScreen } from "./product-detail-screen";
 
 const mocked = vi.mocked(fetchProduct);
@@ -18,6 +21,8 @@ function show() {
 
 beforeEach(() => {
   mocked.mockReset();
+  vi.mocked(addCartItem).mockReset().mockResolvedValue(emptyCart());
+  vi.mocked(getCart).mockReset().mockResolvedValue(emptyCart());
 });
 
 describe("ProductDetailScreen", () => {
@@ -71,6 +76,32 @@ describe("ProductDetailScreen", () => {
     mocked.mockResolvedValue(detail({ availability: "OUT_OF_STOCK", canOrder: false }));
     show();
     expect(await screen.findByText("Tükendi")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /sepete ekle/i })).not.toBeInTheDocument();
+  });
+
+  it("sends the selected options and quantity to Order and links back to this menu", async () => {
+    const restaurant = "11111111-1111-4111-8111-111111111111";
+    mocked.mockResolvedValue(detail());
+    renderMenu(<ProductDetailScreen restaurantRef={restaurant} productId="p1" />);
+    const add = await screen.findByRole("button", { name: /sepete ekle/i });
+
+    expect(screen.getByRole("link", { name: "Sepet" })).toHaveAttribute("href", `/table/cart?menu=${restaurant}`);
+    fireEvent.click(screen.getByRole("checkbox", { name: "Soğan çıkar" }));
+    fireEvent.change(screen.getByRole("spinbutton", { name: "Ekstra pilav adedi" }), { target: { value: "3" } });
+    expect(add).toBeDisabled();
+    fireEvent.change(screen.getByRole("spinbutton", { name: "Ekstra pilav adedi" }), { target: { value: "2" } });
+    fireEvent.change(screen.getByRole("spinbutton", { name: "Ürün adedi" }), { target: { value: "2" } });
+    fireEvent.change(screen.getByRole("textbox", { name: "Ürün notu" }), { target: { value: "  Az pişmiş  " } });
+    fireEvent.click(add);
+
+    expect(await screen.findByText("Izgara Köfte sepete eklendi.")).toBeInTheDocument();
+    expect(addCartItem).toHaveBeenCalledWith({
+      productId: "p1",
+      quantity: 2,
+      removedIngredientIds: ["i1"],
+      extras: [{ ingredientId: "e1", quantity: 2 }],
+      note: "Az pişmiş",
+    }, expect.any(String));
   });
 
   it("explains a 404 without claiming which cause it was", async () => {

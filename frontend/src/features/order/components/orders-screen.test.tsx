@@ -71,7 +71,7 @@ describe("OrdersScreen", () => {
     renderWithIntl(<OrdersScreen />);
 
     expect(await screen.findByText("Şu an aktif siparişin yok.")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Menüye git" })).toHaveAttribute("href", "/table/menu");
+    expect(screen.getByRole("link", { name: "Menüye git" })).toHaveAttribute("href", "/menu");
 
     fireEvent.click(screen.getByRole("button", { name: "Tamamlanan" }));
     expect(await screen.findByText("Tamamlanmış siparişin yok.")).toBeInTheDocument();

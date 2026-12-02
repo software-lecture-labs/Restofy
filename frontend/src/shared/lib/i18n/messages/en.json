@@ -364,6 +364,10 @@
       "orders": "My orders"
     },
     "add": {
+      "quantity": "Product quantity",
+      "note": "Item note",
+      "removeIngredient": "Remove {name}",
+      "extraQuantity": "{name} quantity",
       "add": "Add to cart",
       "adding": "Adding…",
       "label": "Add {name} to the cart",
@@ -595,28 +599,5 @@
       "order": "Order details",
       "entry": "Table session"
     }
-  },
-  "tableEntry": {
-    "heading": "Connecting to your table",
-    "loading": "Opening your table session…",
-    "missing": "This link has no table code. Scan the QR code at your table again.",
-    "failed": "The table session could not be opened. The QR code may be invalid, closed or expired. Scan the QR code at your table again.",
-    "rateLimited": "Too many attempts were made or too many people are connected to this table. Wait a moment and try again.",
-    "unavailable": "The table session cannot be opened right now. Try again shortly.",
-    "retry": "Try again"
-  },
-  "tempMenu": {
-    "notice": "Temporary menu: only to try ordering until the real menu screen is ready.",
-    "heading": "Menu",
-    "loading": "Loading the menu…",
-    "empty": "There are no products on the menu right now.",
-    "unavailable": "Cannot be ordered right now",
-    "noPrice": "Price unknown",
-    "problems": {
-      "sessionEnded": "Your table session has ended. Scan the QR code at your table again.",
-      "unavailable": "The menu cannot be loaded right now. Try again shortly.",
-      "noRestaurant": "Scan the QR code at your table first."
-    },
-    "retry": "Try again"
   }
 }

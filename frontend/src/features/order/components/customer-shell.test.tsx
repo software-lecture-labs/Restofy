@@ -6,18 +6,20 @@ import { ApiError } from "@/shared/lib/api";
 import { announceCartCount } from "../model/cart-events";
 
 const api = vi.hoisted(() => ({ getCart: vi.fn() }));
-const navigation = vi.hoisted(() => ({ pathname: "/table/menu" }));
+const navigation = vi.hoisted(() => ({ pathname: "/menu", menu: "" }));
 
 vi.mock("../api/order-api", () => api);
-vi.mock("next/navigation", () => ({ usePathname: () => navigation.pathname }));
+vi.mock("next/navigation", () => ({ usePathname: () => navigation.pathname, useSearchParams: () => new URLSearchParams({ menu: navigation.menu }) }));
 vi.mock("@/shared/lib/theme/actions", () => ({ setTheme: vi.fn() }));
 
 import { CartLink } from "./cart-link";
+import { CustomerRouteScope } from "./customer-route-scope";
 import { CustomerShell } from "./customer-shell";
 
 beforeEach(() => {
   vi.clearAllMocks();
-  navigation.pathname = "/table/menu";
+  navigation.pathname = "/menu";
+  navigation.menu = "";
   api.getCart.mockResolvedValue(emptyCart());
 });
 
@@ -31,15 +33,26 @@ describe("CustomerShell", () => {
 
     expect(screen.getByRole("link", { name: "İçeriğe geç" })).toHaveAttribute("href", "#content");
     const nav = screen.getByRole("navigation", { name: "Müşteri menüsü" });
-    expect(nav.querySelector('a[href="/table/menu"]')).not.toBeNull();
+    expect(nav.querySelector('a[href="/menu"]')).not.toBeNull();
     expect(nav.querySelector('a[href="/table/cart"]')).not.toBeNull();
     expect(nav.querySelector('a[href="/table/orders"]')).not.toBeNull();
     expect(screen.getByRole("main")).toHaveTextContent("içerik");
     await screen.findByRole("link", { name: "Sepet" });
   });
 
+  it("keeps the restaurant menu in navigation after opening an Order page", () => {
+    const restaurant = "11111111-1111-4111-8111-111111111111";
+    navigation.menu = restaurant;
+    navigation.pathname = "/table/orders";
+    renderWithIntl(<CustomerRouteScope><CustomerShell>x</CustomerShell></CustomerRouteScope>);
+
+    expect(screen.getByRole("link", { name: "Menü" })).toHaveAttribute("href", `/menu/${restaurant}`);
+    expect(screen.getByRole("link", { name: "Sepet" })).toHaveAttribute("href", `/table/cart?menu=${restaurant}`);
+    expect(screen.getByRole("link", { name: "Siparişlerim" })).toHaveAttribute("aria-current", "page");
+  });
+
   it.each([
-    ["/table/menu", "Menü"],
+    ["/menu", "Menü"],
     ["/table/cart", "Sepet"],
     ["/table/orders", "Siparişlerim"],
     ["/table/orders/11111111-1111-4111-8111-111111111111", "Siparişlerim"],

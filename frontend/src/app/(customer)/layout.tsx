@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
-import type { ReactNode } from "react";
+import { Suspense, type ReactNode } from "react";
+import { CustomerRouteScope } from "@/features/order";
 
 /** Table, cart and order pages are private to the guest at the table: never indexed, never in a sitemap. */
 export const metadata: Metadata = {
@@ -8,5 +9,9 @@ export const metadata: Metadata = {
 };
 
 export default function CustomerLayout({ children }: Readonly<{ children: ReactNode }>) {
-  return children;
+  return (
+    <Suspense>
+      <CustomerRouteScope>{children}</CustomerRouteScope>
+    </Suspense>
+  );
 }

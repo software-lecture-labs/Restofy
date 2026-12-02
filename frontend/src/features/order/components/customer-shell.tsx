@@ -6,11 +6,12 @@ import type { ReactNode } from "react";
 import { useTranslations } from "next-intl";
 import { RestofyLogo } from "@/shared/components/brand/restofy-logo";
 import { ThemeToggle } from "@/shared/components/theme/theme-toggle";
-import { customerRoutes } from "../config/routes";
+import { useCustomerRoutes } from "./customer-route-scope";
 import { CartLink, NAV_LINK } from "./cart-link";
 
 /** The frame of the customer screens: skip link, logo, navigation (menu, cart, orders) and the theme switch. */
 export function CustomerShell({ children }: Readonly<{ children: ReactNode }>) {
+  const routes = useCustomerRoutes();
   const t = useTranslations("order.nav");
   const pathname = usePathname();
   const current = (path: string) => (pathname === path || pathname.startsWith(`${path}/`) ? "page" : undefined);
@@ -25,15 +26,15 @@ export function CustomerShell({ children }: Readonly<{ children: ReactNode }>) {
       </a>
       <header className="border-b border-line bg-surface">
         <div className="mx-auto flex max-w-3xl flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-3">
-          <Link href={customerRoutes.menu} className="shrink-0 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand">
+          <Link href={routes.menu} className="shrink-0 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand">
             <RestofyLogo className="h-auto w-28" />
           </Link>
           <nav aria-label={t("label")} className="order-last flex w-full flex-wrap items-center gap-1 sm:order-none sm:w-auto">
-            <Link href={customerRoutes.menu} className={NAV_LINK} aria-current={current(customerRoutes.menu)}>
+            <Link href={routes.menu} className={NAV_LINK} aria-current={current(routes.menu)}>
               {t("menu")}
             </Link>
             <CartLink />
-            <Link href={customerRoutes.orders} className={NAV_LINK} aria-current={current(customerRoutes.orders)}>
+            <Link href={routes.orders} className={NAV_LINK} aria-current={current("/table/orders")}>
               {t("orders")}
             </Link>
           </nav>

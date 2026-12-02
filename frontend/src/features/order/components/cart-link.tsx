@@ -5,7 +5,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { useTranslations } from "next-intl";
 import * as orderApi from "../api/order-api";
-import { customerRoutes } from "../config/routes";
+import { useCustomerRoutes } from "./customer-route-scope";
 import { onCartCount, unitCount } from "../model/cart-events";
 
 export const NAV_LINK =
@@ -15,20 +15,25 @@ export const NAV_LINK =
  * The link to the cart with the number of units in it. The number is read once from the Order service and then follows
  * the changes the cart screen and the add-to-cart buttons announce. A failed read just shows no number.
  */
-export function CartLink() {
+export function CartLink({ href }: Readonly<{ href?: string }> = {}) {
   const t = useTranslations("order.nav");
   const pathname = usePathname();
+  const routes = useCustomerRoutes();
   const [count, setCount] = useState(0);
 
   useEffect(() => {
     let active = true;
+    let changed = false;
+    const stop = onCartCount((latest) => {
+      changed = true;
+      setCount(latest);
+    });
     orderApi
       .getCart()
       .then((cart) => {
-        if (active) setCount(unitCount(cart));
+        if (active && !changed) setCount(unitCount(cart));
       })
       .catch(() => undefined);
-    const stop = onCartCount(setCount);
     return () => {
       active = false;
       stop();
@@ -37,9 +42,9 @@ export function CartLink() {
 
   return (
     <Link
-      href={customerRoutes.cart}
+      href={href ?? routes.cart}
       className={NAV_LINK}
-      aria-current={pathname === customerRoutes.cart ? "page" : undefined}
+      aria-current={pathname === "/table/cart" ? "page" : undefined}
       aria-label={count > 0 ? t("cartWithCount", { count }) : t("cart")}
     >
       {t("cart")}

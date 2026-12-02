@@ -84,7 +84,7 @@ describe("CartScreen — reading the cart", () => {
     renderWithIntl(<CartScreen />);
 
     expect(await screen.findByText("Sepetin boş")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Menüye git" })).toHaveAttribute("href", "/table/menu");
+    expect(screen.getByRole("link", { name: "Menüye git" })).toHaveAttribute("href", "/menu");
     expect(screen.queryByRole("button", { name: "Siparişi ver" })).not.toBeInTheDocument();
   });
 

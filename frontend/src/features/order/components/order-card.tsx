@@ -2,13 +2,14 @@
 
 import Link from "next/link";
 import { useFormatter, useTranslations } from "next-intl";
-import { customerRoutes } from "../config/routes";
+import { useCustomerRoutes } from "./customer-route-scope";
 import { useMoney } from "../hooks/use-money";
 import type { OrderSummary } from "../model/types";
 import { FulfillmentBadge } from "./status-badge";
 
 /** One row of the order list: number, status, size, amount and time. The whole card opens the order. */
 export function OrderCard({ order }: Readonly<{ order: OrderSummary }>) {
+  const routes = useCustomerRoutes();
   const t = useTranslations("order.orders.card");
   const format = useFormatter();
   const money = useMoney();
@@ -16,7 +17,7 @@ export function OrderCard({ order }: Readonly<{ order: OrderSummary }>) {
   return (
     <li>
       <Link
-        href={customerRoutes.order(order.orderId)}
+        href={routes.order(order.orderId)}
         aria-label={t("details", { orderNo: order.orderNo })}
         className="flex flex-col gap-2 rounded-2xl border border-line bg-surface p-4 hover:border-brand focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
       >

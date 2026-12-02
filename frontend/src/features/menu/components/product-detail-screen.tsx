@@ -1,8 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { useLocale } from "next-intl";
-import { useCallback, type ReactNode } from "react";
+import { useLocale, useTranslations } from "next-intl";
+import { useCallback, useState, type ReactNode } from "react";
+import { AddToCartButton, CustomerOrderLinks, MAX_ITEM_QUANTITY, MAX_TEXT_LENGTH } from "@/features/order";
 import { fetchProduct } from "../api/menu-api";
 import { useRemote } from "../hooks/use-remote";
 import { useMenuText } from "../i18n/use-menu-text";
@@ -17,6 +18,11 @@ import { ProductDetailSkeleton } from "./skeletons";
 import { SecondaryLink, StatePanel } from "./state-panel";
 
 type Props = Readonly<{ restaurantRef: string; productId: string }>;
+const FIELD = "min-h-11 rounded-lg border border-line bg-surface px-3 text-fg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand";
+
+function validQuantity(value: number, min: number, max: number) {
+  return Number.isInteger(value) && value >= min && value <= max;
+}
 
 function Section({ title, children }: Readonly<{ title: string; children: ReactNode }>) {
   return (
@@ -38,9 +44,18 @@ function Fact({ label, value }: Readonly<{ label: string; value: string }>) {
 
 function DetailBody({ product }: Readonly<{ product: ProductDetail }>) {
   const t = useMenuText();
+  const orderText = useTranslations("order.add");
   const locale = useLocale();
   const view = availabilityView(product.availability, product.canOrder);
   const orderable = view === "available";
+  const [quantity, setQuantity] = useState(1);
+  const [removed, setRemoved] = useState<string[]>([]);
+  const [extraQuantities, setExtraQuantities] = useState<Record<string, number>>({});
+  const [note, setNote] = useState("");
+  const extras = product.extras
+    .map(({ id, maxQuantity }) => ({ ingredientId: id, quantity: extraQuantities[id] ?? 0, maxQuantity }));
+  const selectionValid = validQuantity(quantity, 1, MAX_ITEM_QUANTITY)
+    && extras.every((extra) => validQuantity(extra.quantity, 0, extra.maxQuantity));
   const facts: [string, string][] = [];
   if (product.calories !== null) facts.push([t("detail.calories"), t("detail.caloriesValue", { value: formatNumber(product.calories, locale) })]);
   if (product.weightGrams !== null) facts.push([t("detail.weight"), t("detail.weightValue", { value: formatWeight(product.weightGrams, locale) })]);
@@ -91,7 +106,24 @@ function DetailBody({ product }: Readonly<{ product: ProductDetail }>) {
               {product.includedIngredients.map((i) => (
                 <li key={i.id} className="rounded-full border border-line px-3 py-1 text-sm text-fg">
                   {i.name}
-                  <span className="ml-1.5 text-xs text-fg-muted">{i.removable ? `· ${t("detail.removable")}` : `· ${t("detail.fixed")}`}</span>
+                  {orderable && i.removable ? (
+                    <label className="ml-2 inline-flex min-h-11 items-center gap-2 text-sm text-fg-muted">
+                      <input
+                        type="checkbox"
+                        className="size-4 accent-brand"
+                        checked={removed.includes(i.id)}
+                        onChange={(event) => {
+                          const checked = event.currentTarget.checked;
+                          setRemoved((current) => checked ? [...current, i.id] : current.filter((id) => id !== i.id));
+                        }}
+                      />
+                      {orderText("removeIngredient", { name: i.name })}
+                    </label>
+                  ) : (
+                    <span className="ml-1.5 text-xs text-fg-muted">
+                      {i.removable ? t("detail.removable") : t("detail.fixed")}
+                    </span>
+                  )}
                 </li>
               ))}
             </ul>
@@ -106,9 +138,25 @@ function DetailBody({ product }: Readonly<{ product: ProductDetail }>) {
                     {e.name}
                     <span className="block text-xs text-fg-muted">{t("detail.extraMax", { max: e.maxQuantity })}</span>
                   </span>
-                  <span className="font-semibold tabular-nums text-fg">
-                    {e.priceDelta === 0 ? t("detail.extraNoCharge") : formatPriceDelta(e.priceDelta, product.currency, locale)}
-                  </span>
+                  <div className="flex flex-wrap items-center justify-end gap-3">
+                    <span className="font-semibold tabular-nums text-fg">
+                      {e.priceDelta === 0 ? t("detail.extraNoCharge") : formatPriceDelta(e.priceDelta, product.currency, locale)}
+                    </span>
+                    {orderable && (
+                      <input
+                        type="number"
+                        aria-label={orderText("extraQuantity", { name: e.name })}
+                        className={`${FIELD} w-20`}
+                        min={0}
+                        max={e.maxQuantity}
+                        value={Number.isNaN(extraQuantities[e.id]) ? "" : (extraQuantities[e.id] ?? 0)}
+                        onChange={(event) => {
+                          const amount = event.currentTarget.valueAsNumber;
+                          setExtraQuantities((current) => ({ ...current, [e.id]: amount }));
+                        }}
+                      />
+                    )}
+                  </div>
                 </li>
               ))}
             </ul>
@@ -122,6 +170,42 @@ function DetailBody({ product }: Readonly<{ product: ProductDetail }>) {
               ))}
             </dl>
           </Section>
+        )}
+        {orderable && (
+          <div className="space-y-4 border-t border-line pt-5">
+            <label className="flex flex-wrap items-center justify-between gap-3 text-sm font-medium">
+              {orderText("quantity")}
+              <input
+                type="number"
+                className={`${FIELD} w-20`}
+                min={1}
+                max={MAX_ITEM_QUANTITY}
+                value={Number.isNaN(quantity) ? "" : quantity}
+                onChange={(event) => setQuantity(event.currentTarget.valueAsNumber)}
+              />
+            </label>
+            <label className="grid gap-2 text-sm font-medium">
+              {orderText("note")}
+              <textarea
+                className={`${FIELD} py-2`}
+                maxLength={MAX_TEXT_LENGTH}
+                rows={2}
+                value={note}
+                onChange={(event) => setNote(event.currentTarget.value)}
+              />
+            </label>
+            <AddToCartButton
+              productId={product.id}
+              productName={product.name}
+              quantity={quantity}
+              customization={{
+                removedIngredientIds: removed,
+                extras: extras.filter((extra) => extra.quantity > 0).map(({ ingredientId, quantity }) => ({ ingredientId, quantity })),
+                note: note.trim() || undefined,
+              }}
+              disabled={!selectionValid}
+            />
+          </div>
         )}
       </div>
     </article>
@@ -147,7 +231,12 @@ export function ProductDetailScreen({ restaurantRef, productId }: Props) {
         {t("detail.back")}
       </Link>
       {product.loading && <ProductDetailSkeleton />}
-      {product.data && <DetailBody product={product.data} />}
+      {product.data && (
+        <>
+          <CustomerOrderLinks restaurantRef={restaurantRef} />
+          <DetailBody key={`${restaurantRef}:${productId}`} product={product.data} />
+        </>
+      )}
       {kind === "session" && (
         <StatePanel
           role="alert"

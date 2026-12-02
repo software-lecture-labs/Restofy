@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useFormatter, useTranslations } from "next-intl";
 import { Button } from "@/shared/components/ui/button";
-import { customerRoutes } from "../config/routes";
+import { useCustomerRoutes } from "./customer-route-scope";
 import { useMoney } from "../hooks/use-money";
 import { useOrderDetail } from "../hooks/use-order-detail";
 import type { OrderDetail, OrderItem } from "../model/types";
@@ -79,6 +79,7 @@ function Amounts({ order }: Readonly<{ order: OrderDetail }>) {
  * with the means to cancel it while that is still possible. It refreshes by itself until the order is finished.
  */
 export function OrderDetailScreen({ orderId }: Readonly<{ orderId: string }>) {
+  const routes = useCustomerRoutes();
   const t = useTranslations("order.detail");
   const tStatus = useTranslations("order.status.fulfillmentHint");
   const tCancellations = useTranslations("order.detail.cancellations");
@@ -178,7 +179,7 @@ export function OrderDetailScreen({ orderId }: Readonly<{ orderId: string }>) {
 
   return (
     <CustomerShell>
-      <Link href={customerRoutes.orders} className={BACK_LINK}>
+      <Link href={routes.orders} className={BACK_LINK}>
         ← {t("back")}
       </Link>
       {body()}
