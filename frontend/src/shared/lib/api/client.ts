@@ -93,15 +93,28 @@ async function change(method: ChangingMethod, path: string, body: unknown): Prom
   return attempt();
 }
 
-export async function apiRequest<T = void>(path: string, { method = "GET", body }: RequestOptions = {}): Promise<T> {
-  const response = method === "GET" ? await send(path, { method }) : await change(method, path, body);
+/** Lets an answer through, or turns a refused one into an ApiError. */
+async function accepted(path: string, response: Response): Promise<Response> {
   if (!response.ok) {
     // The body of an error is never read; closing it lets the connection finish, so the page can settle.
     await response.body?.cancel().catch(() => undefined);
     throw new ApiError(response.status, retryAfterOf(response));
   }
-
   if (CSRF_ROTATING_PATHS.some((prefix) => path.startsWith(prefix))) csrfToken = null;
+  return response;
+}
+
+export async function apiRequest<T = void>(path: string, { method = "GET", body }: RequestOptions = {}): Promise<T> {
+  const response = await accepted(
+    path,
+    method === "GET" ? await send(path, { method }) : await change(method, path, body),
+  );
   if (response.status === 204) return undefined as T;
   return (await response.json()) as T;
+}
+
+/** Reads a file the service makes, such as an image. */
+export async function apiFile(path: string): Promise<Blob> {
+  const response = await accepted(path, await send(path, { method: "GET" }));
+  return response.blob();
 }

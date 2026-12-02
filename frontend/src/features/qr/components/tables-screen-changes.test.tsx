@@ -11,6 +11,10 @@ const api = vi.hoisted(() => ({
   createTable: vi.fn(),
   updateTable: vi.fn(),
   setTableActive: vi.fn(),
+  createQrCode: vi.fn(),
+  rotateQrCode: vi.fn(),
+  setQrCodeActive: vi.fn(),
+  readQrImage: vi.fn(),
 }));
 const role = vi.hoisted(() => ({ current: "ADMIN" as string | null }));
 vi.mock("../api/tables-api", () => api);
@@ -237,9 +241,10 @@ describe("the stage with motion", () => {
     await act(async () => {});
     act(() => void vi.advanceTimersByTime(2500));
     api.setTableActive.mockResolvedValue(table("4", { version: 1 }));
-    press("Masa 4: Aktif et");
+    // Inside act, so that the timer that seats the guests is set before the clock moves on.
+    await act(async () => press("Masa 4: Aktif et"));
     const item = () => screen.getByRole("heading", { level: 2, name: "Masa 4" }).closest("li");
-    await waitFor(() => expect(item()).toHaveClass("enter"));
+    expect(item()).toHaveClass("enter");
     act(() => void vi.advanceTimersByTime(1500));
     expect(item()).not.toHaveClass("enter");
   });
@@ -335,7 +340,9 @@ describe("a table", () => {
   it("is switched off in the list, where a passive one can be woken or edited", async () => {
     await open([table("4")]);
     press("Liste görünümü");
-    expect(screen.queryByRole("button", { name: "Masa 4: Diğer işlemler" })).not.toBeInTheDocument();
+    press("Masa 4: Diğer işlemler");
+    expect(screen.queryByRole("button", { name: /Kullanıma kapat/ })).not.toBeInTheDocument();
+    fireEvent.keyDown(document, { key: "Escape" });
     api.setTableActive.mockResolvedValue(table("4", { status: "passive", version: 1 }));
     fireEvent.click(screen.getByRole("switch", { name: "Masa 4: kullanıma açık" }));
     expect(await screen.findByText("Masa kullanıma kapatıldı")).toBeInTheDocument();
@@ -372,5 +379,164 @@ describe("all tables", () => {
     press("Tümünü yenile");
     expect(await screen.findByRole("alert")).toBeInTheDocument();
     expect(screen.queryByText("Masalar güncellendi")).not.toBeInTheDocument();
+  });
+});
+
+describe("the QR code of a table", () => {
+  const active = { id: "qr", status: "active", version: 0 } as const;
+  const inactive = { id: "qr", status: "inactive", version: 1 } as const;
+  const saved = vi.fn();
+
+  beforeEach(() => {
+    URL.createObjectURL = vi.fn(() => "blob:qr");
+    URL.revokeObjectURL = vi.fn();
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) {
+      saved(this.download);
+    });
+    api.readQrImage.mockResolvedValue(new Blob(["png"], { type: "image/png" }));
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("is created for a table that has none", async () => {
+    api.readQrCode.mockResolvedValue(null);
+    await open([table("4")]);
+    await card("Masa 4").findByText("QR yok");
+    api.createQrCode.mockResolvedValue(active);
+    press("Masa 4: QR oluştur");
+    expect(await screen.findByText("QR oluşturuldu")).toBeInTheDocument();
+    expect(card("Masa 4").getByText("QR aktif")).toBeInTheDocument();
+    expect(api.createQrCode).toHaveBeenCalledWith("id-4");
+    expect(button("Masa 4: QR önizle")).toBeInTheDocument();
+  });
+
+  it("is shown in a window and saved from there", async () => {
+    await open([table("4")]);
+    await card("Masa 4").findByText("QR aktif");
+    press("Masa 4: QR önizle");
+    const dialog = within(screen.getByRole("dialog", { name: "Masa 4" }));
+    expect(await dialog.findByRole("img", { name: "Masa 4 QR kodu" })).toHaveAttribute("src", "blob:qr");
+    expect(dialog.getByText("QR aktif.")).toBeInTheDocument();
+    expect(api.readQrImage).toHaveBeenCalledWith("id-4", active, "image");
+
+    fireEvent.click(dialog.getByRole("button", { name: "QR indir" }));
+    expect(saved).toHaveBeenCalledWith("masa-4-qr.png");
+    expect(api.readQrImage).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(dialog.getByRole("button", { name: "Kapat" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:qr");
+  });
+
+  it("says why it cannot be shown", async () => {
+    await open([table("4")]);
+    await card("Masa 4").findByText("QR aktif");
+    api.readQrImage.mockRejectedValue(new ApiError(503));
+    api.readTable.mockResolvedValue(table("4"));
+    press("Masa 4: QR önizle");
+    const dialog = within(screen.getByRole("dialog", { name: "Masa 4" }));
+    expect(await dialog.findByText(/Servis şu anda yanıt vermiyor/)).toBeInTheDocument();
+    expect(dialog.queryByRole("button", { name: "QR indir" })).not.toBeInTheDocument();
+  });
+
+  it("is downloaded from the card under the number of the table", async () => {
+    await open([table("Bahçe 1")]);
+    await card("Bahçe 1").findByText("QR aktif");
+    press("Bahçe 1: QR indir");
+    await waitFor(() => expect(saved).toHaveBeenCalledWith("masa-Bahçe-1-qr.png"));
+    expect(api.readQrImage).toHaveBeenCalledWith("id-Bahçe 1", active, "download");
+  });
+
+  it("is renewed only once that is confirmed", async () => {
+    await open([table("4")]);
+    await card("Masa 4").findByText("QR aktif");
+    press("Masa 4: Diğer işlemler");
+    press("QR'ı yenile");
+    const dialog = within(screen.getByRole("dialog", { name: "QR yenilensin mi?" }));
+    expect(dialog.getByText(/Basılı QR artık çalışmaz/)).toBeInTheDocument();
+    fireEvent.click(dialog.getByRole("button", { name: "Vazgeç" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(api.rotateQrCode).not.toHaveBeenCalled();
+
+    api.rotateQrCode.mockResolvedValue({ id: "qr-2", status: "active", version: 0 });
+    press("Masa 4: Diğer işlemler");
+    press("QR'ı yenile");
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "QR'ı yenile" }));
+    expect(await screen.findByText("QR yenilendi")).toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(api.rotateQrCode).toHaveBeenCalledWith("id-4", active);
+  });
+
+  it("is turned off and on", async () => {
+    await open([table("4")]);
+    await card("Masa 4").findByText("QR aktif");
+    api.setQrCodeActive.mockResolvedValue(inactive);
+    press("Masa 4: Diğer işlemler");
+    press("QR'ı kapat");
+    expect(await screen.findByText("QR kapatıldı")).toBeInTheDocument();
+    expect(card("Masa 4").getByText("QR kapalı")).toBeInTheDocument();
+
+    press("Masa 4: Diğer işlemler");
+    expect(screen.queryByRole("button", { name: "QR'ı yenile" })).not.toBeInTheDocument();
+    api.setQrCodeActive.mockResolvedValue({ ...active, version: 2 });
+    press("QR'ı aç");
+    expect(await screen.findByText("QR açıldı")).toBeInTheDocument();
+    expect(api.setQrCodeActive.mock.calls).toEqual([
+      ["id-4", active, false],
+      ["id-4", inactive, true],
+    ]);
+  });
+
+  it("is read again, not made again, when the answer was lost", async () => {
+    api.readQrCode.mockResolvedValue(null);
+    await open([table("4")]);
+    await card("Masa 4").findByText("QR yok");
+    api.createQrCode.mockRejectedValue(new ApiError(0));
+    api.readTable.mockResolvedValue(table("4"));
+    api.readQrCode.mockResolvedValue(active);
+    press("Masa 4: QR oluştur");
+    expect(await screen.findByRole("alert")).toBeInTheDocument();
+    expect(await card("Masa 4").findByText("QR aktif")).toBeInTheDocument();
+    expect(api.createQrCode).toHaveBeenCalledTimes(1);
+  });
+
+  it("is made when a passive table without one is woken", async () => {
+    api.readQrCode.mockResolvedValue(null);
+    await open([table("4", { status: "passive" })]);
+    await card("Masa 4").findByText("QR yok");
+    expect(screen.queryByRole("button", { name: "Masa 4: QR oluştur" })).not.toBeInTheDocument();
+    api.setTableActive.mockResolvedValue(table("4", { version: 1 }));
+    api.createQrCode.mockResolvedValue(active);
+    press("Masa 4: QR oluştur ve aktif et");
+    expect(await screen.findByText("QR oluşturuldu, masa aktif")).toBeInTheDocument();
+    expect(api.setTableActive).toHaveBeenCalledWith(table("4", { status: "passive" }), true);
+    expect(card("Masa 4").getByText("QR aktif")).toBeInTheDocument();
+  });
+
+  it("is turned on when a passive table is woken", async () => {
+    api.readQrCode.mockResolvedValue(inactive);
+    await open([table("4", { status: "passive" })]);
+    await card("Masa 4").findByText("QR kapalı");
+    press("Masa 4: Diğer işlemler");
+    expect(screen.getByRole("button", { name: "QR önizle" })).toBeInTheDocument();
+    fireEvent.keyDown(document, { key: "Escape" });
+    api.setTableActive.mockResolvedValue(table("4", { version: 1 }));
+    api.setQrCodeActive.mockResolvedValue({ ...active, version: 2 });
+    press("Masa 4: QR'ı aç ve aktif et");
+    expect(await screen.findByText("Masa aktif")).toBeInTheDocument();
+    expect(api.setQrCodeActive).toHaveBeenCalledWith("id-4", inactive, true);
+    expect(card("Masa 4").getByText("QR aktif")).toBeInTheDocument();
+  });
+
+  it("is offered in the list as on the card", async () => {
+    api.readQrCode.mockResolvedValue(null);
+    await open([table("4")]);
+    press("Liste görünümü");
+    api.createQrCode.mockResolvedValue(active);
+    fireEvent.click(await screen.findByRole("button", { name: "Masa 4: QR oluştur" }));
+    expect(await screen.findByText("QR oluşturuldu")).toBeInTheDocument();
+    expect(button("Masa 4: QR indir")).toBeInTheDocument();
   });
 });

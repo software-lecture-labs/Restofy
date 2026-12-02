@@ -1,11 +1,23 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const apiRequest = vi.hoisted(() => vi.fn());
+const apiFile = vi.hoisted(() => vi.fn());
 const withStaffSession = vi.hoisted(() => vi.fn((action: () => unknown) => action()));
-vi.mock("@/shared/lib/api", () => ({ apiRequest }));
+vi.mock("@/shared/lib/api", () => ({ apiRequest, apiFile }));
 vi.mock("@/features/auth", () => ({ withStaffSession }));
 
-import { createTable, listTables, readQrCode, readTable, setTableActive, updateTable } from "./tables-api";
+import {
+  createQrCode,
+  createTable,
+  listTables,
+  readQrCode,
+  readQrImage,
+  readTable,
+  rotateQrCode,
+  setQrCodeActive,
+  setTableActive,
+  updateTable,
+} from "./tables-api";
 
 const table = (id: string) => ({
   id,
@@ -19,6 +31,7 @@ const table = (id: string) => ({
 
 beforeEach(() => {
   apiRequest.mockReset();
+  apiFile.mockReset();
   withStaffSession.mockClear();
 });
 
@@ -102,5 +115,67 @@ describe("readQrCode", () => {
     expect(await readQrCode("t/1")).toEqual({ id: "q1", status: "active", version: 2 });
     expect(apiRequest).toHaveBeenCalledWith("/api/v1/qr/tables/t%2F1/qr-codes?page=0&size=20");
     expect(withStaffSession).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("the QR code of a table", () => {
+  const code = { id: "q/1", status: "active", version: 3 } as const;
+  const created = {
+    id: "q2",
+    restaurantId: "r1",
+    tableId: "t/1",
+    status: "ACTIVE",
+    version: 0,
+    issuedAt: "2026-12-02T10:00:00Z",
+    expiresAt: null,
+    qrToken: "secret-token",
+  };
+
+  it("is created without keeping the secret inside it", async () => {
+    apiRequest.mockResolvedValueOnce(created);
+    const made = await createQrCode("t/1");
+    expect(made).toEqual({ id: "q2", status: "active", version: 0 });
+    expect(JSON.stringify(made)).not.toContain("secret-token");
+    expect(apiRequest).toHaveBeenCalledWith("/api/v1/qr/tables/t%2F1/qr-codes", { method: "POST" });
+  });
+
+  it("is replaced by a new one only from the state the person saw", async () => {
+    apiRequest.mockResolvedValueOnce(created);
+    const made = await rotateQrCode("t/1", code);
+    expect(made).toEqual({ id: "q2", status: "active", version: 0 });
+    expect(JSON.stringify(made)).not.toContain("secret-token");
+    expect(apiRequest).toHaveBeenCalledWith("/api/v1/qr/tables/t%2F1/qr-codes/q%2F1/rotate", {
+      method: "POST",
+      body: { version: 3 },
+    });
+  });
+
+  it("is switched off and on only from the state the person saw", async () => {
+    apiRequest.mockResolvedValueOnce({ id: "q/1", status: "INACTIVE", version: 4 });
+    expect(await setQrCodeActive("t/1", code, false)).toEqual({ id: "q/1", status: "inactive", version: 4 });
+    expect(apiRequest).toHaveBeenCalledWith("/api/v1/qr/tables/t%2F1/qr-codes/q%2F1/active", {
+      method: "PATCH",
+      body: { isActive: false, version: 3 },
+    });
+  });
+
+  it("is read as an image to look at or to download", async () => {
+    const image = new Blob(["png"]);
+    apiFile.mockResolvedValue(image);
+    expect(await readQrImage("t/1", code, "image")).toBe(image);
+    expect(await readQrImage("t/1", code, "download")).toBe(image);
+    expect(apiFile.mock.calls.map(([path]) => path)).toEqual([
+      "/api/v1/qr/tables/t%2F1/qr-codes/q%2F1/image",
+      "/api/v1/qr/tables/t%2F1/qr-codes/q%2F1/download",
+    ]);
+  });
+
+  it("is always handled with the session of the person", async () => {
+    apiRequest.mockResolvedValue(created);
+    await createQrCode("t/1");
+    await rotateQrCode("t/1", code);
+    await setQrCodeActive("t/1", code, true);
+    await readQrImage("t/1", code, "image");
+    expect(withStaffSession).toHaveBeenCalledTimes(4);
   });
 });

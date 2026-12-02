@@ -1,11 +1,13 @@
 import { withStaffSession } from "@/features/auth";
-import { apiRequest } from "@/shared/lib/api";
-import { shownQrCode, type QrCode, type QrCodeResponse } from "../model/qr-code";
+import { apiFile, apiRequest } from "@/shared/lib/api";
+import { shownQrCode, toQrCode, type QrCode, type QrCodeResponse } from "../model/qr-code";
 import { toTable, type Table, type TableResponse, type TableValues } from "../model/table";
 
 const tables = "/api/v1/qr/tables";
 
 const pathOf = (id: string) => `${tables}/${encodeURIComponent(id)}`;
+const codesOf = (tableId: string) => `${pathOf(tableId)}/qr-codes`;
+const codePathOf = (tableId: string, { id }: QrCode) => `${codesOf(tableId)}/${encodeURIComponent(id)}`;
 
 const toRequest = ({ number, name, capacity }: TableValues) => ({
   tableNumber: number,
@@ -61,7 +63,33 @@ export async function setTableActive({ id, version }: Table, isActive: boolean):
 
 /** Reads the QR code a table shows. Only an administrator may ask. */
 export async function readQrCode(tableId: string): Promise<QrCode | null> {
-  const path = `${pathOf(tableId)}/qr-codes?page=0&size=20`;
+  const path = `${codesOf(tableId)}?page=0&size=20`;
   const { items } = await withStaffSession(() => apiRequest<QrCodePage>(path));
   return shownQrCode(items);
+}
+
+/** Gives a table a new code. The service refuses while the table is passive or already has one in use. */
+export async function createQrCode(tableId: string): Promise<QrCode> {
+  const path = codesOf(tableId);
+  return toQrCode(await withStaffSession(() => apiRequest<QrCodeResponse>(path, { method: "POST" })));
+}
+
+/** Replaces the code in use by a new one; the printed one stops working, open sessions go on. */
+export async function rotateQrCode(tableId: string, code: QrCode): Promise<QrCode> {
+  const path = `${codePathOf(tableId, code)}/rotate`;
+  const body = { version: code.version };
+  return toQrCode(await withStaffSession(() => apiRequest<QrCodeResponse>(path, { method: "POST", body })));
+}
+
+/** Switches a code off or on again from the state the person saw. */
+export async function setQrCodeActive(tableId: string, code: QrCode, isActive: boolean): Promise<QrCode> {
+  const path = `${codePathOf(tableId, code)}/active`;
+  const body = { isActive, version: code.version };
+  return toQrCode(await withStaffSession(() => apiRequest<QrCodeResponse>(path, { method: "PATCH", body })));
+}
+
+/** The printable image of a code, to look at or to save. */
+export async function readQrImage(tableId: string, code: QrCode, use: "image" | "download"): Promise<Blob> {
+  const path = `${codePathOf(tableId, code)}/${use}`;
+  return withStaffSession(() => apiFile(path));
 }

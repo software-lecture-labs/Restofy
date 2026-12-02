@@ -4,6 +4,7 @@ import { useLocale, useTranslations } from "next-intl";
 import { useEffect, useRef, useState } from "react";
 import { useStaffRole } from "@/features/auth";
 import { ActionButton } from "@/shared/components/ui/action-button";
+import { ConfirmDialog } from "@/shared/components/ui/confirm-dialog";
 import { EmptyState } from "@/shared/components/ui/empty-state";
 import { LineIcon } from "@/shared/components/ui/line-icon";
 import { Pagination } from "@/shared/components/ui/pagination";
@@ -19,12 +20,15 @@ import { Toast } from "@/shared/components/ui/toast";
 import { useBrowserSetting } from "@/shared/hooks/use-browser-setting";
 import { useReducedMotion } from "@/shared/hooks/use-reduced-motion";
 import { useToast } from "@/shared/hooks/use-toast";
+import { useQrChanges } from "../hooks/use-qr-changes";
 import { useQrCodes } from "../hooks/use-qr-codes";
 import { useStageMotion } from "../hooks/use-stage-motion";
 import { useTableActions } from "../hooks/use-table-actions";
 import { useTableChanges } from "../hooks/use-table-changes";
 import { useTables } from "../hooks/use-tables";
+import type { QrCode } from "../model/qr-code";
 import { countTables, findTables, sortTables, type Table, type TableFilter } from "../model/table";
+import { QrPreview } from "./qr-preview";
 import { TableCard } from "./table-card";
 import { TableDialog } from "./table-dialog";
 import { TableRow } from "./table-row";
@@ -78,6 +82,8 @@ export function TablesScreen() {
   const searchField = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLDivElement>(null);
   const opened = useOpened(tables !== null);
+  /** The code whose window is open. */
+  const [asked, setAsked] = useState<{ work: "preview" | "rotate"; table: Table; code: QrCode } | null>(null);
 
   const titleOf = ({ name, number }: Table) => name || (/^\d/.test(number) ? t("title", { number }) : number);
   const found = findTables(sortTables(tables ?? [], locale), { query, filter, locale, titleOf });
@@ -115,7 +121,18 @@ export function TablesScreen() {
   const refreshAll = async () => {
     if (!busy && (await reload())) show(t("done.refreshedAll"));
   };
-  const { actionsOf, woken } = useTableActions({ tables: store, codes, changes, titleOf, edit: open, show });
+  const qr = useQrChanges({ codes, tables: store });
+  const { actionsOf, woken, rotate, fileOf } = useTableActions({
+    tables: store,
+    codes,
+    changes,
+    qr,
+    titleOf,
+    edit: open,
+    preview: (table, code) => setAsked({ work: "preview", table, code }),
+    confirmRotate: (table, code) => setAsked({ work: "rotate", table, code }),
+    show,
+  });
 
   const search = (value: string) => {
     setQuery(value);
@@ -264,6 +281,25 @@ export function TablesScreen() {
           ))}
         <div ref={layer} aria-hidden="true" className="pointer-events-none absolute inset-0 z-4 overflow-clip" />
       </div>
+      {asked?.work === "preview" && (
+        <QrPreview
+          title={titleOf(asked.table)}
+          code={asked.code}
+          fileName={fileOf(asked.table)}
+          read={() => qr.readImage(asked.table.id, asked.code)}
+          onClose={() => setAsked(null)}
+        />
+      )}
+      {asked?.work === "rotate" && (
+        <ConfirmDialog
+          title={t("qrDialog.rotateTitle")}
+          text={t("qrDialog.rotateText")}
+          confirmLabel={t("qrDialog.rotate")}
+          cancelLabel={t("qrDialog.cancel")}
+          onConfirm={() => rotate(asked.table, asked.code)}
+          onClose={() => setAsked(null)}
+        />
+      )}
       <Toast message={message} />
     </>
   );

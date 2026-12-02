@@ -277,7 +277,15 @@
       "available": "Kullanıma açık",
       "notNow": "Dolu veya temizlikteki masa kapatılamaz",
       "occupied": "Açık oturum var",
-      "cleaning": "Temizlik sürüyor"
+      "cleaning": "Temizlik sürüyor",
+      "createQr": "QR oluştur",
+      "previewQr": "QR önizle",
+      "downloadQr": "QR indir",
+      "rotateQr": "QR'ı yenile",
+      "qrOff": "QR'ı kapat",
+      "qrOn": "QR'ı aç",
+      "activateWithNewQr": "QR oluştur ve aktif et",
+      "activateWithQr": "QR'ı aç ve aktif et"
     },
     "form": {
       "new": "Yeni masa",
@@ -306,7 +314,25 @@
       "deactivated": "Masa kullanıma kapatıldı",
       "activated": "Masa aktif",
       "refreshed": "{table} güncellendi",
-      "refreshedAll": "Masalar güncellendi"
+      "refreshedAll": "Masalar güncellendi",
+      "qrCreated": "QR oluşturuldu",
+      "qrOn": "QR açıldı",
+      "qrOff": "QR kapatıldı",
+      "qrRotated": "QR yenilendi",
+      "activatedWithQr": "QR oluşturuldu, masa aktif"
+    },
+    "qrDialog": {
+      "active": "QR aktif.",
+      "inactive": "QR kapalı.",
+      "image": "{table} QR kodu",
+      "loading": "QR görseli okunuyor",
+      "close": "Kapat",
+      "download": "QR indir",
+      "file": "masa-{number}-qr.png",
+      "rotateTitle": "QR yenilensin mi?",
+      "rotateText": "Basılı QR artık çalışmaz, yenisini indirip masaya koyman gerekir. Açık oturumlar sürer.",
+      "cancel": "Vazgeç",
+      "rotate": "QR'ı yenile"
     }
   }
 }

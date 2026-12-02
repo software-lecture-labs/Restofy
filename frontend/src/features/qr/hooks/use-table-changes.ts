@@ -10,7 +10,7 @@ export type SaveProblem = Problem | Readonly<{ kind: "numberTaken" }>;
 export type Outcome<P = Problem> = Readonly<{ table: Table; problem?: undefined } | { table?: Table; problem: P }>;
 
 /** After these the table may be different from what the screen shows. */
-const readAgainAfter: readonly ProblemKind[] = ["offline", "unavailable", "conflict", "notFound", "unexpected"];
+export const readAgainAfter: readonly ProblemKind[] = ["offline", "unavailable", "conflict", "notFound", "unexpected"];
 
 type Store = Pick<TableStore, "put" | "refresh" | "reload">;
 

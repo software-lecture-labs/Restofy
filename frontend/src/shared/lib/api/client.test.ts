@@ -240,3 +240,24 @@ describe("api client", () => {
     expect(fetchMock.mock.calls[0][0]).toBe("https://gateway.example.com/api/v1/auth/session");
   });
 });
+
+describe("apiFile", () => {
+  it("reads a file with cookies and no cache", async () => {
+    fetchMock.mockResolvedValueOnce(new Response("png", { headers: { "Content-Type": "image/png" } }));
+    const { apiFile } = await load();
+
+    const file = await apiFile("/api/v1/qr/tables/1/qr-codes/2/image");
+
+    expect(file.type).toBe("image/png");
+    expect(file.size).toBe(3);
+    expect(fetchMock.mock.calls[0][1]).toMatchObject({ method: "GET", credentials: "include", cache: "no-store" });
+    expect(calls("/api/v1/auth/csrf")).toHaveLength(0);
+  });
+
+  it("fails like any other request", async () => {
+    fetchMock.mockResolvedValueOnce(new Response(null, { status: 503, headers: { "Retry-After": "5" } }));
+    const { apiFile } = await load();
+
+    await expect(apiFile("/x")).rejects.toMatchObject({ status: 503, retryAfter: 5 });
+  });
+});

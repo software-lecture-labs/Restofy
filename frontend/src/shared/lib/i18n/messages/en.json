@@ -277,7 +277,15 @@
       "available": "In use",
       "notNow": "An occupied table or one being cleaned cannot be taken out of use",
       "occupied": "Has an open session",
-      "cleaning": "Being cleaned"
+      "cleaning": "Being cleaned",
+      "createQr": "Create QR",
+      "previewQr": "Preview QR",
+      "downloadQr": "Download QR",
+      "rotateQr": "Renew QR",
+      "qrOff": "Turn QR off",
+      "qrOn": "Turn QR on",
+      "activateWithNewQr": "Create QR and activate",
+      "activateWithQr": "Turn QR on and activate"
     },
     "form": {
       "new": "New table",
@@ -306,7 +314,25 @@
       "deactivated": "Table taken out of use",
       "activated": "Table active",
       "refreshed": "{table} refreshed",
-      "refreshedAll": "Tables refreshed"
+      "refreshedAll": "Tables refreshed",
+      "qrCreated": "QR created",
+      "qrOn": "QR turned on",
+      "qrOff": "QR turned off",
+      "qrRotated": "QR renewed",
+      "activatedWithQr": "QR created, table active"
+    },
+    "qrDialog": {
+      "active": "QR active.",
+      "inactive": "QR off.",
+      "image": "{table} QR code",
+      "loading": "Reading the QR image",
+      "close": "Close",
+      "download": "Download QR",
+      "file": "table-{number}-qr.png",
+      "rotateTitle": "Renew the QR?",
+      "rotateText": "The printed QR stops working; download the new one and put it on the table. Open sessions go on.",
+      "cancel": "Cancel",
+      "rotate": "Renew QR"
     }
   }
 }

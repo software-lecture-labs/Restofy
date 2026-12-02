@@ -13,6 +13,11 @@ const icons = {
   refresh: ["M20 11a8 8 0 1 0-2.3 6.3", "M20 5v6h-6"],
   edit: ["M4 20h4L19 9l-4-4L4 16z", "M13 7l4 4"],
   power: ["M12 4v8", "M7 7a7 7 0 1 0 10 0"],
+  eye: ["M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z", "M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z"],
+  down: ["M12 4v11", "M7.5 11 12 15.5 16.5 11", "M5 20h14"],
+  qr: ["M4 4h6v6H4z", "M14 4h6v6h-6z", "M4 14h6v6H4z", "M14 14h2v2", "M20 14v6h-6"],
+  rotate: ["M4 4h6v6H4z", "M20 13a6 6 0 1 1-2-4.5", "M20 5v4h-4"],
+  add: ["M12 5v14", "M5 12h14"],
 };
 
 type Props = Readonly<{ table: Table; title: string; actions: TableActions }>;
@@ -21,6 +26,39 @@ type Props = Readonly<{ table: Table; title: string; actions: TableActions }>;
 function useLabel(title: string) {
   const t = useTranslations("tables.actions");
   return (action: string) => t("of", { table: title, action });
+}
+
+/** Makes the code of a table, or shows and saves the one it has; nothing while it is not known. */
+function QrButtons({ title, actions }: Omit<Props, "table">) {
+  const t = useTranslations("tables.actions");
+  const labelOf = useLabel(title);
+  const { code } = actions;
+  const busy = actions.busy === "qr" || undefined;
+  if (code === undefined) return null;
+  if (code === null) {
+    return (
+      <ActionButton
+        aria-label={labelOf(t("createQr"))}
+        aria-disabled={busy}
+        onClick={busy ? undefined : actions.createQr}
+        className="w-[88px] border-fg-muted! px-0! text-sm text-fg aria-disabled:opacity-60"
+      >
+        {t("createQr")}
+      </ActionButton>
+    );
+  }
+  return (
+    <>
+      <IconButton icon={icons.eye} label={labelOf(t("previewQr"))} title={t("previewQr")} onClick={actions.previewQr} />
+      <IconButton
+        icon={icons.down}
+        label={labelOf(t("downloadQr"))}
+        title={t("downloadQr")}
+        aria-disabled={busy}
+        onClick={busy ? undefined : actions.downloadQr}
+      />
+    </>
+  );
 }
 
 function RefreshAndEdit({ title, actions }: Omit<Props, "table">) {
@@ -46,20 +84,23 @@ function RefreshAndEdit({ title, actions }: Omit<Props, "table">) {
   );
 }
 
+/** Takes a passive table into use; its code is made or switched on with it. */
 function Wake({ title, actions, className }: Omit<Props, "table"> & Readonly<{ className: string }>) {
   const t = useTranslations("tables.actions");
   const labelOf = useLabel(title);
+  const { code } = actions;
+  const label = t(code === null ? "activateWithNewQr" : code?.status === "inactive" ? "activateWithQr" : "activate");
   return (
     <ActionButton
       look="primary"
-      aria-label={labelOf(t("activate"))}
+      aria-label={labelOf(label)}
       aria-disabled={actions.busy === "active" || undefined}
       onClick={() => actions.setActive(true)}
       className={`leading-[1.2] whitespace-normal! ${className}`}
       data-wake=""
     >
       <LineIcon paths={icons.power} className="size-5 shrink-0" />
-      {t("activate")}
+      {label}
     </ActionButton>
   );
 }
@@ -75,20 +116,53 @@ function More({
 }
 
 /** What the menu of a passive table offers; the rest of its actions wait until it is in use again. */
-function usePassiveItems({ refresh, edit }: TableActions): MenuItem[] {
+function usePassiveItems(actions: TableActions): MenuItem[] {
   const t = useTranslations("tables.actions");
   return [
-    { key: "refresh", label: t("refresh"), icon: icons.refresh, onSelect: refresh },
-    { key: "edit", label: t("edit"), icon: icons.edit, onSelect: edit },
+    ...(actions.code ? [{ key: "preview", label: t("previewQr"), icon: icons.eye, onSelect: actions.previewQr }] : []),
+    { key: "refresh", label: t("refresh"), icon: icons.refresh, onSelect: actions.refresh },
+    { key: "edit", label: t("edit"), icon: icons.edit, onSelect: actions.edit },
+  ];
+}
+
+/** What the menu of a table in use offers: its code, and on a card also taking it out of use. */
+function useItems({ status }: Table, actions: TableActions, { onCard }: Readonly<{ onCard: boolean }>): MenuItem[] {
+  const t = useTranslations("tables.actions");
+  const { code } = actions;
+  const qr: MenuItem[] =
+    code === undefined
+      ? []
+      : code === null
+        ? [{ key: "create", label: t("createQr"), icon: icons.add, onSelect: actions.createQr }]
+        : [
+            ...(code.status === "active"
+              ? [{ key: "rotate", label: t("rotateQr"), icon: icons.rotate, onSelect: actions.rotateQr }]
+              : []),
+            {
+              key: "qr",
+              label: t(code.status === "active" ? "qrOff" : "qrOn"),
+              icon: icons.qr,
+              onSelect: () => actions.setQrActive(code.status !== "active"),
+            },
+          ];
+  if (!onCard || status === "passive") return qr;
+  return [
+    ...qr,
+    {
+      key: "deactivate",
+      label: t("deactivate"),
+      icon: icons.power,
+      onSelect: () => actions.setActive(false),
+      unavailable: status === "free" ? undefined : t(status),
+    },
   ];
 }
 
 /** The actions on the card of a table. */
 export function CardActions({ table, title, actions }: Props) {
-  const t = useTranslations("tables.actions");
   const passiveItems = usePassiveItems(actions);
-  const { status } = table;
-  if (status === "passive") {
+  const items = useItems(table, actions, { onCard: true });
+  if (table.status === "passive") {
     return (
       <>
         <Wake title={title} actions={actions} className="mx-2.5 mt-1.5 mb-2.5 min-h-[52px]! text-[15px]" />
@@ -102,23 +176,11 @@ export function CardActions({ table, title, actions }: Props) {
       </>
     );
   }
-  const unavailable = status === "free" ? undefined : t(status);
   return (
     <div className="flex justify-between px-1.5 pt-0.5 pb-1.5">
+      <QrButtons title={title} actions={actions} />
       <RefreshAndEdit title={title} actions={actions} />
-      <More
-        title={title}
-        items={[
-          {
-            key: "deactivate",
-            label: t("deactivate"),
-            icon: icons.power,
-            onSelect: () => actions.setActive(false),
-            unavailable,
-          },
-        ]}
-        menuClassName="end-2 bottom-[54px]"
-      />
+      <More title={title} items={items} menuClassName="end-2 bottom-[54px]" />
     </div>
   );
 }
@@ -127,8 +189,10 @@ export function CardActions({ table, title, actions }: Props) {
 export function RowActions({ table, title, actions }: Props) {
   const t = useTranslations("tables.actions");
   const passiveItems = usePassiveItems(actions);
+  const items = useItems(table, actions, { onCard: false });
   const passive = table.status === "passive";
   const inUse = table.status === "occupied" || table.status === "cleaning";
+  const menuClassName = "end-2 top-[50px] max-[700px]:top-auto max-[700px]:bottom-[54px]";
   return (
     <>
       {!passive && (
@@ -141,18 +205,20 @@ export function RowActions({ table, title, actions }: Props) {
           className="col-[5] max-[1180px]:col-[4] max-[1180px]:row-[1] max-[700px]:col-[3]"
         />
       )}
-      <div className="col-[6] flex justify-end gap-1 max-[1180px]:col-[3/5] max-[1180px]:row-[2] max-[700px]:col-[1/-1] max-[700px]:row-[3] max-[700px]:justify-between">
+      <div
+        className={`col-[6] flex justify-end max-[1180px]:col-[3/5] max-[1180px]:row-[2] max-[700px]:col-[1/-1] max-[700px]:row-[3] max-[700px]:justify-between ${passive ? "gap-1" : ""}`}
+      >
         {passive ? (
           <>
             <Wake title={title} actions={actions} className="w-44 px-2! py-0.5 text-sm max-[700px]:flex-1" />
-            <More
-              title={title}
-              items={passiveItems}
-              menuClassName="end-2 top-[50px] max-[700px]:top-auto max-[700px]:bottom-[54px]"
-            />
+            <More title={title} items={passiveItems} menuClassName={menuClassName} />
           </>
         ) : (
-          <RefreshAndEdit title={title} actions={actions} />
+          <>
+            <QrButtons title={title} actions={actions} />
+            <RefreshAndEdit title={title} actions={actions} />
+            {items.length > 0 && <More title={title} items={items} menuClassName={menuClassName} />}
+          </>
         )}
       </div>
     </>

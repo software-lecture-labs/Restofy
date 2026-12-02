@@ -5,6 +5,13 @@ import type { QrCode } from "../model/qr-code";
 /** The code of a table, nothing when it has none, or why that is not known. */
 export type KnownQrCode = QrCode | null | "loading" | "unknown";
 
+export type QrCodes = Readonly<{
+  codeOf: (tableId: string) => KnownQrCode;
+  refresh: (tableId: string) => Promise<void>;
+  /** Shows the code the service answered a change with; a reading still on its way is ignored. */
+  put: (tableId: string, code: QrCode | null) => void;
+}>;
+
 /**
  * Reads the QR codes of the tables on the screen. The table list does not carry them and every one costs a request, so
  * only the shown tables are asked, and each only once until the tables themselves are read again.
@@ -12,7 +19,7 @@ export type KnownQrCode = QrCode | null | "loading" | "unknown";
 export function useQrCodes(
   tableIds: readonly string[],
   { enabled, revision }: Readonly<{ enabled: boolean; revision: number }>,
-): { codeOf: (tableId: string) => KnownQrCode; refresh: (tableId: string) => Promise<void> } {
+): QrCodes {
   const [codes, setCodes] = useState<ReadonlyMap<string, QrCode | null | "unknown">>(new Map());
   const asked = useRef(new Map<string, number>());
   const turns = useRef(new Map<string, number>());
@@ -37,5 +44,9 @@ export function useQrCodes(
     const code = codes.get(tableId);
     return code === undefined ? "loading" : code;
   };
-  return { codeOf, refresh: async (tableId) => (enabled ? ask(tableId) : undefined) };
+  const put = (tableId: string, code: QrCode | null) => {
+    turns.current.set(tableId, (turns.current.get(tableId) ?? 0) + 1);
+    setCodes((known) => new Map(known).set(tableId, code));
+  };
+  return { codeOf, refresh: async (tableId) => (enabled ? ask(tableId) : undefined), put };
 }

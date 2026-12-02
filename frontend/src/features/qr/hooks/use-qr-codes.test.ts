@@ -104,4 +104,15 @@ describe("useQrCodes", () => {
     await act(() => result.current.refresh("1"));
     expect(readQrCode).not.toHaveBeenCalled();
   });
+
+  it("takes the code the service answered a change with, over a reading still on its way", async () => {
+    let answerReading: (value: unknown) => void = () => {};
+    readQrCode.mockReturnValueOnce(new Promise((resolve) => (answerReading = resolve)));
+    const { result } = open({ ids: ["1"] });
+
+    act(() => result.current.put("1", code("active")));
+    expect(result.current.codeOf("1")).toEqual(code("active"));
+    await act(async () => answerReading(null));
+    expect(result.current.codeOf("1")).toEqual(code("active"));
+  });
 });
