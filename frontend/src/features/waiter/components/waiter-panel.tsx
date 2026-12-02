@@ -1,17 +1,22 @@
 "use client";
 
 import { useFormatter, useTranslations } from "next-intl";
-import { useMemo, useState, type ReactNode } from "react";
+import { usePathname } from "next/navigation";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useStaffRole } from "@/features/auth";
 import { EmptyState } from "@/shared/components/ui/empty-state";
 import { IconButton } from "@/shared/components/ui/icon-button";
 import { ProblemNotice } from "@/shared/components/ui/problem-notice";
 import { Toast } from "@/shared/components/ui/toast";
+import { useBrowserSetting } from "@/shared/hooks/use-browser-setting";
 import { useToast } from "@/shared/hooks/use-toast";
 import { useWaiterActions } from "../hooks/use-waiter-actions";
 import { useWaiterBoard } from "../hooks/use-waiter-board";
 import { useWaiterProblemText } from "../hooks/use-waiter-problem-text";
+import { playChime, unlockChime } from "../model/chime";
 import { knownCodeOf } from "../model/problems";
+import { ArrivalAlerts } from "./arrival-alerts";
+import { icons } from "./icons";
 import { WaiterProvider } from "./waiter-context";
 import { WaiterNav } from "./waiter-nav";
 import "../styles/waiter.css";
@@ -39,6 +44,8 @@ function WaiterBoardFrame({ children }: Readonly<{ children: ReactNode }>) {
   const value = useMemo(() => ({ board, actions, message, hostMessages: setHosted }), [board, actions, message]);
   const textOf = useWaiterProblemText();
   const { problem, updatedAt, loading, refresh } = board;
+  const [sound, setSound] = useBrowserSetting("waiter.sound", ["off", "on"]);
+  useArrivalSignals(board, sound === "on");
 
   return (
     <WaiterProvider value={value}>
@@ -55,6 +62,17 @@ function WaiterBoardFrame({ children }: Readonly<{ children: ReactNode }>) {
                 {t("updatedAt", { time: format.dateTime(new Date(updatedAt), { hour: "2-digit", minute: "2-digit", second: "2-digit" }) })}
               </span>
             )}
+            <IconButton
+              icon={sound === "on" ? icons.soundOn : icons.soundOff}
+              label={t("sound")}
+              aria-pressed={sound === "on"}
+              title={t(sound === "on" ? "soundIsOn" : "soundIsOff")}
+              onClick={() => {
+                if (sound === "off") unlockChime();
+                setSound(sound === "on" ? "off" : "on");
+              }}
+              className={sound === "on" ? "text-brand-text" : ""}
+            />
             <IconButton icon={REFRESH_ICON} label={t("refresh")} busy={loading} onClick={() => void refresh()} />
           </div>
         </div>
@@ -69,6 +87,33 @@ function WaiterBoardFrame({ children }: Readonly<{ children: ReactNode }>) {
         {children}
       </div>
       {!hosted && <Toast message={message} />}
+      {!hosted && <ArrivalAlerts />}
     </WaiterProvider>
   );
+}
+
+/**
+ * Makes what came in noticeable beyond the screen itself: the tab title counts what waits for a waiter (unclaimed
+ * calls and ready orders), and a chime plays for each new arrival when the person has switched sound on.
+ */
+function useArrivalSignals(board: ReturnType<typeof useWaiterBoard>, sound: boolean) {
+  const pathname = usePathname();
+  const waiting =
+    (board.openCalls?.filter(({ status }) => status === "OPEN").length ?? 0) + (board.awaitingDelivery?.length ?? 0);
+
+  useEffect(() => {
+    const base = document.title.replace(/^\(\d+\) /, "");
+    document.title = waiting > 0 ? `(${waiting}) ${base}` : base;
+    return () => {
+      document.title = document.title.replace(/^\(\d+\) /, "");
+    };
+  }, [waiting, pathname]);
+
+  const chimed = useRef<string | null>(null);
+  const latest = board.arrivals.at(-1)?.key ?? null;
+  useEffect(() => {
+    if (!latest || latest === chimed.current) return;
+    chimed.current = latest;
+    if (sound) playChime();
+  }, [latest, sound]);
 }

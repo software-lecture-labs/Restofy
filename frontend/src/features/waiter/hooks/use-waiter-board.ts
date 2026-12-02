@@ -1,5 +1,6 @@
 import { useCallback, useRef, useState } from "react";
 import { listAllTables, listAwaitingDelivery, listOpenCalls } from "../api/waiter-api";
+import { arrivalsIn, nothingSeen, withArrivals, type Arrival, type Seen } from "../model/arrivals";
 import { waiterProblemOf, type WaiterProblem } from "../model/problems";
 import type { Order, ServiceCall, TableSummary } from "../model/types";
 import { usePolling } from "./use-polling";
@@ -19,9 +20,12 @@ export type BoardState = Readonly<{
   loading: boolean;
   /** When the last complete answer arrived. */
   updatedAt: number | null;
+  /** New calls and newly ready orders since the panel opened, oldest first, until dismissed. */
+  arrivals: readonly Arrival[];
+  seen: Seen;
 }>;
 
-export type Board = BoardState & Readonly<{ refresh: () => Promise<void> }>;
+export type Board = BoardState & Readonly<{ refresh: () => Promise<void>; dismissArrival: (key: string) => void }>;
 
 const initial: BoardState = {
   tables: null,
@@ -30,6 +34,8 @@ const initial: BoardState = {
   problem: null,
   loading: true,
   updatedAt: null,
+  arrivals: [],
+  seen: nothingSeen,
 };
 
 /**
@@ -51,16 +57,27 @@ export function useWaiterBoard(enabled = true): Board {
     ]);
     if (request !== latest.current) return;
     const failure = [tables, openCalls, awaitingDelivery].find((answer) => answer.status === "rejected");
-    setState((before) => ({
-      tables: tables.status === "fulfilled" ? tables.value : before.tables,
-      openCalls: openCalls.status === "fulfilled" ? openCalls.value : before.openCalls,
-      awaitingDelivery: awaitingDelivery.status === "fulfilled" ? awaitingDelivery.value : before.awaitingDelivery,
-      problem: failure ? waiterProblemOf(failure.reason) : null,
-      loading: false,
-      updatedAt: failure ? before.updatedAt : Date.now(),
-    }));
+    const calls = openCalls.status === "fulfilled" ? openCalls.value : undefined;
+    const ready = awaitingDelivery.status === "fulfilled" ? awaitingDelivery.value : undefined;
+    setState((before) => {
+      const found = arrivalsIn(before.seen, calls, ready, Date.now());
+      return {
+        tables: tables.status === "fulfilled" ? tables.value : before.tables,
+        openCalls: calls ?? before.openCalls,
+        awaitingDelivery: ready ?? before.awaitingDelivery,
+        problem: failure ? waiterProblemOf(failure.reason) : null,
+        loading: false,
+        updatedAt: failure ? before.updatedAt : Date.now(),
+        arrivals: withArrivals(before.arrivals, found.arrivals),
+        seen: found.seen,
+      };
+    });
+  }, []);
+
+  const dismissArrival = useCallback((key: string) => {
+    setState((before) => ({ ...before, arrivals: before.arrivals.filter((arrival) => arrival.key !== key) }));
   }, []);
 
   usePolling(refresh, BOARD_INTERVAL, enabled);
-  return { ...state, refresh };
+  return { ...state, refresh, dismissArrival };
 }

@@ -14,6 +14,7 @@ import { intents } from "../hooks/use-waiter-actions";
 import { useWaiterProblemText } from "../hooks/use-waiter-problem-text";
 import { callTypesByTable, minutesSince, readyByTable, tableStateOf } from "../model/board";
 import type { Order, ServiceRequest, TableSummary } from "../model/types";
+import { ArrivalAlerts } from "./arrival-alerts";
 import { CloseTableDialog } from "./close-table-dialog";
 import { OrderCard } from "./order-card";
 import { OrderDetailDialog } from "./order-detail-dialog";
@@ -151,6 +152,7 @@ export function TableSheet({ tableId, onClose }: Readonly<{ tableId: string; onC
         />
       )}
       <Toast message={message} />
+      <ArrivalAlerts />
       {asked?.work === "order" && (
         <OrderDetailDialog
           orderId={asked.order.id}

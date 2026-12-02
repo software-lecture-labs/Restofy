@@ -708,6 +708,18 @@
       },
       "number": "#{number}",
       "detail": "Ayrıntı"
+    },
+    "sound": "Sesli uyarı",
+    "soundIsOn": "Sesli uyarı açık: yeni çağrı ve hazır siparişte zil çalar",
+    "soundIsOff": "Sesli uyarı kapalı",
+    "arrivals": {
+      "region": "Yeni gelenler",
+      "newCall": "Yeni çağrı",
+      "newReady": "Servise hazır",
+      "call": "{table} · {type}",
+      "ready": "{table} · Sipariş #{number}",
+      "show": "Göster",
+      "dismiss": "Uyarıyı kapat"
     }
   }
 }

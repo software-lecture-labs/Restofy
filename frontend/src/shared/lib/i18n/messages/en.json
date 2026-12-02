@@ -708,6 +708,18 @@
       },
       "number": "#{number}",
       "detail": "Details"
+    },
+    "sound": "Sound alerts",
+    "soundIsOn": "Sound alerts on: a chime for new calls and ready orders",
+    "soundIsOff": "Sound alerts off",
+    "arrivals": {
+      "region": "New arrivals",
+      "newCall": "New call",
+      "newReady": "Ready to serve",
+      "call": "{table} · {type}",
+      "ready": "{table} · Order #{number}",
+      "show": "Show",
+      "dismiss": "Dismiss alert"
     }
   }
 }
