@@ -20,6 +20,7 @@ afterEach(() => vi.unstubAllGlobals());
 it("opens once in StrictMode, clears the fragment and navigates using the response", async () => {
   request.mockResolvedValue(new Response(JSON.stringify({ tableSession: { restaurantId }, guestSession: {}, csrfToken: "test-only" }), { status: 201 }));
   renderMenu(<StrictMode><QrEntryScreen /></StrictMode>);
+  expect(screen.getByRole("status")).toHaveTextContent("Masa oturumu açılıyor…");
   await waitFor(() => expect(replace).toHaveBeenCalledWith("/menu/" + restaurantId));
   expect(request).toHaveBeenCalledTimes(1);
   expect(request).toHaveBeenCalledWith("/api/v1/qr/table-sessions/open", expect.objectContaining({

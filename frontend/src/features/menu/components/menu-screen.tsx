@@ -28,6 +28,22 @@ function readSort(value: string | null): SortOption {
   return SORT_OPTIONS.find((option) => option === value) ?? DEFAULT_SORT;
 }
 
+function EmptyProductList({ filtered, onClearFilters }: Readonly<{
+  filtered: boolean;
+  onClearFilters: () => void;
+}>) {
+  const t = useMenuText();
+  if (!filtered) return <StatePanel title={t("states.empty.title")} text={t("states.empty.text")} />;
+
+  return (
+    <StatePanel
+      title={t("states.noResults.title")}
+      text={t("states.noResults.text")}
+      actions={<PrimaryAction onClick={onClearFilters}>{t("states.noResults.clear")}</PrimaryAction>}
+    />
+  );
+}
+
 /** The menu home: search, categories, sorting and the product grid. The filters live in the URL so a view can be shared. */
 export function MenuScreen({ restaurantRef }: Readonly<{ restaurantRef: string }>) {
   const t = useMenuText();
@@ -168,11 +184,7 @@ export function MenuScreen({ restaurantRef }: Readonly<{ restaurantRef: string }
           <ErrorPanel kind={visibleFailure} onRetry={products.reload} />
         )}
         {!products.loading && products.error === undefined && products.items.length === 0 && (
-          <StatePanel
-            title={filtered ? t("states.noResults.title") : t("states.empty.title")}
-            text={filtered ? t("states.noResults.text") : t("states.empty.text")}
-            actions={filtered ? <PrimaryAction onClick={clearFilters}>{t("states.noResults.clear")}</PrimaryAction> : undefined}
-          />
+          <EmptyProductList filtered={filtered} onClearFilters={clearFilters} />
         )}
         {products.items.length > 0 && (
           <>

@@ -80,7 +80,7 @@ export function QrEntryScreen() {
       <h1 className="mb-6 text-2xl font-semibold">{t("entry.title")}</h1>
       {failure
         ? <StatePanel role="alert" title={t("entry.failed")} text={t(`entry.${failure}`)} />
-        : <p role="status">{t("entry.loading")}</p>}
+        : <output>{t("entry.loading")}</output>}
     </main>
   );
 }

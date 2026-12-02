@@ -27,7 +27,7 @@ describe("ProductDetailScreen", () => {
   it("shows a loading state first", () => {
     mocked.mockReturnValue(new Promise(() => {}));
     show();
-    expect(screen.getByRole("status", { name: "Menü yükleniyor" })).toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent("Menü yükleniyor");
   });
 
   it("shows every field the Menu sent", async () => {
