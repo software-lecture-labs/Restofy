@@ -11,6 +11,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.cloud.gateway.server.mvc.config.GatewayMvcProperties;
+import org.springframework.cloud.gateway.server.mvc.config.RouteProperties;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.http.MediaType;
 import org.springframework.test.annotation.DirtiesContext;
@@ -25,7 +26,6 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
-import java.util.HashSet;
 import java.util.Properties;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -94,11 +94,12 @@ class ApiGatewayRoutingTests {
     @Test
     void productionPropertiesBindExactlyTwelveUniqueMvcRoutesUsingEnvironmentUris() throws Exception {
         var routes = routeProperties.getRoutes();
+        var routeIds = routes.stream().map(RouteProperties::getId).collect(Collectors.toSet());
         assertEquals(12, routes.size());
         assertTrue(routeProperties.getRoutesMap().isEmpty());
-        assertEquals(12, new HashSet<>(routes.stream().map(route -> route.getId()).toList()).size());
+        assertEquals(12, routeIds.size());
         assertEquals(GatewayDownstreams.ROUTES.stream().map(GatewayDownstreams.Route::service).collect(Collectors.toSet()),
-                routes.stream().map(route -> route.getId()).collect(Collectors.toSet()));
+                routeIds);
         assertNotNull(context.getServletContext());
         assertTrue(context.getBeansOfType(DataSource.class).isEmpty(), "Gateway tests must not create a database");
         var source = new Properties();
@@ -148,6 +149,18 @@ class ApiGatewayRoutingTests {
         if (mediaType.getCharset() != null) assertEquals(StandardCharsets.UTF_8, mediaType.getCharset());
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"/api/v1/carts", "/api/v1/carts/current", "/api/v1/carts/current/items/123"})
+    void forwardsGuestCartPathsToTheOrderServiceKeepingThePrefix(String path) throws Exception {
+        String id = UUID.randomUUID().toString();
+        var response = send(gatewayRequest(path, id).header("Authorization", "Bearer fixture-not-a-real-token")
+                .GET().build());
+        assertResponse(response, "order-service", 200);
+        var received = onlyRequest(id, "order-service");
+        assertEquals(path, received.path());
+        assertEquals("Bearer fixture-not-a-real-token", received.header("Authorization"));
+    }
+
     @Test
     void preservesQueryParametersIncludingRepeatedAndEncodedValues() throws Exception {
         String id = UUID.randomUUID().toString();
@@ -172,6 +185,34 @@ class ApiGatewayRoutingTests {
         assertEquals("application/json", received.header("Accept"));
     }
 
+    @Test
+    void replacesEveryClientClaimedAddressWithTheSocketPeer() throws Exception {
+        String id = UUID.randomUUID().toString();
+        var response = send(gatewayRequest("/api/v1/auth/login", id)
+                .header("X-Forwarded-For", "198.51.100.66").header("X-Forwarded-For", "203.0.113.7, 10.0.0.1")
+                .header("Forwarded", "for=198.51.100.66").GET().build());
+        assertResponse(response, "auth-service", 200);
+        var received = onlyRequest(id, "auth-service");
+
+        var forwarded = received.headers().get("x-forwarded-for");
+        assertEquals(1, forwarded.size());
+        assertTrue(java.net.InetAddress.ofLiteral(forwarded.getFirst()).isLoopbackAddress(),
+                "the value is the address that connected to the Gateway: " + forwarded);
+        assertFalse(received.headers().toString().contains("198.51.100.66"), "no client claim reaches the service");
+        assertFalse(received.headers().toString().contains("203.0.113.7"), "no client claim reaches the service");
+    }
+
+    @Test
+    void addsTheSocketPeerEvenWhenTheClientSentNoAddressHeader() throws Exception {
+        String id = UUID.randomUUID().toString();
+        var response = send(gatewayRequest("/api/v1/orders/123", id).GET().build());
+        assertResponse(response, "order-service", 200);
+
+        var forwarded = onlyRequest(id, "order-service").headers().get("x-forwarded-for");
+        assertEquals(1, forwarded.size());
+        assertTrue(java.net.InetAddress.ofLiteral(forwarded.getFirst()).isLoopbackAddress());
+    }
+
     @ParameterizedTest
     @ValueSource(ints = {200, 201, 400, 404, 500})
     void preservesDownstreamResponseStatusesAndBodies(int status) throws Exception {
@@ -183,12 +224,24 @@ class ApiGatewayRoutingTests {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"/api/v1/unknown", "/api/v1/authentication", "/api/v1/orders-extra", "/api/v1/menu-item", "/api/v1/ratings-extra"})
+    @ValueSource(strings = {"/api/v1/unknown", "/api/v1/authentication", "/api/v1/orders-extra", "/api/v1/carts-extra", "/api/v1/menu-item", "/api/v1/ratings-extra"})
     void unknownAndSimilarPrefixesReturn404WithoutContactingAnyDownstream(String path) throws Exception {
         String id = UUID.randomUUID().toString();
         var response = send(gatewayRequest(path, id).GET().build());
         assertEquals(404, response.statusCode());
         assertTrue(DOWNSTREAMS.requests(id).isEmpty());
+    }
+
+    @Test
+    void q5InternalCommandsAreNeverForwardedFromThePublicGateway() throws Exception {
+        for (String operation : new String[]{"challenge","bootstrap","revocations"}) {
+            String id=UUID.randomUUID().toString();
+            var response=send(gatewayRequest("/internal/q5/"+operation,id)
+                    .header("Authorization","Bearer fixture-not-a-service-credential").header("Content-Type","application/json")
+                    .POST(HttpRequest.BodyPublishers.ofString("{}")).build());
+            assertEquals(404,response.statusCode());
+            assertTrue(DOWNSTREAMS.requests(id).isEmpty());
+        }
     }
 
     @Test

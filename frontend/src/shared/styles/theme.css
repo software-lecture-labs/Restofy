@@ -1,0 +1,133 @@
+/*
+ * Design tokens. Components use the semantic utilities (bg-canvas, text-fg, ...) instead of raw colours,
+ * so the light and dark themes only differ here.
+ *
+ * Theme selection: an explicit data-theme attribute (saved in the "theme" cookie) wins; without it the
+ * operating system preference applies. The dark values therefore appear twice, once per selector.
+ */
+
+:root {
+  color-scheme: light;
+  --canvas: #ebdfc8;
+  --surface: #f5ebd8;
+  --surface-muted: #e5d7bb;
+  --line: #d2c19f;
+  --fg: #1c140e;
+  --fg-muted: #6b5d4f;
+  --brand: #ff6500;
+  --brand-hover: #ff7a24;
+  --brand-fg: #1a0f08;
+  --brand-text: #b84300;
+  --glow: 255 101 0;
+  --glow-strength: 0.28;
+  --tint-strength: 0.14;
+  --danger: #b42318;
+  --passive: #dddbd7;
+  --passive-muted: #cfccc7;
+  --passive-line: #bfbcb6;
+  --passive-fg: #57544f;
+  --wood: color-mix(in oklab, var(--line) 80%, var(--brand-text));
+  --frame: color-mix(in oklab, var(--fg-muted) 82%, var(--brand-text));
+  --ink: #1c140e;
+  --porcelain: #f7f2ea;
+  --floor-shade: 0.1;
+  --occupied-shadow: 0 14px 30px -18px rgb(var(--glow) / 0.75);
+  --orb-opacity: 0.16;
+  --grain-opacity: 0.05;
+  --show-light: inline-block;
+  --show-dark: none;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --canvas: #0e0b09;
+    --surface: #17120f;
+    --surface-muted: #211a15;
+    --line: #34291f;
+    --fg: #f7f2ea;
+    --fg-muted: #b3a595;
+    --brand-text: #ff8a3d;
+    --glow-strength: 0.55;
+    --tint-strength: 0.12;
+    --danger: #ff9b8e;
+    --passive: #262524;
+    --passive-muted: #333231;
+    --passive-line: #454341;
+    --passive-fg: #b0ada8;
+    --wood: color-mix(in oklab, color-mix(in oklab, var(--fg-muted) 74%, var(--brand-text)) 78%, var(--canvas));
+    --frame: color-mix(in oklab, color-mix(in oklab, var(--fg-muted) 80%, var(--brand-text)) 50%, var(--canvas));
+    --ink: #0e0b09;
+    --floor-shade: 0.45;
+    --occupied-shadow: 0 12px 34px -14px rgb(var(--glow) / 0.6);
+    --orb-opacity: 0.3;
+    --grain-opacity: 0.07;
+    --show-light: none;
+    --show-dark: inline-block;
+  }
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --canvas: #0e0b09;
+  --surface: #17120f;
+  --surface-muted: #211a15;
+  --line: #34291f;
+  --fg: #f7f2ea;
+  --fg-muted: #b3a595;
+  --brand-text: #ff8a3d;
+  --glow-strength: 0.55;
+  --tint-strength: 0.12;
+  --danger: #ff9b8e;
+  --passive: #262524;
+  --passive-muted: #333231;
+  --passive-line: #454341;
+  --passive-fg: #b0ada8;
+  --wood: color-mix(in oklab, color-mix(in oklab, var(--fg-muted) 74%, var(--brand-text)) 78%, var(--canvas));
+  --frame: color-mix(in oklab, color-mix(in oklab, var(--fg-muted) 80%, var(--brand-text)) 50%, var(--canvas));
+  --ink: #0e0b09;
+  --floor-shade: 0.45;
+  --occupied-shadow: 0 12px 34px -14px rgb(var(--glow) / 0.6);
+  --orb-opacity: 0.3;
+  --grain-opacity: 0.07;
+  --show-light: none;
+  --show-dark: inline-block;
+}
+
+@theme inline {
+  --color-canvas: var(--canvas);
+  --color-surface: var(--surface);
+  --color-surface-muted: var(--surface-muted);
+  --color-line: var(--line);
+  --color-fg: var(--fg);
+  --color-fg-muted: var(--fg-muted);
+  --color-brand: var(--brand);
+  --color-brand-hover: var(--brand-hover);
+  --color-brand-fg: var(--brand-fg);
+  --color-brand-text: var(--brand-text);
+  --color-danger: var(--danger);
+  --color-passive: var(--passive);
+  --color-passive-muted: var(--passive-muted);
+  --color-passive-line: var(--passive-line);
+  --color-passive-fg: var(--passive-fg);
+  --shadow-occupied: 0 0 0 1px var(--brand), var(--occupied-shadow);
+  --shadow-panel: 0 1px 2px rgb(28 20 14 / 0.06), 0 24px 48px -28px rgb(28 20 14 / 0.4);
+  --shadow-brand: 0 10px 24px -12px rgb(var(--glow) / 0.8);
+  --font-sans:
+    ui-sans-serif, system-ui, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+}
+
+/* Show exactly one of a light/dark asset pair (for example the two logos). */
+.theme-only-light {
+  display: var(--show-light);
+}
+
+.theme-only-dark {
+  display: var(--show-dark);
+}
+
+body {
+  background: var(--canvas);
+  color: var(--fg);
+  font-family: var(--font-sans);
+}

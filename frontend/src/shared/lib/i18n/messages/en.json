@@ -1,1 +1,1256 @@
-{}
+{
+  "admin": {
+    "layout": {
+      "skipToContent": "Skip to content",
+      "home": "Restofy administration home",
+      "navigation": "Administration sections",
+      "breadcrumb": "Breadcrumb",
+      "panel": "Management",
+      "account": "My account",
+      "accountPage": "Account details",
+      "theme": "Light / dark theme",
+      "signOut": "Sign out",
+      "signOutTitle": "Are you sure you want to sign out?",
+      "signOutCancel": "Cancel",
+      "signOutFailed": "We couldn't confirm your sign-out. Please try again.",
+      "signOutRetry": "Try again",
+      "signingOut": "Signing out…",
+      "empty": "The content of this page has not been added yet."
+    },
+    "sections": {
+      "tables": {
+        "title": "Tables"
+      },
+      "kitchen": {
+        "title": "Kitchen"
+      },
+      "waiter": {
+        "title": "Waiter"
+      },
+      "menu": {
+        "title": "Menu management"
+      }
+    }
+  },
+  "theme": {
+    "toggle": "Switch between light and dark theme"
+  },
+  "languageSwitch": {
+    "label": "Language: {language}",
+    "tr": "Türkçe",
+    "en": "English"
+  },
+  "auth": {
+    "roles": {
+      "label": "Sign-in role",
+      "ADMIN": "Admin",
+      "WAITER": "Waiter",
+      "KITCHEN": "Kitchen"
+    },
+    "login": {
+      "heading": {
+        "ADMIN": "Admin sign-in",
+        "WAITER": "Waiter sign-in",
+        "KITCHEN": "Kitchen sign-in"
+      },
+      "hint": {
+        "ADMIN": "Sign in with your account to manage the restaurant.",
+        "WAITER": "Sign in to follow tables and calls.",
+        "KITCHEN": "Sign in to see incoming orders."
+      },
+      "email": "Email",
+      "password": "Password",
+      "showPassword": "Show password",
+      "hidePassword": "Hide password",
+      "submit": "Sign in",
+      "errors": {
+        "emailRequired": "Enter your email address.",
+        "emailInvalid": "Enter a valid email address.",
+        "passwordRequired": "Enter your password."
+      },
+      "problems": {
+        "invalidCredentials": "Wrong email or password.",
+        "invalidCode": "The code is wrong or has expired.",
+        "invalidInput": "Check your details and try again.",
+        "tooManyAttempts": "Too many attempts. Wait a little and try again.",
+        "wrongRole": "This account is not for the role you picked. Pick the right role and try again.",
+        "unavailable": "Sign-in is not available right now. Try again shortly.",
+        "passwordRejected": "The current password is wrong or the new one does not meet the rules.",
+        "expired": "Time ran out. Sign in again."
+      },
+      "forgot": "Forgot my password"
+    },
+    "mfa": {
+      "heading": "Two-step verification",
+      "setupHeading": "Set up your authenticator app",
+      "setupHint": "Admin accounts need two-step verification. You only set it up once; after that you enter the code from the app on each sign-in.",
+      "submit": "Verify",
+      "back": "Go back",
+      "totp": {
+        "label": "Verification code",
+        "hint": "Enter the 6-digit code from your authenticator app.",
+        "switch": "Use a recovery code"
+      },
+      "recovery": {
+        "label": "Recovery code",
+        "hint": "Enter one of the recovery codes you saved during setup. Each works once.",
+        "switch": "Use the app code"
+      },
+      "errors": {
+        "codeRequired": "Enter the code.",
+        "codeInvalid": "The code format is not valid."
+      },
+      "setup": {
+        "stepApp": "Install an authenticator app (Google Authenticator, Microsoft Authenticator, etc.) on your phone and add a new account.",
+        "stepScan": "In the app choose “scan a QR code” and scan this code.",
+        "qrLabel": "QR code for the authenticator app",
+        "stepSecret": "If you cannot scan it, choose “enter a setup key” and type this code:",
+        "openInApp": "Open in app",
+        "stepCode": "Enter the 6-digit code the app shows.",
+        "submit": "Verify and activate"
+      },
+      "recoveryCodesHeading": "Your recovery codes",
+      "recoveryCodesHint": "If you lose your phone you can sign in with one of these codes. Each works once. Save them somewhere safe now; they will not be shown again.",
+      "recoveryCodes": {
+        "copy": "Copy codes",
+        "copied": "Copied",
+        "done": "I saved them, continue"
+      }
+    },
+    "reset": {
+      "request": {
+        "heading": "Reset your password",
+        "hint": "Enter your e-mail and the 6-digit code from your authenticator app. We will e-mail you a code.",
+        "totp": "Code from your authenticator app",
+        "submit": "Send code"
+      },
+      "code": {
+        "heading": "Check your e-mail",
+        "hint": "If your details are right we e-mailed you a 6-digit code. It is valid for 15 minutes; if it does not arrive, start over.",
+        "label": "Code from the e-mail",
+        "submit": "Verify"
+      },
+      "password": {
+        "heading": "Choose a new password",
+        "hint": "At least 12 characters, and different from your old password.",
+        "label": "New password",
+        "confirmation": "New password (again)",
+        "submit": "Save password"
+      },
+      "done": {
+        "heading": "Your password is updated",
+        "hint": "You can sign in with your new password. Your open sessions were closed for safety."
+      },
+      "backToLogin": "Back to sign in",
+      "startOver": "Start over",
+      "errors": {
+        "codeRequired": "Enter the code.",
+        "codeInvalid": "The code must be 6 digits.",
+        "passwordRequired": "Enter your new password.",
+        "passwordShort": "The password must be at least 12 characters.",
+        "passwordMismatch": "The passwords do not match."
+      },
+      "problems": {
+        "invalidRequest": "The e-mail or the verification code is wrong.",
+        "invalidCode": "The code is wrong or has expired.",
+        "invalidInput": "Check your details and try again.",
+        "weakPassword": "The password breaks the rules or is the same as the old one.",
+        "expired": "The request has expired. Start over.",
+        "tooManyAttempts": "Too many attempts. Wait a little and try again.",
+        "unavailable": "This is not possible right now. Try again shortly."
+      }
+    },
+    "passwordChange": {
+      "heading": "Choose your own password",
+      "hint": "Your account was opened with a temporary password. To continue, choose a new password only you know; it must be at least 12 characters.",
+      "current": "Current password",
+      "password": "New password",
+      "confirmation": "New password (again)",
+      "submit": "Save password",
+      "homeHint": "Changing your password signs you out on your other devices.",
+      "open": "Change your password",
+      "cancel": "Cancel",
+      "done": "Your password was updated. Your sessions on other devices were ended.",
+      "errors": {
+        "currentRequired": "Enter your current password.",
+        "passwordRequired": "Enter a new password.",
+        "passwordShort": "The password must be at least 12 characters.",
+        "passwordSame": "The new password must differ from the current one.",
+        "passwordMismatch": "The passwords do not match."
+      },
+      "problems": {
+        "rejected": "The current password is wrong or the new one does not meet the rules.",
+        "tooManyAttempts": "Too many attempts. Wait a moment and try again.",
+        "unavailable": "The password cannot be changed right now. Try again shortly."
+      }
+    },
+    "home": {
+      "close": "Close account details",
+      "loading": "Loading your session…",
+      "role": "Your role",
+      "security": "Security",
+      "session": "Session expiry",
+      "idleExpiresAt": "If inactive",
+      "absoluteExpiresAt": "At the latest",
+      "problems": {
+        "unavailable": "Your session cannot be loaded right now. Try again shortly."
+      },
+      "recovery": {
+        "hint": "Get new codes if you are running low or someone else may have seen them. All old codes stop working and your sessions on other devices are signed out.",
+        "open": "Renew recovery codes",
+        "password": "Your password",
+        "submit": "Get new codes",
+        "cancel": "Cancel",
+        "doneHint": "Your new codes are below. The old ones no longer work. Save them somewhere safe now; they will not be shown again.",
+        "errors": {
+          "passwordRequired": "Enter your password."
+        },
+        "problems": {
+          "invalidCredentials": "Wrong password or code.",
+          "invalidInput": "Check your details and try again.",
+          "tooManyAttempts": "Too many attempts. Wait a little and try again.",
+          "unavailable": "Your codes cannot be renewed right now. Try again shortly."
+        }
+      }
+    }
+  },
+  "pagination": {
+    "label": "Pages",
+    "previous": "Previous",
+    "next": "Next",
+    "page": "Page {page}"
+  },
+  "problems": {
+    "offline": "The server could not be reached. Check your connection and try again.",
+    "signedOut": "Your session has ended. Sign in to continue.",
+    "forbidden": "You are not allowed to do this.",
+    "notFound": "This record was not found. It may have been deleted.",
+    "conflict": "This record has changed in the meantime. Look at its current state and try again.",
+    "rateLimited": "Too many requests. Wait a moment and try again.",
+    "rateLimitedFor": "Too many requests. Try again in {seconds, plural, one {# second} other {# seconds}}.",
+    "unavailable": "The service is not responding right now. Try again in a moment.",
+    "unexpected": "Something unexpected went wrong. Try again.",
+    "retry": "Try again",
+    "signIn": "Sign in"
+  },
+  "tables": {
+    "summary": "Table summary",
+    "counts": {
+      "total": "Total",
+      "free": "Free",
+      "occupied": "Occupied",
+      "cleaning": "Cleaning",
+      "passive": "Inactive"
+    },
+    "search": {
+      "label": "Search tables",
+      "placeholder": "Search by number or name"
+    },
+    "filter": {
+      "label": "Filter",
+      "all": "All",
+      "active": "Active",
+      "passive": "Inactive"
+    },
+    "view": {
+      "label": "View",
+      "plan": "Floor plan",
+      "list": "List"
+    },
+    "refreshAll": "Refresh all",
+    "title": "Table {number}",
+    "capacity": "{count, plural, one {# seat} other {# seats}}",
+    "noCapacity": "No capacity set",
+    "qr": {
+      "active": "QR active",
+      "inactive": "QR off",
+      "none": "No QR",
+      "unknown": "QR not loaded",
+      "loading": "Reading QR"
+    },
+    "range": "{from}–{to} of {total} tables",
+    "found": "{count, plural, one {# table} other {# tables}} shown",
+    "empty": "There are no tables yet.",
+    "notAllowed": "Only administrators and waiters can see the tables.",
+    "noMatch": "No table matches the search or filter.",
+    "clear": "Clear filter",
+    "loading": "Loading tables",
+    "new": "New table",
+    "settings": {
+      "label": "Display settings",
+      "animations": "Animations",
+      "animationsHint": "When off, tables are added and edited in a plain window."
+    },
+    "actions": {
+      "of": "{table}: {action}",
+      "refresh": "Refresh table",
+      "edit": "Edit",
+      "more": "More actions",
+      "deactivate": "Take out of use",
+      "activate": "Activate",
+      "inUse": "{table}: in use",
+      "available": "In use",
+      "notNow": "An occupied table or one being cleaned cannot be taken out of use",
+      "occupied": "Has an open session",
+      "cleaning": "Being cleaned",
+      "createQr": "Create QR",
+      "previewQr": "Preview QR",
+      "downloadQr": "Download QR",
+      "rotateQr": "Renew QR",
+      "qrOff": "Turn QR off",
+      "qrOn": "Turn QR on",
+      "activateWithNewQr": "Create QR and activate",
+      "activateWithQr": "Turn QR on and activate",
+      "archive": "Delete table"
+    },
+    "form": {
+      "new": "New table",
+      "edit": "Edit table",
+      "number": "Table number",
+      "name": "Display name (optional)",
+      "capacity": "Capacity (optional)",
+      "cancel": "Cancel",
+      "save": "Save",
+      "create": "Create table",
+      "numberMissing": "Enter a table number.",
+      "numberTaken": "This table number is already used.",
+      "capacityInvalid": "Capacity must be a whole number from 1 to {largest}."
+    },
+    "stage": {
+      "addSeat": "Add chair",
+      "add": "Add",
+      "removeSeat": "Remove chair",
+      "remove": "Remove",
+      "seats": "Number of chairs",
+      "seatWord": "{count, plural, =0 {no chairs} one {chair} other {chairs}}",
+      "drawn": "The drawing shows {drawn} chairs, the capacity is saved as {count}."
+    },
+    "done": {
+      "saved": "Table saved",
+      "created": "Table created",
+      "deactivated": "Table taken out of use",
+      "activated": "Table active",
+      "refreshed": "{table} refreshed",
+      "refreshedAll": "Tables refreshed",
+      "qrCreated": "QR created",
+      "qrOn": "QR turned on",
+      "qrOff": "QR turned off",
+      "qrRotated": "QR renewed",
+      "activatedWithQr": "QR created, table active",
+      "archived": "Table deleted"
+    },
+    "refreshFailed": {
+      "table": "{table} could not be refreshed. {reason}",
+      "qr": "{table} was refreshed, but its QR code could not be read. Try again.",
+      "both": "Neither {table} nor its QR code could be refreshed. {reason}"
+    },
+    "qrDialog": {
+      "active": "QR active.",
+      "inactive": "QR off.",
+      "image": "{table} QR code",
+      "loading": "Reading the QR image",
+      "close": "Close",
+      "download": "Download QR",
+      "file": "table-{number}-qr.png",
+      "rotateTitle": "Renew the QR?",
+      "rotateText": "The printed QR stops working; download the new one and put it on the table. Open sessions go on.",
+      "cancel": "Cancel",
+      "rotate": "Renew QR"
+    },
+    "archiveDialog": {
+      "title": "Delete {table}?",
+      "text": "The table leaves the list, its QR code is revoked and its number can be used again. Past records are kept.",
+      "confirm": "Delete table"
+    },
+    "archiveRefused": {
+      "occupied": "{table} was not deleted: a session is open at the table.",
+      "cleaning": "{table} can be deleted once cleaning is over.",
+      "changed": "{table} changed meanwhile and was not deleted. Look at it as it is now and try again."
+    }
+  },
+  "order": {
+    "nav": {
+      "label": "Customer menu",
+      "skip": "Skip to content",
+      "menu": "Menu",
+      "cart": "Cart",
+      "cartWithCount": "Cart, {count} items",
+      "orders": "My orders"
+    },
+    "add": {
+      "quantity": "Product quantity",
+      "note": "Item note",
+      "removeIngredient": "Remove {name}",
+      "extraQuantity": "{name} quantity",
+      "add": "Add to cart",
+      "adding": "Adding…",
+      "label": "Add {name} to the cart",
+      "added": "{name} was added to the cart."
+    },
+    "session": {
+      "endedHeading": "Your table session has ended",
+      "endedHint": "The session was closed for your security. Scan the QR code at your table again to continue."
+    },
+    "problems": {
+      "offline": "The server cannot be reached. Check your connection and try again.",
+      "sessionEnded": "Your table session has ended. Scan the QR code at your table again.",
+      "sessionClosed": "This table session no longer takes orders. Talk to the waiter or scan the QR code again.",
+      "productUnavailable": "This product cannot be ordered right now. Check your cart.",
+      "cartChanged": "Your cart was changed elsewhere. We show its current state, please check it and try again.",
+      "cartAlreadyOrdered": "This cart has already been ordered. You can follow it under My orders.",
+      "cartEmpty": "Your cart is empty. Add a product from the menu first.",
+      "priceChanged": "Prices have changed. Please review the new prices.",
+      "limitExceeded": "You exceeded the allowed amount of one product or of different products in the cart.",
+      "cannotCancel": "This order can no longer be cancelled. Talk to the waiter if needed.",
+      "cancelPending": "There is already a pending cancellation request for this order.",
+      "alreadyCancelled": "This order has already been cancelled.",
+      "notFound": "The record you are looking for was not found.",
+      "invalidInput": "Check your details and try again.",
+      "conflict": "The action clashed with another request. Refresh the page and try again.",
+      "rateLimited": "You sent too many requests. Wait a moment and try again.",
+      "rateLimitedAfter": "You sent too many requests. Try again in {seconds} seconds.",
+      "unavailable": "The ordering system is not responding right now. Try again shortly.",
+      "unknown": "Something went wrong. Try again shortly."
+    },
+    "status": {
+      "fulfillment": {
+        "RECEIVED": "Received",
+        "PREPARING": "Being prepared",
+        "READY": "Ready",
+        "SERVED": "Served",
+        "COMPLETED": "Completed",
+        "CANCELLED": "Cancelled"
+      },
+      "fulfillmentHint": {
+        "RECEIVED": "Your order was received and is being sent to the kitchen.",
+        "PREPARING": "Your order is being prepared in the kitchen.",
+        "READY": "Your order is ready and will reach your table shortly.",
+        "SERVED": "Your order was served at your table.",
+        "COMPLETED": "The order is completed.",
+        "CANCELLED": "The order was cancelled."
+      },
+      "payment": {
+        "NOT_REQUESTED": "Not paid yet",
+        "PENDING": "Payment in progress",
+        "PAID": "Paid",
+        "FAILED": "Payment failed",
+        "CANCELLED": "Payment cancelled"
+      }
+    },
+    "cart": {
+      "heading": "Your cart",
+      "loading": "Loading your cart…",
+      "listLabel": "Products in your cart",
+      "empty": {
+        "heading": "Your cart is empty",
+        "hint": "Start by adding a product from the menu.",
+        "toMenu": "Go to the menu"
+      },
+      "line": {
+        "quantityLabel": "Quantity of {name}",
+        "decrease": "Decrease the quantity of {name}",
+        "increase": "Increase the quantity of {name}",
+        "remove": "Remove {name} from the cart",
+        "unitPrice": "Unit price: {price}",
+        "removed": "Removed: {list}",
+        "extras": "Added: {list}",
+        "extraWithCount": "{count} × {name}",
+        "note": "Note: {note}",
+        "unavailable": "This product cannot be ordered right now. Remove it from the cart to order.",
+        "priceChanged": "The price changed. The new price applies when you order.",
+        "noPrice": "Price unknown",
+        "removeShort": "Remove"
+      },
+      "clear": "Empty the cart",
+      "clearConfirm": "Yes, empty the cart",
+      "clearKeep": "Keep it",
+      "summary": {
+        "heading": "Summary",
+        "total": "Total",
+        "vat": "Of which VAT",
+        "estimate": "This amount is an estimate. The server calculates the exact amount when you order."
+      },
+      "note": {
+        "label": "Order note (optional)",
+        "hint": "For the whole order, at most {max} characters.",
+        "lockedHint": "The note cannot be changed until the order result is known."
+      },
+      "checkout": {
+        "submit": "Place order",
+        "submitting": "Sending your order…",
+        "blockedUnavailable": "Some products in your cart cannot be ordered right now. Remove them first.",
+        "blockedSession": "Your table session is not active, so you cannot order.",
+        "blockedPrice": "The price of a product in your cart is unknown, so you cannot order."
+      },
+      "review": {
+        "heading": "Prices have changed",
+        "hint": "Nothing has been ordered yet. Review the new prices; if you accept, the order is placed with them.",
+        "changesLabel": "Changed prices",
+        "product": "{name}: {previous} → {current}",
+        "extra": "{name} (extra): {previous} → {current}",
+        "tax": "The tax rate of {name} changed",
+        "other": "The price information of {name} changed",
+        "unknownPrice": "unknown",
+        "newTotal": "New total",
+        "accept": "I accept the new prices, place the order",
+        "decline": "Do not place the order"
+      },
+      "placed": {
+        "heading": "Your order was received",
+        "hint": "Your order number is {orderNo}. You can follow its status under My orders.",
+        "total": "Order total",
+        "track": "Follow the order"
+      },
+      "unknownOutcome": {
+        "heading": "We could not learn the result of your order",
+        "hint": "Your order may have been received. Trying again is safe: the same order is never created twice. You can also check My orders first.",
+        "retry": "Try again",
+        "checkOrders": "Check my orders"
+      }
+    },
+    "orders": {
+      "heading": "My orders",
+      "views": {
+        "label": "Order list",
+        "active": "Active",
+        "completed": "Completed",
+        "cancelled": "Cancelled"
+      },
+      "loading": "Loading your orders…",
+      "empty": {
+        "active": "You have no active orders right now.",
+        "completed": "You have no completed orders.",
+        "cancelled": "You have no cancelled orders.",
+        "toMenu": "Go to the menu"
+      },
+      "retry": "Try again",
+      "card": {
+        "orderNo": "Order {orderNo}",
+        "placedAt": "Placed at: {time}",
+        "units": "{count, plural, one {# item} other {# items}}",
+        "details": "Details of order {orderNo}"
+      }
+    },
+    "detail": {
+      "back": "Back to my orders",
+      "heading": "Order {orderNo}",
+      "loading": "Loading the order…",
+      "statusLabel": "Order status",
+      "paymentLabel": "Payment status",
+      "placedAt": "Placed at",
+      "servedAt": "Served at",
+      "itemsHeading": "Products",
+      "quantity": "{count, plural, one {# piece} other {# pieces}}",
+      "cancelledQuantity": "{count, plural, one {# piece cancelled} other {# pieces cancelled}}",
+      "removed": "Removed: {list}",
+      "extras": "Added: {list}",
+      "note": "Note: {note}",
+      "orderNote": "Order note: {note}",
+      "amounts": {
+        "heading": "Amounts",
+        "original": "Order amount",
+        "cancelled": "Cancelled",
+        "active": "Current amount",
+        "due": "Amount due"
+      },
+      "timeline": {
+        "heading": "Status history",
+        "fulfillment": "Order: {status}",
+        "payment": "Payment: {status}",
+        "reason": "Reason: {reason}",
+        "unavailable": "The status history cannot be loaded right now."
+      },
+      "cancellations": {
+        "heading": "Cancellation requests",
+        "requested": "Your cancellation request was sent to the kitchen. Your order does not change until the kitchen confirms.",
+        "applied": "The cancellation was applied.",
+        "rejected": "The cancellation request was not accepted, the order continues.",
+        "reasonPending": "No cancellation reason was entered yet; the waiter may add it later.",
+        "partial": "For some products",
+        "full": "For the whole order"
+      }
+    },
+    "cancel": {
+      "open": "Cancel the order",
+      "notPossible": "Orders that are ready cannot be cancelled here. Talk to the waiter if needed.",
+      "heading": "Cancel the order",
+      "hint": "Once preparation has started the kitchen confirms the cancellation; your order does not change until it does.",
+      "scope": {
+        "legend": "What do you want to cancel?",
+        "all": "The whole order",
+        "items": "Only the products I choose"
+      },
+      "quantity": "Quantity of {name} to cancel",
+      "noItems": "Choose at least one product to cancel.",
+      "reasons": {
+        "legend": "Reason (optional)",
+        "CHANGED_MIND": "I changed my mind",
+        "ORDERED_BY_MISTAKE": "I ordered by mistake",
+        "WAIT_TOO_LONG": "I waited too long",
+        "CUSTOMER_REQUEST": "I have another request",
+        "OTHER": "Other"
+      },
+      "text": {
+        "label": "Explanation (optional)",
+        "hint": "At most {max} characters."
+      },
+      "submit": "Confirm the cancellation",
+      "submitting": "Sending the cancellation…",
+      "keep": "Keep the order",
+      "applied": "Your order was cancelled.",
+      "requested": "Your cancellation request was sent to the kitchen. Your order does not change until the kitchen confirms.",
+      "unknownOutcome": {
+        "heading": "We could not learn the result of the cancellation",
+        "hint": "The cancellation may have been received. Trying again is safe: the same cancellation is never applied twice.",
+        "retry": "Try again"
+      },
+      "close": "Close"
+    },
+    "meta": {
+      "menu": "Menu",
+      "cart": "Cart",
+      "orders": "My orders",
+      "order": "Order details",
+      "entry": "Table session"
+    }
+  },
+  "kitchen": {
+    "notAllowed": "Only kitchen staff and administrators can see the kitchen screen.",
+    "readOnly": "As an administrator you can view kitchen records. Only kitchen staff can carry out kitchen actions.",
+    "views": {
+      "label": "Kitchen sections",
+      "orders": "Orders",
+      "products": "Products",
+      "cancellations": "Pending cancellations",
+      "waste": "Waste records",
+      "report": "Daily report"
+    },
+    "problems": {
+      "waitCommands": "Too many actions in a short time. Try again in {seconds, plural, one {# second} other {# seconds}}.",
+      "changed": "This changed in the meantime. The current state is shown; check it and try again.",
+      "gone": "The record could not be found. The list is being refreshed.",
+      "forbidden": "Only kitchen staff can do this.",
+      "refused": "The action was not accepted. Check the details and try again."
+    },
+    "filters": {
+      "label": "Order status",
+      "ACTIVE": "Active",
+      "WAITING": "Waiting",
+      "PREPARING": "Preparing",
+      "READY": "Ready",
+      "CANCELLED": "Cancelled"
+    },
+    "status": {
+      "WAITING": "Waiting",
+      "PREPARING": "Preparing",
+      "READY": "Ready",
+      "CANCELLED": "Cancelled"
+    },
+    "reasons": {
+      "OUT_OF_STOCK": "Out of stock",
+      "CUSTOMER_REQUEST": "Customer request",
+      "KITCHEN_ERROR": "Kitchen error",
+      "OTHER": "Other"
+    },
+    "queue": {
+      "auto": "The list refreshes every {seconds} seconds.",
+      "refresh": "Refresh",
+      "refreshing": "Refreshing…",
+      "loading": "Loading orders…",
+      "summary": "{count, plural, =0 {No orders} one {# order} other {# orders}}",
+      "empty": {
+        "ACTIVE": "No waiting or preparing orders. New orders appear here as they arrive.",
+        "WAITING": "No waiting orders.",
+        "PREPARING": "No orders being prepared.",
+        "READY": "No ready orders.",
+        "CANCELLED": "No cancelled orders."
+      }
+    },
+    "card": {
+      "table": "Table {table}",
+      "order": "Order {number}",
+      "items": "{count, plural, one {# item} other {# items}}",
+      "new": "New",
+      "received": "{time} · {ago}",
+      "show": "Details",
+      "hide": "Hide details"
+    },
+    "actions": {
+      "start": "Start preparing",
+      "ready": "Ready",
+      "working": "Sending…"
+    },
+    "done": {
+      "started": "Table {table}, order {number} is being prepared.",
+      "ready": "Table {table}, order {number} is ready."
+    },
+    "detail": {
+      "loading": "Loading order details",
+      "refresh": "Refresh details",
+      "refreshing": "Refreshing…",
+      "times": {
+        "received": "Received",
+        "started": "Preparation started",
+        "ready": "Prepared",
+        "cancelled": "Cancelled"
+      },
+      "cancellationReason": "Cancellation reason",
+      "items": "Items",
+      "quantity": "{count}×",
+      "closeProduct": "Close product",
+      "without": "Without",
+      "with": "Add",
+      "note": "Note",
+      "optionQuantity": "{count}× {name}",
+      "optionNote": "{option} ({note})"
+    },
+    "cancellation": {
+      "title": "Cancellation",
+      "none": "There is no cancellation request for this order.",
+      "request": "Request cancellation",
+      "blocked": {
+        "finished": "A ready or cancelled order cannot be asked to be cancelled.",
+        "pending": "The previous cancellation request is waiting for the Order service's decision.",
+        "question": "First answer the Order service's cancellation question."
+      },
+      "kitchenRequest": "Kitchen's cancellation request: {reason}",
+      "requestStatus": {
+        "REQUESTED": "Waiting for the Order service's decision; the order is not cancelled yet",
+        "APPROVED": "Approved by the Order service; the order is cancelled",
+        "REJECTED": "Rejected by the Order service; the order goes on"
+      },
+      "orderQuestion": {
+        "FULL": "The Order service asks the kitchen to agree to cancelling the whole order",
+        "PARTIAL": "The Order service asks the kitchen to agree to cancelling these items"
+      },
+      "partialItem": "{count}× {name}",
+      "unknownItem": "Unknown item",
+      "answer": {
+        "AWAITING_KITCHEN": "Waiting for the kitchen's answer",
+        "APPROVED": "Kitchen agreed",
+        "REJECTED": "Kitchen refused"
+      },
+      "outcome": {
+        "pending": "Waiting for the Order service's decision",
+        "APPLIED": "Cancelled by the Order service",
+        "REJECTED": "Not cancelled by the Order service",
+        "SUPERSEDED": "Closed by another decision of the Order service"
+      },
+      "approve": "Agree to cancel",
+      "reject": "Refuse",
+      "readyCannotApprove": "A ready or cancelled order cannot be agreed to be cancelled; it can only be refused.",
+      "answered": {
+        "APPROVED": "Agreement sent. The Order service will decide.",
+        "REJECTED": "Refusal sent. The order goes on."
+      },
+      "confirm": {
+        "APPROVED": {
+          "title": "Agree to this cancellation?",
+          "text": "The kitchen agrees to this cancellation. The Order service cancels the order; the answer cannot be taken back."
+        },
+        "REJECTED": {
+          "title": "Refuse this cancellation?",
+          "text": "The kitchen does not accept this cancellation and the order goes on. The answer cannot be taken back."
+        },
+        "cancel": "Go back"
+      }
+    },
+    "requestDialog": {
+      "title": "Cancellation request for table {table}",
+      "close": "Close",
+      "text": "This request does not cancel the order. The order stays as it is until the Order service decides.",
+      "reason": "Reason",
+      "stockItem": "Item that ran out (optional)",
+      "stockItemNone": "Do not specify",
+      "explanation": "Explanation",
+      "note": "Kitchen note (optional)",
+      "explanationHint": "Required, at most {max} characters. The guest can read this explanation too; do not write personal details or internal kitchen notes.",
+      "noteHint": "At most {max} characters. The note stays in the kitchen and is not sent to the Order service.",
+      "reasonMissing": "Choose a reason.",
+      "explanationMissing": "Write an explanation of 1 to 300 characters for the reason Other.",
+      "sent": "Cancellation request sent. The Order service will decide.",
+      "cancel": "Go back",
+      "submit": "Send request",
+      "sending": "Sending…"
+    },
+    "availability": {
+      "title": "{name} · sale status",
+      "dismiss": "Close",
+      "reading": "Reading the product's current state…",
+      "now": "Current state: {status}.",
+      "status": {
+        "AVAILABLE": "On sale",
+        "OUT_OF_STOCK": "Out of stock",
+        "TEMPORARILY_CLOSED": "Temporarily closed"
+      },
+      "kind": "How should it be closed?",
+      "explanation": "Explanation (optional)",
+      "explanationHint": "At most 500 characters, one line.",
+      "reopenText": "The product goes back on sale. Whether it is published on the menu does not change.",
+      "cancel": "Go back",
+      "closeSubmit": "Take off sale",
+      "reopen": "Put on sale",
+      "sending": "Sending…",
+      "unchanged": "{name} was already in this state.",
+      "changed": {
+        "AVAILABLE": "{name} is on sale again.",
+        "OUT_OF_STOCK": "{name} was closed as out of stock.",
+        "TEMPORARILY_CLOSED": "{name} was closed temporarily."
+      }
+    },
+    "pending": {
+      "title": "Pending cancellation approvals",
+      "filter": "Cancellation scope",
+      "scope": { "ALL": "All", "FULL": "Whole order", "PARTIAL": "Selected items" },
+      "refresh": "Refresh",
+      "count": "{count, plural, =0 {No pending requests} one {# pending request} other {# pending requests}}",
+      "empty": "No cancellation requests are waiting for a kitchen answer.",
+      "order": "Table {table} · Order {number}",
+      "awaiting": "Waiting for the kitchen; the Order service makes the final decision.",
+      "details": "Open order and request"
+    },
+    "catalog": {
+      "title": "Product management",
+      "search": "Search product name",
+      "apply": "Search",
+      "refresh": "Refresh",
+      "filter": "Sale availability",
+      "status": { "ALL": "All", "AVAILABLE": "Available", "OUT_OF_STOCK": "Out of stock", "TEMPORARILY_CLOSED": "Temporarily closed" },
+      "empty": "No products match these filters.",
+      "count": "{count} products",
+      "unpublished": "Not published on the menu; publication is separate from sale availability.",
+      "changedAt": "Last availability change: {time}",
+      "manage": "Manage sale availability"
+    },
+    "waste": {
+      "title": "Waste and spoilage",
+      "new": "New waste record",
+      "productSearch": "Find product",
+      "search": "Search",
+      "product": "Product",
+      "chooseProduct": "Choose a product",
+      "productCount": "{count} products",
+      "quantity": "Portions",
+      "reason": "Waste reason",
+      "description": "Description (optional)",
+      "save": "Save",
+      "saving": "Saving…",
+      "saved": "Waste recorded.",
+      "history": "Waste history",
+      "date": "Date",
+      "filter": "Filter",
+      "refresh": "Refresh",
+      "empty": "No waste records match these filters.",
+      "portions": "{count} portions",
+      "recordedBy": "Recorded by user: {id}",
+      "count": "{count} records",
+      "reasons": { "WRONG_PREPARATION": "Incorrect preparation", "SPOILAGE": "Spoilage", "DAMAGE": "Dropped or damaged", "CANCELLATION_WASTE": "Waste after cancellation", "OTHER": "Other" }
+    },
+    "report": {
+      "title": "Daily kitchen report",
+      "date": "Business day",
+      "zone": "Restaurant time zone",
+      "zoneHint": "The report uses the business day in the selected time zone. Enter your restaurant's actual time zone.",
+      "show": "Show report",
+      "refresh": "Refresh",
+      "complete": "The business day has ended.",
+      "inProgress": "The business day is still open; numbers may change.",
+      "empty": "No orders or waste records for this day.",
+      "metrics": { "received": "Orders received", "waiting": "Currently waiting", "preparing": "Currently preparing", "ready": "Currently ready", "cancelled": "Currently cancelled", "waste": "Total waste quantity" },
+      "transitions": "Transitions during the day",
+      "becameReady": "{count} orders became ready",
+      "cancelledDuring": "{count} orders were cancelled",
+      "wasteReasons": "Waste by reason",
+      "reasons": { "WRONG_PREPARATION": "Incorrect preparation", "SPOILAGE": "Spoilage", "DAMAGE": "Dropped or damaged", "CANCELLATION_WASTE": "Waste after cancellation", "OTHER": "Other" }
+    },
+    "products": {
+      "filter": "Kind of closed product",
+      "filters": {
+        "ALL": "All",
+        "OUT_OF_STOCK": "Out of stock",
+        "TEMPORARILY_CLOSED": "Temporarily closed"
+      },
+      "refresh": "Refresh",
+      "refreshing": "Refreshing…",
+      "loading": "Loading closed products…",
+      "summary": "{count, plural, =0 {No closed products} one {# closed product} other {# closed products}}",
+      "empty": "No products are off sale. You can close a product from an order's details.",
+      "unnamed": "Product without a name",
+      "closedAt": "Closed: {time}",
+      "unpublished": "This product is not published on the menu; guests cannot see it even when it is on sale.",
+      "reopen": "Put on sale",
+      "reopening": "Opening…",
+      "reopenTitle": "Put {name} on sale?",
+      "reopenText": "The product can be ordered again.",
+      "cancel": "Go back"
+    }
+  },
+  "waiter": {
+    "onlyWaiters": "This section is for waiters. Sign in with a waiter account to see the tables, calls and orders here.",
+    "updatedAt": "Updated {time}",
+    "refresh": "Refresh now",
+    "tableTitle": "Table {number}",
+    "tableFilter": "Table",
+    "allTables": "All tables",
+    "pages": {
+      "label": "Waiter screens",
+      "tables": "Tables",
+      "calls": "Calls",
+      "queue": "Service queue",
+      "orders": "Orders",
+      "waiting": "{count, plural, one {# waiting} other {# waiting}}"
+    },
+    "actions": {
+      "uncertainHint": "Pressing the same button again is safe: the same command is sent again and the work is not done twice.",
+      "unknownTable": "unknown table",
+      "claimed": "You took the call of {table}.",
+      "resolved": "The call of {table} is resolved.",
+      "served": "Order {number} is served.",
+      "serveUnknown": "The result for order {number} is not known yet. Check it before serving again.",
+      "serveNotRecorded": "The order service has not recorded this command yet. The result is still unknown; check again shortly.",
+      "closed": "{table} is closed, {guests, plural, one {# guest session} other {# guest sessions}} ended. The table waits for cleaning.",
+      "reconciliation": "{table} is closed, but the order service reported a mismatch. The closure stands; tell your manager.",
+      "cleaned": "{table} is clean and ready for new guests.",
+      "cleanedInUse": "Cleaning of {table} is recorded; the table has been taken into use again meanwhile.",
+      "closing": "{table} is being closed. The result shows on the table in a few seconds.",
+      "tableNotRecorded": "The table service has not recorded this command yet. The result is still unknown; check again shortly.",
+      "tableUnknown": "The result of the command for {table} is not known yet."
+    },
+    "codes": {
+      "VERSION_CONFLICT": "The call changed meanwhile. The list is refreshed; look at it and try again.",
+      "CALL_ALREADY_CLAIMED": "Another waiter has taken this call.",
+      "CALL_ALREADY_RESOLVED": "This call is already resolved.",
+      "INVALID_TRANSITION": "This call ended when the table was closed; nothing more can be done with it.",
+      "IDEMPOTENCY_KEY_REUSED": "The same command was sent with different details. Refresh the screen and try again.",
+      "CALL_NOT_FOUND": "The call was not found.",
+      "TABLE_NOT_FOUND": "The table was not found.",
+      "ORDER_NOT_FOUND": "The order was not found.",
+      "SESSION_NOT_FOUND": "The table session was not found.",
+      "SERVE_COMMAND_NOT_FOUND": "This serve command was not found.",
+      "TABLE_COMMAND_NOT_FOUND": "This table command was not found.",
+      "ORDER_NOT_READY": "The kitchen has not finished the order yet.",
+      "ORDER_CANCELLED": "The order is cancelled and cannot be served.",
+      "ORDER_ALREADY_SERVED": "The order is already served.",
+      "ORDER_VERSION_CONFLICT": "The order changed meanwhile. Look at it again and retry.",
+      "ORDER_SESSION_MISMATCH": "The order does not belong to the table's current session.",
+      "ORDER_NOT_DELIVERABLE": "The order service does not consider this order deliverable in its current state.",
+      "ORDER_COMMAND_CONFLICT": "The order service holds this serve command with other details. Refresh the screen.",
+      "ORDER_REJECTED": "The order service did not accept this serve.",
+      "SERVE_IN_PROGRESS": "This serve command is still being processed. Wait a moment and check its result.",
+      "SERVE_RESULT_UNKNOWN": "The order service did not answer; the order may or may not have been served.",
+      "SESSION_NOT_OPEN": "The table's session is no longer open or has changed. The table is refreshed.",
+      "SESSION_VERSION_CONFLICT": "The table session changed meanwhile. Look at it again and retry.",
+      "SESSION_ALREADY_CLOSED": "The table is already closed.",
+      "SESSION_TABLE_MISMATCH": "The session does not belong to this table.",
+      "CLOSURE_BLOCKED": "The table cannot be closed right now. The points below have to be settled first.",
+      "TABLE_VERSION_CONFLICT": "The table changed meanwhile. Look at it again and retry.",
+      "TABLE_NOT_CLEANING": "The table is not waiting for cleaning.",
+      "TABLE_SESSION_ACTIVE": "The table still has an open session; it has to be closed first.",
+      "COMMAND_CONFLICT": "The table service holds this command with other details. Refresh the screen.",
+      "QR_REJECTED": "The table service did not accept this action.",
+      "CLOSE_ALREADY_OPEN": "A close command for this table is still waiting for its result. Check that one first.",
+      "CLEAN_ALREADY_OPEN": "A cleaning command for this table is still waiting for its result. Check that one first.",
+      "CLOSE_NOT_COMPLETED": "The table's closure is not confirmed yet; cleaning can only be marked afterwards.",
+      "COMMAND_IN_PROGRESS": "This command is still being processed. Wait a moment and check its result.",
+      "CLOSE_RESULT_UNKNOWN": "The table service did not answer; the table may or may not be closed.",
+      "CLEAN_RESULT_UNKNOWN": "The table service did not answer; the cleaning may or may not be recorded.",
+      "ACCESS_DENIED": "This needs a waiter's permission.",
+      "DEPENDENCY_REJECTED": "A connected service refused the waiter service. Nothing changed; tell your manager.",
+      "DEPENDENCY_BAD_RESPONSE": "A connected service gave an answer that could not be understood. Try again shortly.",
+      "DEPENDENCY_UNAVAILABLE": "A connected service is not answering right now. Try again shortly.",
+      "DEPENDENCY_TIMEOUT": "A connected service did not answer in time. Try again shortly.",
+      "DEPENDENCY_RATE_LIMITED": "A connected service is very busy. Wait a moment and try again.",
+      "TABLE_SNAPSHOT_LIMIT_EXCEEDED": "The restaurant has more tables than can be shown (at most 500).",
+      "RATE_LIMIT_UNAVAILABLE": "The request limit cannot be checked right now, so the request was stopped for safety. Try again shortly."
+    },
+    "blockers": {
+      "ORDER_IN_PREPARATION": "An order is still being prepared in the kitchen.",
+      "ORDER_AWAITING_SERVICE": "An order is ready but not served yet.",
+      "UNPAID_BALANCE": "An amount is still unpaid.",
+      "PAYMENT_IN_PROGRESS": "A payment is still running.",
+      "PAYMENT_OUTCOME_UNKNOWN": "The result of a payment is unknown.",
+      "REFUND_PENDING": "A refund has not been confirmed.",
+      "SETTLEMENT_UNVERIFIED": "The payment facts could not be verified.",
+      "ORDER_ADMISSION_IN_FLIGHT": "An order is being accepted right now.",
+      "RECONCILIATION_REQUIRED": "A reconciliation is needed after the closure.",
+      "other": "The table service gave another reason."
+    },
+    "tables": {
+      "title": "Tables",
+      "loading": "Loading tables…",
+      "filterLabel": "Table filter",
+      "filters": {
+        "all": "All",
+        "occupied": "Occupied",
+        "calls": "Calls",
+        "ready": "Ready to serve",
+        "cleaning": "Cleaning",
+        "free": "Free"
+      },
+      "found": "{count, plural, =0 {No tables} one {# table shown} other {# tables shown}}",
+      "none": "The restaurant has no tables yet. An administrator adds them.",
+      "noneInFilter": "No table matches this filter.",
+      "showAll": "Show all tables",
+      "state": {
+        "disabled": "Out of use",
+        "pending": "Waiting for result",
+        "bill": "Asked for the bill",
+        "call": "Called a waiter",
+        "help": "Asked for help",
+        "ready": "Ready to serve",
+        "cleaning": "Waiting for cleaning",
+        "closing": "Closing",
+        "occupied": "Occupied",
+        "free": "Free"
+      },
+      "capacity": "{count} seats",
+      "stayed": "{minutes} min",
+      "activeOrders": "{count, plural, one {# order} other {# orders}}",
+      "readyFor": "{count} ready · waiting {minutes} min",
+      "openCalls": "{count, plural, one {# call} other {# calls}}",
+      "billRequested": "bill requested",
+      "noOrders": "No orders",
+      "eyebrow": "Table",
+      "callFor": "{label} · {minutes} min",
+      "tiles": {
+        "calls": "Waiting calls",
+        "ready": "Ready to serve",
+        "cleaning": "To be cleaned",
+        "free": "Free tables",
+        "oldest": "oldest {minutes} min",
+        "none": "none right now"
+      }
+    },
+    "sheet": {
+      "close": "Close table details",
+      "loading": "Loading table…",
+      "calls": "Open calls ({count})",
+      "noCalls": "No open calls.",
+      "orders": "Orders of this session ({count})",
+      "noOrders": "No orders in this session yet.",
+      "noSession": "The table has no open session.",
+      "moreOrders": "{count, plural, one {# more order} other {# more orders}}; see them all on the Orders screen.",
+      "facts": {
+        "session": "Session",
+        "sessionStatus": {
+          "OPEN": "Open",
+          "CLOSING": "Closing"
+        },
+        "noSession": "None",
+        "stayed": "Time",
+        "minutes": "{minutes} min",
+        "capacity": "Seats",
+        "scans": "QR scans",
+        "lastActivity": "Last activity",
+        "scansHint": "QR scans are not people: the same person may scan more than once."
+      },
+      "pending": {
+        "CLOSE": {
+          "inProgress": "The closure is in progress at the table service.",
+          "unknown": "The result of the last close command is not known yet; the table may or may not be closed."
+        },
+        "CLEAN": {
+          "inProgress": "The cleaning is being recorded at the table service.",
+          "unknown": "The result of the last cleaning command is not known yet."
+        },
+        "check": "Check result",
+        "checking": "Checking…"
+      },
+      "actions": {
+        "waitForCommand": "Until the result of the previous command is known, the table cannot be closed or marked as clean.",
+        "closingNow": "The table is closing.",
+        "nothing": "Nothing to do for this table as a whole right now.",
+        "cleaned": "Cleaned",
+        "cleaning": "Saving…",
+        "closeTable": "Close table"
+      }
+    },
+    "calls": {
+      "title": "Calls",
+      "tabLabel": "Call list",
+      "tabs": {
+        "waiting": "Waiting",
+        "history": "History"
+      },
+      "type": {
+        "WAITER": "Waiter call",
+        "HELP": "Help",
+        "BILL": "Bill"
+      },
+      "noneWaiting": "No calls waiting.",
+      "cardLabel": "{table}, {type}",
+      "unknownTable": "Unknown table",
+      "waitingFor": "Waiting · {minutes} min",
+      "claimedFor": "Taken · {minutes} min",
+      "claimedState": "Taken",
+      "claim": "Take",
+      "claiming": "Taking…",
+      "resolve": "Resolved",
+      "resolving": "Saving…",
+      "notificationDead": "The notification of this call could not be delivered; the call itself is not affected.",
+      "retry": "Try again",
+      "history": {
+        "outcome": "Outcome",
+        "outcomes": {
+          "all": "All",
+          "RESOLVED": "Resolved",
+          "CANCELLED": "Cancelled"
+        },
+        "range": "Time",
+        "ranges": {
+          "today": "Today",
+          "week": "Last 7 days",
+          "all": "All"
+        },
+        "types": "Call type",
+        "none": "No call matches these filters.",
+        "summary": "{count, plural, one {# call} other {# calls}}",
+        "created": "Came {time}",
+        "claimed": "taken {time}",
+        "resolved": "Resolved",
+        "cancelledByClosure": "Ended when the table closed",
+        "took": "took {minutes} min"
+      },
+      "minuteUnit": "min",
+      "waitingState": "Waiting"
+    },
+    "order": {
+      "label": "Order {number}",
+      "number": "#{number}",
+      "preparation": {
+        "served": "Served",
+        "unknown": "No kitchen state",
+        "WAITING": "Queued",
+        "PREPARING": "Preparing",
+        "READY": "Ready",
+        "CANCELLED": "Cancelled in kitchen"
+      },
+      "business": {
+        "ACCEPTED": "Accepted",
+        "PARTIALLY_CANCELLED": "Partly cancelled",
+        "CANCELLED": "Cancelled",
+        "COMPLETED": "Completed"
+      },
+      "payment": {
+        "none": "No payment information",
+        "NOT_PAID": "Not paid",
+        "PENDING": "Payment running",
+        "PAID": "Paid",
+        "UNKNOWN": "Payment unknown",
+        "asOf": "as of {time}"
+      },
+      "noItems": "No items.",
+      "allCancelled": "All items were cancelled.",
+      "itemLine": "{quantity}× {name}",
+      "cancelledQuantity": "{count} cancelled",
+      "optionAdd": "+ {name}",
+      "optionRemove": "− {name}",
+      "waitingFor": "waiting {minutes} min",
+      "payable": "To pay",
+      "detail": "Details",
+      "serve": "Served",
+      "serving": "Sending…",
+      "servePending": "The serve command was sent and its result is awaited. Do not press again.",
+      "serveUnknown": "The result of the serve command is unknown: the order may or may not have been served.",
+      "checkServe": "Check result",
+      "checking": "Checking…"
+    },
+    "close": {
+      "title": "Close {table}?",
+      "text": "The table's session and every guest session end, open calls are closed and the table waits for cleaning. The table and order services check the orders and the payment; if they are not settled, the table stays open.",
+      "reason": "Note (optional)",
+      "reasonHint": "One line, at most {max} characters.",
+      "reasonInvalid": "The note must be a single line.",
+      "cancel": "Cancel",
+      "confirm": "Close table",
+      "closing": "Closing…"
+    },
+    "detail": {
+      "title": "Order #{number}",
+      "loading": "Loading order…",
+      "retry": "Try again",
+      "close": "Close",
+      "table": "Table",
+      "pastSession": "earlier session",
+      "accepted": "Accepted",
+      "ready": "Ready at",
+      "served": "Served at",
+      "payment": "Payment",
+      "kitchenAsOf": "Kitchen state as of",
+      "original": "Order amount",
+      "cancelledTotal": "Cancelled",
+      "payable": "To pay",
+      "cancellations": "Cancellations",
+      "cancellation": {
+        "status": {
+          "REQUESTED": "Cancellation requested",
+          "APPROVED": "Cancellation approved",
+          "REJECTED": "Cancellation refused"
+        },
+        "source": {
+          "CUSTOMER": "guest",
+          "KITCHEN": "kitchen",
+          "WAITER": "waiter",
+          "ADMIN": "administrator"
+        },
+        "reasons": {
+          "CHANGED_MIND": "Guest changed their mind",
+          "ORDERED_BY_MISTAKE": "Ordered by mistake",
+          "WAIT_TOO_LONG": "Waited too long",
+          "CUSTOMER_REQUEST": "Guest's request",
+          "ITEM_UNAVAILABLE": "Item ran out",
+          "KITCHEN_ERROR": "Kitchen error",
+          "OTHER": "Other",
+          "other": "Another reason"
+        },
+        "item": "{quantity}× {name}"
+      }
+    },
+    "queue": {
+      "title": "Orders ready to serve",
+      "none": "No orders waiting to be served. When the kitchen finishes one, it shows here."
+    },
+    "orders": {
+      "title": "Orders",
+      "viewLabel": "Order view",
+      "views": {
+        "ACTIVE": "Active",
+        "AWAITING_DELIVERY": "Ready to serve",
+        "READY_HISTORY": "Ready ones",
+        "CANCELLED": "Cancelled",
+        "ALL": "All"
+      },
+      "scopeLabel": "Sessions",
+      "scopes": {
+        "CURRENT": "Current",
+        "ALL": "Including past"
+      },
+      "retry": "Try again",
+      "none": "No order matches these filters.",
+      "summary": "{count, plural, one {# order} other {# orders}}",
+      "columns": {
+        "order": "Order",
+        "table": "Table",
+        "items": "Items",
+        "state": "State",
+        "payment": "Payment",
+        "time": "Accepted",
+        "action": "Action"
+      },
+      "number": "#{number}",
+      "detail": "Details"
+    },
+    "sound": "Sound alerts",
+    "soundIsOn": "Sound alerts on: a chime for new calls and ready orders",
+    "soundIsOff": "Sound alerts off",
+    "arrivals": {
+      "region": "New arrivals",
+      "newCall": "New call",
+      "newReady": "Ready to serve",
+      "call": "{table} · {type}",
+      "ready": "{table} · Order #{number}",
+      "show": "Show",
+      "dismiss": "Dismiss alert"
+    }
+  }
+}
